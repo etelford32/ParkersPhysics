@@ -11,10 +11,11 @@
  * no water column, no crater collapse dynamics. It answers "what size of
  * event is this" to tens of per cent, which is what the inversion needs.
  *
- * THE SCALING COEFFICIENTS ARE RECALLED, NOT CHECKED (`SCALING.verified` is
- * false): the paper hosts were egress-blocked at build time. The gate checks
- * what can be checked without the paper — exponent identities, limits, and
- * that published Chicxulub impactors land on the observed crater.
+ * THE SCALING COEFFICIENTS WERE READ IN THE PAPER (2026-12-27: Collins,
+ * Melosh & Marcus 2005, eqs 21–40; first written from memory, all matched).
+ * `SCALING.recalled` names what that paper does not give. The gate also checks
+ * exponent identities, limits, and that published Chicxulub impactors land on
+ * the observed crater.
  *
  * WHAT IS LEFT OUT, ON PURPOSE:
  *   · atmospheric entry — a ≥5 km body loses < 0.1 % of its speed (its mass per
@@ -37,8 +38,9 @@ export const SOUND_SPEED = 330;                // m/s — the air blast
 const RAD = Math.PI / 180;
 
 export const SCALING = Object.freeze({
-    verified: false,
-    source: 'Collins, Melosh & Marcus 2005, Meteoritics & Planet. Sci. 40, 817 (recalled)',
+    verified: true,
+    recalled: Object.freeze(['excavationRatio']),       // the one number here that is not in the paper
+    source: 'Collins, Melosh & Marcus 2005, Meteoritics & Planet. Sci. 40, 817',
     transientCoeff: 1.161,        // D_tc = c (ρi/ρt)^⅓ L^0.78 v^0.44 g^−0.22 sin^⅓θ   (SI)
     expL: 0.78, expV: 0.44, expG: -0.22,
     simpleToComplexKm: 3.2,       // D_c on Earth

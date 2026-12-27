@@ -15,14 +15,18 @@
  *       where thrown-out rock is landing at time t (the exact ballistic flight
  *       of impact-model.js, inverted); the fireball's final radius.
  *   MEASURED                  the peak ring's radius and relief.
- *   A SKETCH (`SKETCH`, verified:false)   everything about HOW the hole gets
- *       from one shape to the next: the growth law of the bowl, the time the
- *       collapse takes, the height the centre rebounds to, the curtain's
- *       height and the fireball's growth and fading. Real crater collapse is
- *       a shock-physics calculation; this is an interpolation between the
- *       two shapes the scaling laws give, timed to the published picture
- *       (the peak ring in place within about ten minutes). It shows the
- *       ORDER and the SCALE of events, not their dynamics.
+ *   PUBLISHED SHOCK PHYSICS   how the hole opens, springs back and falls in:
+ *       crater-runs.js, the ground read off the movies of Collins et al. 2020's
+ *       3-D runs, scaled to this transient crater and blended to this angle
+ *       (2026-12-27). Until then this was a sketch, and it was wrong in a way
+ *       that mattered: right width against time, right depths, but the floor
+ *       was deepest at 74 s where the runs have it at 20 s, the central peak
+ *       came a minute late, and there were no walls. `timeline(fwd, { crater:
+ *       'sketch' })` is that old law, kept as the A/B and the gate's control.
+ *   A SKETCH (`SKETCH`, verified:false)   the finished basin's terraces and
+ *       ring of hills (the runs' cells are 0.5 km, too coarse for them; they
+ *       are faded in as the runs' own ground comes to rest), the curtain's
+ *       height, and the fireball's growth and fading.
  *
  * The approach is a straight line: over the last 20 s Earth's gravity changes
  * the velocity by < 0.2 km/s and the direction by a fraction of a degree.
@@ -35,6 +39,7 @@ import {
 } from './impact-model.js';
 import { CRATER, CLIMATE_TARGETS, TARGET } from './observations.js';
 import { wavefrontsAt } from './seismic.js';
+import { craterFromRuns } from './crater-runs.js';
 import * as TS from './tsunami.js';
 
 const RAD = Math.PI / 180;
@@ -81,13 +86,25 @@ export const SCENE_RADIUS_KM = 460;
 const smooth = (x) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
 
 /** The clock and the sizes of one impact, from a forward() bundle. */
-export function timeline(fwd, { fromAzimuthDeg = 45 } = {}) {
+const RUNS_CACHE = new Map();
+function runsFor(transientKm, angleDeg) {
+    const key = `${transientKm}|${angleDeg}`;
+    if (!RUNS_CACHE.has(key)) { if (RUNS_CACHE.size > 8) RUNS_CACHE.clear(); RUNS_CACHE.set(key, craterFromRuns({ transientKm, angleDeg })); }
+    return RUNS_CACHE.get(key);
+}
+export function timeline(fwd, { fromAzimuthDeg = 45, crater = 'runs' } = {}) {
     const { diameterKm, speedKms, angleDeg } = fwd.input;
     const sinT = Math.sin(angleDeg * RAD);
     const Dtc = fwd.transientKm, Dfr = fwd.finalKm;
-    const formS = SKETCH.formCoeff * Math.sqrt(Dtc * 1000 / G0);
-    const collapseEndS = formS + SKETCH.collapseCoeff * Math.sqrt(Dfr * 1000 / G0);
+    // how the hole opens and falls in: the published runs at our size and angle (crater-runs.js), or the old sketch
+    const runs = crater === 'runs' ? runsFor(Dtc, angleDeg) : null;
+    const formS = runs ? runs.bowlS : SKETCH.formCoeff * Math.sqrt(Dtc * 1000 / G0);           // the hole is as wide as the transient crater
+    const collapseEndS = runs ? runs.settledS : formS + SKETCH.collapseCoeff * Math.sqrt(Dfr * 1000 / G0);
+    const land = runs ? runs.contactXKm : 0, azF = fromAzimuthDeg * RAD;
     return {
+        runs,
+        // where the body touches down, from the final crater's centre: uprange (the crater ends up centred downrange of it)
+        touchdown: { alongKm: land, east: land * Math.sin(azF), north: land * Math.cos(azF) },
         diameterKm, speedKms, angleDeg, fromAzimuthDeg,
         contactS: diameterKm / (speedKms * sinT),                // time to bury its own diameter
         atmosphereS: REFERENCE.karmanKm / (speedKms * sinT),     // 100 km → ground
@@ -119,7 +136,7 @@ export function impactorState(tl, t) {
     const d = -t * tl.speedKms;                                   // distance still to fly (negative after contact)
     const remaining = t <= 0 ? 1 : Math.max(0, 1 - t / tl.contactS);
     return {
-        east: d * Math.cos(th) * Math.sin(az), north: d * Math.cos(th) * Math.cos(az), up: R + d * Math.sin(th),
+        east: tl.touchdown.east + d * Math.cos(th) * Math.sin(az), north: tl.touchdown.north + d * Math.cos(th) * Math.cos(az), up: R + d * Math.sin(th),
         altitudeKm: Math.max(0, d * Math.sin(th)), remaining,
         inAtmosphere: t <= 0 && d * Math.sin(th) < REFERENCE.karmanKm,
         radiusKm: R,
@@ -233,19 +250,44 @@ function baseProfile(r, tl, az = null, form = 1) {
 }
 /** How far the collapse has run, 0 → 1. */
 export function collapseProgress(tl, t) { return smooth((t - tl.formS) / (tl.collapseEndS - tl.formS)); }
+/** How much of the ground is the finished basin's structure, 0 → 1: with the runs, from the moment the central peak has fallen back until their ground is at rest. */
+export function structureShare(tl, t) { return tl.runs ? smooth((t - tl.runs.goneS) / (tl.collapseEndS - tl.runs.goneS)) : collapseProgress(tl, t); }
+/** Along the trajectory (+ uprange) and across it, km from the final crater's centre. */
+const alongOf = (tl, r, az) => r * Math.cos(az - tl.fromAzimuthDeg * RAD);
+const acrossOf = (tl, r, az) => r * Math.sin(az - tl.fromAzimuthDeg * RAD);
+/**
+ * The hole's own centre at time t (km east, north of the final crater's centre): with the runs it opens where the body
+ * touched down and its centre moves downrange as it grows; it is the origin once the basin is finished.
+ */
+export function holeCentre(tl, t) {
+    if (!tl.runs || !(t > 0)) return { alongKm: tl.runs ? tl.touchdown.alongKm : 0, east: tl.touchdown.east, north: tl.touchdown.north };
+    const c = tl.runs.holeAt(t).centreKm * (1 - structureShare(tl, t)), a = tl.fromAzimuthDeg * RAD;
+    return { alongKm: c, east: c * Math.sin(a), north: c * Math.cos(a) };
+}
 /** Radius of the open hole at time t (km): the growing bowl, then the widening crater. */
 export function craterRadiusKm(tl, t) {
     if (t <= 0) return 0;
+    if (tl.runs) {
+        // the runs' half-width where the ground crosses its old level; it stops widening for a while before the rim settles (dips < 1 km are held)
+        const g = structureShare(tl, t), w = tl.runs.widestS, half = tl.runs.holeAt(Math.min(t, w)).halfKm;
+        return half + (tl.finalRadiusKm - half) * g;
+    }
     if (t < tl.formS) return tl.transientRadiusKm * (t / tl.formS) ** SKETCH.growthExp;
     return tl.transientRadiusKm + (tl.finalRadiusKm - tl.transientRadiusKm) * collapseProgress(tl, t);
 }
-/** Height of the ground (km, negative = down) at distance r from the centre, at time t. */
+/** Height of the ground (km, negative = down) at distance r from the centre, at time t. With no azimuth: the mean of the up- and downrange sides at r from the HOLE's centre. */
 export function surfaceHeightKm(tl, rKm, t, az = null) {
     return craterHeightKm(tl, rKm, t, az) + seaFloorOffsetKm(rKm, az);
 }
 /** The crater's own relief (km) — the height above the old sea floor the impact made, without the sea floor's slope. */
 export function craterHeightKm(tl, rKm, t, az = null) {
     if (t <= 0) return 0;
+    if (tl.runs) {
+        if (t >= tl.collapseEndS) return finalProfile(rKm, tl, az);
+        const s = tl.runs.sliceAt(t), g = structureShare(tl, t), has = az !== null && az !== undefined;
+        const z = has ? tl.runs.fromSlice(s, alongOf(tl, rKm, az), acrossOf(tl, rKm, az)) : tl.runs.fromSlice(s, s.centreKm, rKm);
+        return g > 0 ? (1 - g) * z + g * finalProfile(rKm, tl, az, 1) : z;
+    }
     if (t < tl.formS) return transientProfile(rKm, tl, (t / tl.formS) ** SKETCH.growthExp);
     if (t >= tl.collapseEndS) return finalProfile(rKm, tl, az);
     const s = collapseProgress(tl, t);
@@ -262,7 +304,7 @@ export function peakRingWeight(tl, r, az, t) {
     if (!(t > tl.formS)) return 0;
     const o = tl.peakRingOffsetKm ?? 0, down = tl.downrangeAzRad ?? 0;
     const rr = Math.sqrt(r * r + o * o - 2 * r * o * Math.cos(az - down)) + SKETCH.peakRingWander * wobble(az, 3);
-    return collapseProgress(tl, t) * Math.exp(-(((rr - tl.peakRingRadiusKm) / SKETCH.peakRingWidthKm) ** 2));
+    return structureShare(tl, t) * Math.exp(-(((rr - tl.peakRingRadiusKm) / SKETCH.peakRingWidthKm) ** 2));
 }
 /**
  * The ground at many fixed points at once — what the stage draws every frame. The
@@ -271,16 +313,22 @@ export function peakRingWeight(tl, r, az, t) {
  * how far the terraces have broken away, so two copies of it are enough.
  */
 export function groundField(tl, rs, azs) {
-    const n = rs.length, F0 = new Float64Array(n), F1 = new Float64Array(n), ring = new Float64Array(n), ramp = new Float64Array(n);
+    const n = rs.length, F0 = new Float64Array(n), F1 = new Float64Array(n), ring = new Float64Array(n), ramp = new Float64Array(n), X = new Float64Array(n), Y = new Float64Array(n);
     for (let k = 0; k < n; k++) {
         ramp[k] = seaFloorOffsetKm(rs[k], azs[k]);
-        F0[k] = finalProfile(rs[k], tl, azs[k], 0); F1[k] = finalProfile(rs[k], tl, azs[k], 1);
+        if (tl.runs) { X[k] = alongOf(tl, rs[k], azs[k]); Y[k] = acrossOf(tl, rs[k], azs[k]); } else F0[k] = finalProfile(rs[k], tl, azs[k], 0);
+        F1[k] = finalProfile(rs[k], tl, azs[k], 1);
         ring[k] = peakRingWeight(tl, rs[k], azs[k], tl.collapseEndS + 1);
     }
     return {
         /** heights (km) at time t into `out`. */
         heightsAt(t, out) {
             if (t <= 0) { for (let k = 0; k < n; k++) out[k] = ramp[k]; return out; }
+            if (tl.runs && t < tl.collapseEndS) {
+                const s = tl.runs.sliceAt(t), g = structureShare(tl, t);
+                for (let k = 0; k < n; k++) { const z = tl.runs.fromSlice(s, X[k], Y[k]); out[k] = (g > 0 ? (1 - g) * z + g * F1[k] : z) + ramp[k]; }
+                return out;
+            }
             if (t < tl.formS) { const g = (t / tl.formS) ** SKETCH.growthExp; for (let k = 0; k < n; k++) out[k] = transientProfile(rs[k], tl, g) + ramp[k]; return out; }
             if (t >= tl.collapseEndS) { for (let k = 0; k < n; k++) out[k] = F1[k] + ramp[k]; return out; }
             const s = collapseProgress(tl, t), g = smooth((s - 0.5) / 0.5), up = SKETCH.upliftFraction * tl.transientDepthKm * Math.sin(Math.PI * s);
@@ -294,7 +342,14 @@ export function groundField(tl, rs, azs) {
         /** the old sea floor's own height at point k (km; the slope, not the crater) — the stage tints relief net of it. */
         rampAt(k) { return ramp[k]; },
         /** the peak-ring colour weight at time t (as `peakRingWeight`). */
-        ringAt(t, k) { return t > tl.formS ? collapseProgress(tl, t) * ring[k] : 0; },
+        ringAt(t, k) { return t > tl.formS ? structureShare(tl, t) * ring[k] : 0; },
+        /** distance of every point from the HOLE's centre at time t (km) into `out` — the hole opens uprange of the final centre. */
+        holeDistances(t, out) {
+            const c = holeCentre(tl, t).alongKm;
+            if (!c) { for (let k = 0; k < n; k++) out[k] = rs[k]; return out; }
+            for (let k = 0; k < n; k++) out[k] = Math.hypot(X[k] - c, Y[k]);
+            return out;
+        },
     };
 }
 // ── the returning sea ───────────────────────────────────────────────────────
@@ -470,8 +525,17 @@ export function seaTimeline(tl, { sillKm = SEA.sillKm, seaLevelKm = SEA_LEVEL_KM
         /** where the edge of the pushed-back sea is at t, azimuth az (km from the centre; 0 = no hole in the water). */
         edgeKm(t, az = SEA_FLOOR.axisDeg * RAD) {
             if (!(t > 0)) return 0;
-            if (t < tl.formS) return SEA.cavityFactor * craterRadiusKm(tl, t);
+            if (t < tl.formS) {
+                // a circle about the hole's own centre (which slides to the crater's by the time the bowl is formed): its far crossing
+                const R = SEA.cavityFactor * craterRadiusKm(tl, t), c = cavityAlongKm(tl, t), th = az - tl.fromAzimuthDeg * RAD, q = R * R - (c * Math.sin(th)) ** 2;
+                return c === 0 ? R : q < 0 ? 0 : Math.max(0, c * Math.cos(th) + Math.sqrt(q));
+            }
             return Math.max(Rf, pushedKm - frontAt(az) * (t - tl.formS));
+        },
+        /** how far outside that edge a point is (km, negative inside; measured across the circle while the bowl opens). */
+        outsideKm(t, r, az) {
+            if (!(t > 0)) return Infinity;
+            return t < tl.formS ? cavityOutsideKm(tl, t, r, az) : r - this.edgeKm(t, az);
         },
         /** when the inflow sheet reaches the point (x, z) on the plane (s; Infinity if no water comes). */
         sheetArrivalS(x, z) {
@@ -487,6 +551,8 @@ export function seaTimeline(tl, { sillKm = SEA.sillKm, seaLevelKm = SEA_LEVEL_KM
     if (key) SEA_CACHE.set(tl, out);
     return out;
 }
+const cavityAlongKm = (tl, t) => holeCentre(tl, t).alongKm * (1 - t / tl.formS);
+const cavityOutsideKm = (tl, t, r, az, c = cavityAlongKm(tl, t), R = SEA.cavityFactor * craterRadiusKm(tl, t)) => Math.hypot(alongOf(tl, r, az) - c, acrossOf(tl, r, az)) - R;
 /**
  * The water surface at many fixed points (what the stage draws): the level in km
  * above the centre's old sea floor, NaN where the point is dry. `ground` is the
@@ -512,11 +578,11 @@ export function seaField(tl, rs, azs) {
         levelsAt(t, ground, out, cand = null, flow = null) {
             const hb = sea.levelAt(t), film = SEA.cascadeFilmKm;
             // sea.edgeKm(t, az) with the per-azimuth speed looked up once (the same arithmetic, gated)
-            const early = !(t > 0) ? 0 : t < tl.formS ? SEA.cavityFactor * craterRadiusKm(tl, t) : null, back = t - tl.formS, pushed = sea.pushedKm;
+            const opening = t > 0 && t < tl.formS, cAt = opening ? cavityAlongKm(tl, t) : 0, cR = opening ? SEA.cavityFactor * craterRadiusKm(tl, t) : 0, back = t - tl.formS, pushed = sea.pushedKm;
             for (let k = 0; k < n; k++) {
                 const r = rs[k], g = ground[k];
                 let L = NaN, f = 0;
-                if (t <= 0 || r >= (early !== null ? early : Math.max(Rf, pushed - front[k] * back))) L = s;                              // the open sea (and the sea floor not yet dug)
+                if (t <= 0 || (opening ? cavityOutsideKm(tl, t, r, azs[k], cAt, cR) >= 0 : r >= Math.max(Rf, pushed - front[k] * back))) L = s;                              // the open sea (and the sea floor not yet dug)
                 else if (r < Rf && hb !== null && t >= arrive[k]) {
                     // the sheet has reached this point: the pool, or a thin film of moving water on the ground above it
                     const since = t - arrive[k], thin = film * Math.exp(-since / SEA.sheetDrainS);
@@ -563,11 +629,12 @@ export function landingRadiusKm(t) {
 }
 /** The ejecta curtain: an outward-leaning cone standing on `baseKm`. */
 export function curtainState(tl, t) {
-    if (t <= tl.contactS) return { visible: false, baseKm: 0, heightKm: 0, topKm: 0, opacity: 0 };
+    const c = holeCentre(tl, Math.min(t, tl.formS));
+    if (t <= tl.contactS) return { visible: false, baseKm: 0, heightKm: 0, topKm: 0, opacity: 0, east: c.east, north: c.north };
     const baseKm = Math.max(craterRadiusKm(tl, t), landingRadiusKm(t));
     const heightKm = Math.min(SKETCH.curtainMaxKm, SKETCH.curtainSlope * baseKm);
     const thin = Math.min(1, (tl.transientRadiusKm / baseKm) ** 1.5);
-    return { visible: baseKm < SCENE_RADIUS_KM * 1.1, baseKm, heightKm, topKm: baseKm + heightKm, opacity: 0.55 * thin + 0.08 };
+    return { visible: baseKm < SCENE_RADIUS_KM * 1.1, baseKm, heightKm, topKm: baseKm + heightKm, opacity: 0.55 * thin + 0.08, east: c.east, north: c.north };
 }
 /**
  * THE EJECTA AS FRAGMENTS (2026-12-14). The curtain above is a sketched cone;
@@ -575,8 +642,9 @@ export function curtainState(tl, t) {
  * ballistic arcs. Three recalled laws, `EJECTA.verified: false`:
  *   - launch SPEED falls with launch radius x as the point-source scaling of
  *     Housen & Holsapple: v = C₂ √(g R) (x/R)^(−1/μ), R the transient radius;
- *   - material leaves when the bowl's edge passes it (the bowl's own growth
- *     law, SKETCH.growthExp), so the fast centre goes first;
+ *   - material leaves when the hole's edge passes it (the runs' own width
+ *     against time, crater-runs.js), so the fast centre goes first, from
+ *     wherever the hole's centre then is;
  *   - launch mass is uniform in excavated VOLUME (M(<x) ∝ x³), at 45°.
  * Flight is flat-Earth ballistic in vacuum (the fireball has pushed the air
  * aside; drag is NOT modelled). Within the 460 km local scene that is within
@@ -590,23 +658,57 @@ export function curtainState(tl, t) {
  * curtain the fragments form lands within ~25 % of the sketched curtainState.
  * The fastest fragments, from the centre, pass escape speed and leave.
  */
+/** When the opening hole's edge reaches x km from its centre (s). */
+export function edgePassesS(tl, x) {
+    if (!tl.runs) return tl.formS * (x / tl.transientRadiusKm) ** (1 / SKETCH.growthExp);
+    let lo = 0, hi = tl.formS;
+    for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (tl.runs.holeAt(m).halfKm < x) lo = m; else hi = m; }
+    return hi;
+}
 export const EJECTA = Object.freeze({ verified: false, mu: 0.55, c2: 0.6, launchDeg: 45, minLaunchRadiusFraction: 0.08 });
 function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 /** n fragments: launch radius, azimuth, time, speed (km/s), and where each lands (km, flat). */
 export function ejectaFragments(tl, { n = 4000, seed = 66 } = {}) {
     const rnd = mulberry(seed), R = tl.transientRadiusKm, gK = G0 / 1000, el = EJECTA.launchDeg * RAD;
     const u0 = EJECTA.minLaunchRadiusFraction ** 3, out = new Array(n);
+    // launch time (and, with the runs, the hole's centre then) against launch radius, once on a fine grid
+    const NG = 400, tab = Array.from({ length: NG + 1 }, (_, i) => { const xf = Math.max(1e-6, i / NG), t = edgePassesS(tl, xf * R), c = holeCentre(tl, t); return { t, e: c.east, n: c.north }; });
+    const at = (xf) => { const q = Math.min(NG - 1e-9, xf * NG), i = Math.floor(q), f = q - i, a = tab[i], b = tab[i + 1]; return { t: a.t + (b.t - a.t) * f, e: a.e + (b.e - a.e) * f, n: a.n + (b.n - a.n) * f }; };
     for (let i = 0; i < n; i++) {
         const u = u0 + (1 - u0) * (i + rnd()) / n;                   // stratified in excavated volume
         const xf = Math.cbrt(u), x = R * xf;
         const v = EJECTA.c2 * Math.sqrt(gK * R) * xf ** (-1 / EJECTA.mu);   // km/s
-        const tLaunch = tl.formS * xf ** (1 / SKETCH.growthExp);
+        const from = at(xf), tLaunch = tl.runs ? from.t : tl.formS * xf ** (1 / SKETCH.growthExp);
         const vh = v * Math.cos(el), vz = v * Math.sin(el), flight = 2 * vz / gK;
-        out[i] = { x, az: rnd() * 2 * Math.PI, tLaunch, speedKms: v, vh, vz, flightS: flight, landKm: x + vh * flight, jitter: rnd() };
+        out[i] = { x, az: rnd() * 2 * Math.PI, tLaunch, speedKms: v, vh, vz, flightS: flight, landKm: x + vh * flight, jitter: rnd(), east0: tl.runs ? from.e : 0, north0: tl.runs ? from.n : 0 };
     }
     return out;
 }
-/** Where one fragment is at time t: radius from the centre and height (km); null before launch or after landing. */
+/**
+ * The curtain as a SHEET: the same three laws as the fragments, followed along one line. Each point left the ground
+ * where the hole's edge was `ageS` ago and has flown since, so the sheet starts at the edge, runs up the standing wall
+ * and leans outward above it. `mass` is the rock per unit area of the sheet, relative to the densest point.
+ * Returned from the edge outward: distance from the hole's centre at each point's launch, height (km), age, that centre.
+ */
+export function curtainSheet(tl, t, n = 28) {
+    if (!(t > tl.contactS)) return [];
+    const R = tl.transientRadiusKm, gK = G0 / 1000, el = EJECTA.launchDeg * RAD, out = [];
+    const xEdge = t >= tl.formS ? 1 : Math.min(1, craterRadiusKm(tl, t) / R), x0 = EJECTA.minLaunchRadiusFraction;
+    if (!(xEdge > x0)) return [];
+    for (let i = 0; i < n; i++) {
+        const xf = xEdge * (x0 / xEdge) ** (i / (n - 1)), tL = edgePassesS(tl, xf * R), age = Math.max(0, t - tL), c = holeCentre(tl, tL);
+        const v = EJECTA.c2 * Math.sqrt(gK * R) * xf ** (-1 / EJECTA.mu), r = xf * R + v * Math.cos(el) * age, h = v * Math.sin(el) * age - 0.5 * gK * age * age;
+        out.push({ xf, r, h, ageS: age, east: c.east, north: c.north, landed: h < 0 });
+    }
+    let top = 0;
+    for (let i = 0; i < n; i++) {
+        const a = out[Math.max(0, i - 1)], b = out[Math.min(n - 1, i + 1)], dl = Math.hypot(b.r - a.r, b.h - a.h);
+        out[i].mass = dl > 0 ? 3 * out[i].xf ** 2 * Math.abs(a.xf - b.xf) / (dl * Math.max(1, out[i].r)) : 0; top = Math.max(top, out[i].mass);
+    }
+    for (const p of out) p.mass = top > 0 ? p.mass / top : 0;
+    return out;
+}
+/** Where one fragment is at time t: radius from where the hole's centre was at its launch (`east0`, `north0`) and height (km); null before launch or after landing. */
 export function fragmentAt(f, t) {
     const tau = t - f.tLaunch;
     if (!(tau >= 0) || tau > f.flightS) return null;
@@ -797,16 +899,17 @@ export function phaseAt(tl, t) {
     if (t <= 0 && !st.inAtmosphere) return { id: 'approach', title: 'Approach',
         text: `A ${tl.diameterKm.toFixed(0)} km body, ${st.altitudeKm.toFixed(0)} km up, closing at ${tl.speedKms.toFixed(0)} km/s from the north-east.` };
     if (t <= 0) return { id: 'atmosphere', title: 'Through the air',
-        text: `It crosses the whole atmosphere in ${tl.atmosphereS.toFixed(1)} s. The air cannot slow it: the body is taller than Everest and is still in space when its front touches the sea.` };
+        text: `It crosses the whole atmosphere in ${tl.atmosphereS.toFixed(1)} s. The air cannot slow it. When its front touches the sea its back is still ${tl.diameterKm.toFixed(0)} km up, higher than airliners fly.` };
     if (t <= tl.contactS) return { id: 'contact', title: 'Contact',
         text: `In ${tl.contactS.toFixed(1)} s the body buries itself. It and the rock under it turn to vapour and melt.` };
+    if (tl.runs && t < tl.collapseEndS) return runPhase(tl, t);
     if (t < tl.formS) return { id: 'excavation', title: 'The hole opens',
         text: `A bowl ${(2 * craterRadiusKm(tl, t)).toFixed(0)} km across and growing. It will reach ${(2 * tl.transientRadiusKm).toFixed(0)} km wide and ${tl.transientDepthKm.toFixed(0)} km deep in about ${Math.round(tl.formS)} s.` };
     if (t < tl.collapseEndS) return { id: 'collapse', title: 'The hole collapses',
         text: `The bowl is too deep to stand. Its floor rebounds, the walls slump inward, and the centre rises and falls back outward to leave the peak ring.` };
     const wallKm = tl.finalRadiusKm - terraceStartKm(tl), wallDeg = Math.atan2(tl.finalRimKm + tl.finalDepthKm, wallKm) / RAD;
     if (t <= END_S) return { id: 'aftermath', title: 'The crater',
-        text: `A basin ${(2 * tl.finalRadiusKm).toFixed(0)} km across and about ${tl.finalDepthKm.toFixed(1)} km deep, with a ring of peaks ${(2 * tl.peakRingRadiusKm).toFixed(0)} km across, inside a ring of slumped terraces. At true scale it is shallower for its width than a dinner plate: the terraced wall climbs ${(tl.finalRimKm + tl.finalDepthKm).toFixed(1)} km over ${wallKm.toFixed(0)} km, a slope of about ${wallDeg.toFixed(0)}° (the ×5 button shows the shape). ${(() => { const sea = seaTimeline(tl), f = sea.filled(t); return Number.isFinite(sea.fullS) ? `The sea is pouring back in over the drowned north-east rim (${Math.round(sea.overShare * 100)} % of the rim is below it, lowest at the breach), ${(sea.peakFlowM3s / 1e9).toFixed(1)} km³ a second; the basin is ${f < 0.01 ? 'just starting to fill' : `${Math.round(f * 100)} % full`} and will be full in about ${Math.round((sea.fullS - sea.inflowS) / 3600)} hours.` : ''; })()}` };
+        text: `A basin ${(2 * tl.finalRadiusKm).toFixed(0)} km across and about ${tl.finalDepthKm.toFixed(1)} km deep, with a ring of peaks ${(2 * tl.peakRingRadiusKm).toFixed(0)} km across, inside a ring of slumped terraces. At true scale it is shallower for its width than a dinner plate: the terraced wall climbs ${(tl.finalRimKm + tl.finalDepthKm).toFixed(1)} km over ${wallKm.toFixed(0)} km, a slope of about ${wallDeg.toFixed(0)}° (Relief ×5, under Layers, shows the shape). ${(() => { const sea = seaTimeline(tl), f = sea.filled(t); return Number.isFinite(sea.fullS) ? `The sea is pouring back in over the drowned north-east rim (${Math.round(sea.overShare * 100)} % of the rim is below it, lowest at the breach), ${(sea.peakFlowM3s / 1e9).toFixed(1)} km³ a second; the basin is ${f < 0.01 ? 'just starting to fill' : `${Math.round(f * 100)} % full`} and will be full in about ${Math.round((sea.fullS - sea.inflowS) / 3600)} hours.` : ''; })()}` };
     const fr = frontsAt(t), c = climateTrack(), sky = skyAt(t), pct = (x) => (x < 0.001 ? 'less than 0.1' : x < 0.1 ? (x * 100).toFixed(1) : Math.round(x * 100));
     if (fr.debris.km < DEBRIS_MOST_KM) return { id: 'fallout', title: 'Debris falls around the world',
         text: `Rock thrown out of the crater is coming down ${Math.round(fr.debris.km / 100) * 100} km away, re-entering fast enough to glow. ${(() => { const w = wavefrontsAt(t); return w.P.done ? `Seismic waves have already gone through the whole planet; the surface waves ${w.R.orbit === 1 ? `are ${Math.round(w.R.km / 100) * 100} km out` : 'met at the far side and are coming back'}.` : `The first seismic waves are ${Math.round(w.P.km / 100) * 100} km out.`; })()}` };
@@ -822,12 +925,30 @@ export function phaseAt(tl, t) {
         text: `The sky has cleared to ${pct(sky.light)} % of normal, but the oceans have given up their heat: ${Math.abs(sky.tempK).toFixed(1)} °C colder than before${t < c.coldestS ? ', and not yet at its coldest' : ''}. How fast it warms again is beyond this simple model.` };
 }
 
+/** The opening and the collapse, in the runs' own numbers (crater-runs.js). */
+function runPhase(tl, t) {
+    const R = tl.runs, km = (x) => Math.abs(x).toFixed(0), h = R.holeAt(t), e = R.extremesAt(t), w = R.wallAt(t), top = R.floorTopAt(t);
+    const wall = `${w.clipped ? 'at least ' : ''}${km(Math.max(w.downKm, w.upKm))} km high`;
+    if (t < R.deepestS) return { id: 'excavation', title: 'The hole opens',
+        text: `${km(2 * h.halfKm)} km across and ${km(e.lowKm)} km deep already. In ${Math.max(1, Math.round(R.deepestS - t))} more seconds it will be ${km(R.deepestKm)} km deep, almost through the Earth's crust. The rock around it is standing up into a wall ${wall}.` };
+    if (t < tl.formS) return { id: 'excavation', title: 'The hole opens',
+        text: `Its floor ${R.deepestKm + e.lowKm < 0.6 ? `is as deep as it will get, ${km(R.deepestKm)} km, and is about to spring back` : `is already springing back, up ${km(R.deepestKm + e.lowKm)} km since it was deepest`}, while the walls are still being thrown outward: ${km(2 * h.halfKm)} km apart and ${wall}.` };
+    if (t < R.risesS) return { id: 'collapse', title: 'The hole falls in',
+        text: `Nothing can hold a hole this deep open. The walls topple outward, the rim slumps in, and the floor keeps rising: it is ${km(top.z)} km below the old sea floor, from ${km(R.deepestKm)} km.` };
+    if (t < R.peakS) return { id: 'collapse', title: 'A mountain rises',
+        text: `The floor has overshot. A mountain of deep rock and melt stands ${top.z.toFixed(1)} km above the old sea floor and is still climbing${Math.abs(top.x) > 3 ? `, leaning ${km(top.x)} km ${top.x < 0 ? 'downrange, the way the asteroid was heading' : 'uprange'}` : ''}.` };
+    if (t < R.goneS) return { id: 'collapse', title: 'The mountain falls',
+        text: `It was ${R.peakKm.toFixed(1)} km high${R.peakKm > REFERENCE.everestKm * 0.9 ? ', about as tall as Everest' : ''}, and too heavy to stand. It is sinking (${Math.max(0, top.z).toFixed(1)} km now) and flowing outward over the rock that slumped in from the rim. Where the two meet is the ring of peaks.` };
+    return { id: 'collapse', title: 'The crater settles',
+        text: `The mountain is gone ${Math.round(R.goneS / 60 * 10) / 10} minutes after impact. What is left is a flat floor of melt, a ring of peaks around it, and a rim that is still slumping.` };
+}
+
 /** The moments worth a mark on the slider, in order. */
 export function timelineEvents(tl) {
     const c = climateTrack();
     return [
         { t: 0, id: 'contact', label: 'impact' },
-        { t: tl.formS, id: 'bowl', label: 'bowl open' },
+        tl.runs ? { t: tl.runs.deepestS, id: 'bowl', label: 'deepest' } : { t: tl.formS, id: 'bowl', label: 'bowl open' },
         { t: tl.collapseEndS, id: 'crater', label: 'crater formed' },
         { t: frontArrivalS('debris', DEBRIS_MOST_KM), id: 'debris', label: 'debris over most of the planet' },
         { t: frontArrivalS('tsunami'), id: 'tsunami', label: 'tsunami across the oceans' },

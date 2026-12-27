@@ -117,7 +117,7 @@ precision highp float;
 varying vec2 vNdc;
 uniform mat4 uInvVP; uniform vec3 uCamWorld; uniform vec3 uCentre; uniform float uEarthR;
 uniform sampler2D uBB; uniform vec2 uBBRange;
-uniform float uFbR; uniform float uFbY; uniform float uFbA; uniform float uFbT;
+uniform vec3 uFbO; uniform float uFbR; uniform float uFbY; uniform float uFbA; uniform float uFbT;
 uniform vec3 uPlAxis; uniform float uPlLen; uniform float uPlR0; uniform float uPlR1; uniform float uPlA; uniform float uPlT;
 uniform float uFireGain; uniform float uKappa; uniform float uTime; uniform int uStepsF; uniform int uOct;
 uniform sampler2D uReTex; uniform float uReOn; uniform float uShellR; uniform vec3 uReColor; uniform float uReGain; uniform float uSlantMax;
@@ -178,7 +178,7 @@ void main() {
         float Tr = 1.0;
         // (a) the fireball
         if (uFbA > 0.003 && uFbR > 0.5) {
-            vec3 c = vec3(0.0, uFbY, 0.0);
+            vec3 c = vec3(uFbO.x, uFbY, uFbO.z);
             vec2 s = chxSphere(uCamWorld - c, d, uFbR * 1.45);
             float t0 = max(s.x, 0.0); float t1 = min(s.y, tMax);
             if (s.x <= s.y && t1 > t0) {
@@ -198,7 +198,7 @@ void main() {
         }
         // (b) the plume up the tunnel
         if (uPlA > 0.003 && uPlLen > 1.0) {
-            vec3 mid = uPlAxis * (0.5 * uPlLen);
+            vec3 mid = uFbO + uPlAxis * (0.5 * uPlLen);
             float rb = 0.5 * uPlLen + 2.2 * uPlR1;
             vec2 s = chxSphere(uCamWorld - mid, d, rb);
             float t0 = max(s.x, 0.0); float t1 = min(s.y, tMax);
@@ -206,7 +206,7 @@ void main() {
                 float fn = float(uStepsF); float dt = (t1 - t0) / fn;
                 for (int i = 0; i < 64; i++) {
                     if (i >= uStepsF) break;
-                    vec3 p = uCamWorld + d * (t0 + (float(i) + jit) * dt);
+                    vec3 p = uCamWorld + d * (t0 + (float(i) + jit) * dt) - uFbO;
                     float sA = dot(p, uPlAxis); float u = sA / uPlLen;
                     if (u < -0.05 || u > 1.25) continue;
                     vec3 pr = p - sA * uPlAxis;
@@ -387,7 +387,7 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
     }, { depthTest: true, order: -20 });
     const emit = fullscreen(EMIT_FRAG, {
         uInvVP: inv, uCamWorld: camW, uCentre: U.uAirCentre, uEarthR: { value: R }, uBB: U.uBB, uBBRange: U.uBBRange,
-        uFbR: { value: 0 }, uFbY: { value: 0 }, uFbA: { value: 0 }, uFbT: { value: 3000 },
+        uFbO: { value: new THREE.Vector3() }, uFbR: { value: 0 }, uFbY: { value: 0 }, uFbA: { value: 0 }, uFbT: { value: 3000 },
         uPlAxis: { value: new THREE.Vector3(0, 1, 0) }, uPlLen: { value: 0 }, uPlR0: { value: 1 }, uPlR1: { value: 1 }, uPlA: { value: 0 }, uPlT: { value: 3000 },
         uFireGain: { value: AIR_DISPLAY.fireGain }, uKappa: { value: AIR_DISPLAY.fireKappa }, uTime: { value: 0 }, uStepsF: { value: hi ? 40 : 20 }, uOct: { value: hi ? 4 : 2 },
         uReTex: U.uReTex, uReOn: { value: 0 }, uShellR: U.uShellR, uReColor: U.uReColor, uReGain: { value: AIR_DISPLAY.reentryGain }, uSlantMax: { value: AIR_DISPLAY.slantMax },
@@ -437,6 +437,7 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
         },
         setFire(f) {
             const u = emit.material.uniforms;
+            if (f.from) u.uFbO.value.copy(f.from);      // where the body went in: the fireball and the plume stand there
             u.uFbR.value = f.radiusKm; u.uFbY.value = f.liftKm; u.uFbA.value = f.opacity; u.uFbT.value = f.temperatureK;
             u.uPlAxis.value.copy(f.axis); u.uPlLen.value = f.plumeLenKm; u.uPlR0.value = f.plumeR0; u.uPlR1.value = f.plumeR1; u.uPlA.value = f.plumeOpacity; u.uPlT.value = f.plumeK;
             u.uTime.value = f.t;

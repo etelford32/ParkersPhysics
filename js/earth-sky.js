@@ -208,6 +208,11 @@ export function raySphere(p, d, rs) {
     const t = -b - s;
     return t >= 0 ? t : -1;
 }
+/** Where a ray leaves a sphere it starts in or ON (−1 when it misses): the far crossing, whatever rounding says about the start. */
+export function raySphereFar(p, d, rs) {
+    const b = dot(p, d), disc = b * b - (dot(p, p) - rs * rs);
+    return disc < 0 ? -1 : -b + Math.sqrt(disc);
+}
 
 /**
  * The in-scatter and transmittance along the view ray from the camera c
@@ -261,7 +266,7 @@ export function skyRadiance(c, d, L, n = K.skySteps) {
         start = [c[0] + d[0] * tIn, c[1] + d[1] * tIn, c[2] + d[2] * tIn];
     }
     const tG = raySphere(start, d, K.R);
-    const tT = raySphere(start, d, rTop);
+    const tT = raySphereFar(start, d, rTop);
     const tEnd = tG > 0 ? tG : Math.max(tT, 0);
     return marchSegment(start, d, tEnd, L, n);
 }
@@ -439,6 +444,13 @@ float esRaySphere(vec3 p, vec3 d, float rs) {
     float t = -b - s;
     return t >= 0.0 ? t : -1.0;
 }
+// Where the ray leaves a sphere it starts in OR ON. A ray that has just been brought to the top of the air stands on that sphere to
+// within rounding; asking for the next crossing then answered "here" for half of them, and those pixels had no sky at all.
+float esRaySphereFar(vec3 p, vec3 d, float rs) {
+    float b = dot(p, d);
+    float disc = b * b - (dot(p, p) - rs * rs);
+    return disc < 0.0 ? -1.0 : -b + sqrt(disc);
+}
 // The sky seen from c (km) along d; the ground blocks to black.
 vec3 esSky(vec3 c, vec3 d, vec3 L, int n) {
     float rTop = ES_R + ES_TOP;
@@ -449,7 +461,7 @@ vec3 esSky(vec3 c, vec3 d, vec3 L, int n) {
         start = c + d * tIn;
     }
     float tG = esRaySphere(start, d, ES_R);
-    float tT = esRaySphere(start, d, rTop);
+    float tT = esRaySphereFar(start, d, rTop);
     float tEnd = tG > 0.0 ? tG : max(tT, 0.0);
     return esMarch(start, d, tEnd, L, n);
 }
