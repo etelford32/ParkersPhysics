@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-stand-there', date: '2026-12-27', pr: null,
+      title: 'Chicxulub: stand on the ground and live through the impact', kind: 'layer',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'A new button on the Chicxulub page puts you on a river bank in North Dakota, on the Gulf shore or on the lava plateaus of India, at an hour you choose, and lets the day of the impact happen to you, with sound.',
+      highlights: [
+          'At Tanis, 3,000 km away, nothing seems to happen at first. Then the ground trembles, the Sun goes out, the whole sky burns, the river runs backwards, it rains glass, and two and a half hours later the sound arrives.',
+          'What reaches you and when is calculated. The paper that described Tanis worked out its own times for the seismic waves and the falling rock; this page’s, made without them, match to within a minute.',
+          'New here, and marked as our own calculation: the thrown-out rock itself. Followed through space, it covers a midday Sun at Tanis five minutes after impact, before the first tremor. At night it lights the ground.',
+          'The hour is yours to choose, because nothing recorded it. Midday, evening and night are three different stories.',
+          'Sound is synthesised and off until you ask for it. The burning sky is silent, as it would have been: it happens 70 km up, where there is almost no air.',
+          'The landscapes are invented, and the page says what else is: the shape of the banks, the trees, how far the picture shakes.',
+      ],
+      links: [{ href: 'chicxulub.html?stand=tanis', label: 'Stand at Tanis' }] },
     { id: 'chicxulub-crater-from-shock-physics', date: '2026-12-27', pr: null,
       title: 'Chicxulub: the crater now forms the way published shock physics says it did', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

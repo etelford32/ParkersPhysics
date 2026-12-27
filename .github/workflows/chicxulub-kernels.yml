@@ -8,6 +8,9 @@
 #   chicxulub-crater.mjs  the crater's opening and collapse from the published
 #                   iSALE-3D runs of Collins et al. 2020 (what was read off
 #                   them, our scaling, the drawn story, the rock section).
+#   chicxulub-witness.mjs  "Stand there": what one person at one place would
+#                   see, feel and hear, against DePalma et al. 2019's own times
+#                   for Tanis; the rock overhead, light in lux, the beads' fall.
 #   paleo-rotations.mjs  the plate-rotation kernel (js/paleo/) on the baked
 #                   Müller et al. 2019 model: identities, crossovers, and the
 #                   cross-checks against PB2002 and against pyGPlates (the
@@ -23,7 +26,8 @@
 #                   §8 also runs Plates Through Time's own rotation kernel
 #                   (js/plate-history/rotations.js) on its Cao 2023 file.
 #
-# The browser gates (tests/chicxulub-page.spec.js, tests/deep-time-earth.spec.js)
+# The browser gates (tests/chicxulub-page.spec.js, tests/chicxulub-stand.spec.js,
+# tests/deep-time-earth.spec.js)
 # are not run here.
 name: chicxulub-kernels
 
@@ -39,6 +43,7 @@ on:
       - 'js/weather-derived.js'      # sea-air.js times the rain's fall with its drop laws
       - 'tests/chicxulub.mjs'
       - 'tests/chicxulub-crater.mjs'
+      - 'tests/chicxulub-witness.mjs'
       - 'scripts/build-chicxulub-crater-runs.py'   # (needs the paper's movies: --check is run by hand)
       - 'js/paleo/**'
       - 'data/paleo/**'
@@ -84,6 +89,8 @@ jobs:
         run: node tests/chicxulub.mjs
       - name: the crater from the published runs
         run: node tests/chicxulub-crater.mjs
+      - name: stand there, what one person would see and hear
+        run: node tests/chicxulub-witness.mjs
       - name: plate-rotation kernel
         run: node tests/paleo-rotations.mjs
       - name: deep-time page model

@@ -123,16 +123,44 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 #chx-time { display:block; width:100%; margin:0; accent-color:#3987e5; height:24px; }
 #chx-clock-strip { padding:0 calc(var(--thumb) / 2); }
 #chx-clock-strip svg { display:block; width:100%; height:auto; overflow:visible; }
-#chx-clock-marks { position:relative; height:66px; margin:0 calc(var(--thumb) / 2); }
+#chx-clock-marks, #chx-stand-marks { position:relative; height:66px; margin:0 calc(var(--thumb) / 2); }
 /* rows are placed with TOP and the tick hangs above the label (pointer-events:none): with rows made of
    padding, a lower row's box covered the label above it and took its clicks (measured: debris, blast) */
-#chx-clock-marks button { position:absolute; top:12px; transform:translateX(-50%); background:none; border:0; color:#aab3cb; font:inherit; font-size:.66rem; line-height:1.2; padding:2px 3px 1px; cursor:pointer; white-space:nowrap; }
-#chx-clock-marks button::before { content:''; position:absolute; left:50%; top:-12px; width:1px; height:13px; background:#8a93ad; pointer-events:none; }
-#chx-clock-marks button[data-row="1"] { top:28px; } #chx-clock-marks button[data-row="1"]::before { top:-28px; height:29px; }
-#chx-clock-marks button[data-row="2"] { top:44px; } #chx-clock-marks button[data-row="2"]::before { top:-44px; height:45px; }
-#chx-clock-marks button:hover, #chx-clock-marks button:focus-visible { color:#f3f5ff; outline:none; text-decoration:underline; }
-#chx-clock-marks button[data-past="1"] { color:#f3f5ff; }
-#chx-follow[aria-pressed=false] { background:none; color:#aab3cb; }
+#chx-clock-marks button, #chx-stand-marks button { position:absolute; top:12px; transform:translateX(-50%); background:none; border:0; color:#aab3cb; font:inherit; font-size:.66rem; line-height:1.2; padding:2px 3px 1px; cursor:pointer; white-space:nowrap; }
+#chx-clock-marks button::before, #chx-stand-marks button::before { content:''; position:absolute; left:50%; top:-12px; width:1px; height:13px; background:#8a93ad; pointer-events:none; }
+#chx-clock-marks button[data-row="1"], #chx-stand-marks button[data-row="1"] { top:28px; } #chx-clock-marks button[data-row="1"]::before, #chx-stand-marks button[data-row="1"]::before { top:-28px; height:29px; }
+#chx-clock-marks button[data-row="2"], #chx-stand-marks button[data-row="2"] { top:44px; } #chx-clock-marks button[data-row="2"]::before, #chx-stand-marks button[data-row="2"]::before { top:-44px; height:45px; }
+#chx-clock-marks button:hover, #chx-clock-marks button:focus-visible, #chx-stand-marks button:hover, #chx-stand-marks button:focus-visible { color:#f3f5ff; outline:none; text-decoration:underline; }
+#chx-clock-marks button[data-past="1"], #chx-stand-marks button[data-past="1"] { color:#f3f5ff; }
+#chx-follow[aria-pressed=false], .chx-toggle[aria-pressed=false] { background:none; color:#aab3cb; }
+/* stand there: the ground-level view borrows the stage, the slider and Play */
+.chx-go { background:#8a3414; border-color:rgba(255,170,120,.55); }
+#chx-watch:not([data-stand]) .chx-near, #chx-watch[data-stand] .chx-far { display:none !important; }
+#chx-watch[data-stand] #chx-stage { height:clamp(360px, calc(100vh - 318px), 900px); }      /* buttons, picture, curves, slider and marks on one screen */
+#chx-stage:focus-visible { outline:2px solid #7fb0ff; outline-offset:-2px; }
+.chx-basis { font-style:normal; font-size:.66rem; color:#e3b765; border:1px solid rgba(227,183,101,.45); border-radius:999px; padding:0 7px; white-space:nowrap; margin-left:4px; }
+#chx-stand-marks button[data-bare] { width:14px; height:16px; top:0; } #chx-stand-marks button[data-bare]::before { top:0; }
+#chx-stand-card { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:10px; padding:18px; background:radial-gradient(ellipse at center, rgba(4,7,15,.80), rgba(4,7,15,.42)); }
+#chx-stand-card[hidden] { display:none; }
+#chx-stand-card h3 { font-size:1.35rem; color:#fff; font-weight:750; }
+#chx-stand-card p { max-width:480px; font-size:.86rem; line-height:1.55; color:#dfe5f5; }
+#chx-stand-card div { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; }
+#chx-stand-strip { position:relative; padding:0 calc(var(--thumb) / 2); min-height:62px; margin-top:4px; }
+#chx-stand-strip svg { display:block; width:100%; height:62px; }
+#chx-stand-strip span { position:absolute; left:calc(var(--thumb) / 2 + 3px); font-size:.6rem; line-height:1; color:#cfd6ea; text-shadow:0 0 4px #0a0e1e, 0 0 4px #0a0e1e, 0 0 2px #0a0e1e; pointer-events:none; }
+#chx-theatre { scroll-margin-top:62px; }
+#chx-watch[data-stand] #chx-stage-note { color:#fff; text-shadow:0 0 5px #000, 0 1px 3px #000; }
+@media (max-width: 700px) {
+  /* on a phone the picture comes first, then the slider, then the buttons */
+  #chx-watch[data-stand] #chx-theatre { display:flex; flex-direction:column; }
+  #chx-watch[data-stand] #chx-stage-wrap { order:-2; margin-top:0; }
+  #chx-watch[data-stand] #chx-stage { height:clamp(360px, 66vh, 640px); }
+  #chx-watch[data-stand] #chx-clock { order:-1; }
+  #chx-stand-place .km { display:none; }
+}
+#chx-theatre:fullscreen { background:#0a0e1e; padding:10px 14px; display:flex; flex-direction:column; overflow:auto; }
+#chx-theatre:fullscreen #chx-stage-wrap { flex:1 1 auto; min-height:260px; }
+#chx-theatre:fullscreen #chx-stage { height:100% !important; }
 @media (max-width: 700px) { #chx-clock-marks button[data-minor="1"] { display:none; } }
 
 /* constraint lab */
@@ -173,6 +201,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       crater, a thin layer of iridium around the whole planet, and beds of debris that thin with distance. This page starts from those
       measurements and works backwards — to the size and speed of the body, the direction it came from and the orbit it was on — and
       then forwards again to what it did.</p>
+    <p style="margin-top:10px"><button type="button" class="chx-play chx-go" id="chx-hero-stand">Stand there: live through it at a real place</button></p>
     <div class="chx-tiles" id="chx-tiles"></div>
     <p class="chx-fine">Tiles show the reconstruction's median and 68 % range for a main-belt asteroid. It is a scaling-law
       reconstruction, not a shock-physics simulation; the scaling coefficients and some evidence values were written from memory of the
@@ -183,10 +212,14 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <div class="chx-step">Watch it · true scale</div>
     <h2>From twenty seconds before to thirty years after
       <small>One clock for everything: the asteroid's last seconds, the crater forming, the waves crossing the planet, and the dark years. One scene unit is one kilometre. Drag to look around.</small></h2>
+    <div id="chx-theatre">
     <div class="chx-ctl">
       <button type="button" class="chx-play" id="chx-play" aria-pressed="false">Play</button>
+      <button type="button" class="chx-play chx-go" id="chx-stand" aria-pressed="false" title="Leave the air and stand on the ground at a real place, with sound: what you would see, feel and hear, and when">Stand there</button>
+      <button type="button" class="chx-play chx-near" id="chx-stand-next" title="Jump to the next thing that happens here">Next moment</button>
+      <button type="button" class="chx-play chx-near chx-toggle" id="chx-stand-sound" aria-pressed="false" title="Synthesised sound: how loud follows the numbers, when is calculated">Sound off</button>
       <button type="button" class="chx-play" id="chx-follow" aria-pressed="true" title="Let the camera move to the right scale as time passes">Camera follows</button>
-      <span class="chx-seg" id="chx-view" role="group" aria-label="Camera view">
+      <span class="chx-seg chx-far" id="chx-view" role="group" aria-label="Camera view">
         <button type="button" data-v="approach" aria-pressed="true">Approach</button>
         <button type="button" data-v="size" aria-pressed="false">How big</button>
         <button type="button" data-v="sea" aria-pressed="false" title="From just above the sea, 420 km south of the impact, looking level at it">From the sea</button>
@@ -194,30 +227,45 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
         <button type="button" data-v="region" aria-pressed="false">Region</button>
         <button type="button" data-v="planet" aria-pressed="false">Planet</button>
       </span>
-      <span class="chx-seg" id="chx-exag" role="group" aria-label="Vertical scale of the ground">
+      <span class="chx-seg chx-far" id="chx-exag" role="group" aria-label="Vertical scale of the ground">
         <button type="button" data-v="1" aria-pressed="true">Relief ×1</button>
         <button type="button" data-v="5" aria-pressed="false">×5</button>
       </span>
-      <button type="button" class="chx-play" id="chx-cut" aria-pressed="false" title="Take away the ground on this side of the asteroid's path and see the rock: sea-floor rock, crust, mantle and melt, from a published 3-D simulation">Cut it open</button>
-      <button type="button" class="chx-play" id="chx-shake" aria-pressed="true" title="Draw the seismic waves crossing the ground, magnified so they can be seen">Show shaking</button>
-      <button type="button" class="chx-play" id="chx-sea" aria-pressed="true" title="Draw the sea: over the site before impact, pushed back by it, and pouring back in over the drowned north-east rim">Show sea</button>
-      <button type="button" class="chx-play" id="chx-land" aria-pressed="true" title="Draw the continents of 66 million years ago (the plate model's continental crust, with today's coastlines carried back) on the planet view">Show continents</button>
+      <button type="button" class="chx-play chx-far" id="chx-cut" aria-pressed="false" title="Take away the ground on this side of the asteroid's path and see the rock: sea-floor rock, crust, mantle and melt, from a published 3-D simulation">Cut it open</button>
+      <button type="button" class="chx-play chx-far" id="chx-shake" aria-pressed="true" title="Draw the seismic waves crossing the ground, magnified so they can be seen">Show shaking</button>
+      <button type="button" class="chx-play chx-far" id="chx-sea" aria-pressed="true" title="Draw the sea: over the site before impact, pushed back by it, and pouring back in over the drowned north-east rim">Show sea</button>
+      <button type="button" class="chx-play chx-far" id="chx-land" aria-pressed="true" title="Draw the continents of 66 million years ago (the plate model's continental crust, with today's coastlines carried back) on the planet view">Show continents</button>
+      <button type="button" class="chx-play chx-toggle" id="chx-full" aria-pressed="false" hidden>Full screen</button>
     </div>
-    <div class="chx-cutkey" id="chx-cutkey" hidden></div>
+    <div class="chx-ctl chx-near" id="chx-stand-bar">
+      <span class="chx-seg" id="chx-stand-place" role="group" aria-label="Where to stand"></span>
+      <span class="chx-seg" id="chx-stand-hour" role="group" aria-label="Time of day at the crater (not known)"></span>
+      <span class="chx-seg" id="chx-stand-pace" role="group" aria-label="How fast time runs">
+        <button type="button" data-v="story" aria-pressed="true" title="Long waits are squeezed; every event gets about the same time">Story pace</button>
+        <button type="button" data-v="real" aria-pressed="false" title="One second is one second">Real time</button>
+      </span>
+    </div>
+    <div class="chx-cutkey chx-far" id="chx-cutkey" hidden></div>
     <div id="chx-stage-wrap">
       <canvas id="chx-stage" aria-label="3-D view of the Chicxulub impact"></canvas>
       <div id="chx-stage-clock"></div>
       <div id="chx-stage-note"></div>
       <div id="chx-stage-phase" aria-live="polite"><b></b><span></span></div>
+      <div id="chx-stand-card" class="chx-near" hidden><h3></h3><p></p><div>
+        <button type="button" class="chx-play chx-go" id="chx-stand-loud">Play with sound</button>
+        <button type="button" class="chx-play" id="chx-stand-mute">Play in silence</button></div></div>
       <div id="chx-stage-fail" hidden>This browser could not start WebGL, so the 3-D view is not shown. Everything below works without it.</div>
     </div>
     <div id="chx-clock">
-      <div id="chx-clock-strip"></div>
+      <div id="chx-clock-strip" class="chx-far"></div>
+      <div id="chx-stand-strip" class="chx-near"></div>
       <input type="range" id="chx-time" min="0" max="1" step="0.0005" value="0" aria-label="Time relative to impact">
-      <div id="chx-clock-marks"></div>
+      <div id="chx-clock-marks" class="chx-far"></div>
+      <div id="chx-stand-marks" class="chx-near"></div>
+    </div>
     </div>
     <dl class="chx-kv" id="chx-stage-kv"></dl>
-    <p class="chx-fine"><b>The clock</b> is linear for the approach and stretches after impact, so seconds, hours and decades each
+    <p class="chx-fine chx-far"><b>The clock</b> is linear for the approach and stretches after impact, so seconds, hours and decades each
       get room; the strip above the slider shows sunlight (white) and global temperature (blue) on that same stretched axis. The rings
       on the planet are how far the falling debris, the air blast and the tsunami have reached (Step 3), and the three seismic fronts
       of Step 3½: P waves through the Earth, then S waves, then the slower surface waves, which squeeze together at the antipode about
@@ -225,7 +273,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       computed motion, magnified ×1000 so a few metres can be seen on a 900 km disc. The orange dot is where the Deccan Traps were. The darkness lasts as long as the published climate model found, and
       the temperature is the simple model from Step 4: it gets the depth of the cold right by construction and its recovery is too slow,
       so the clock stops at 30 years. The planet darkens with the sky but is never drawn black.</p>
-    <p class="chx-fine" id="chx-air-fine"><b>The air and what glows.</b> The sky, the haze over the sea and the thin blue line of the
+    <p class="chx-fine chx-far" id="chx-air-fine"><b>The air and what glows.</b> The sky, the haze over the sea and the thin blue line of the
       planet's edge are the same model of sunlight scattering in air that EarthView uses, at its true thickness: 100 km of air is a
       few pixels on a planet 12,700 km across. Hot things are coloured by their temperature (Planck's law), not painted: the fireball
       starts blue-white near 12,000 K, settles toward the 3,000 K at which it turns transparent, and reddens as it fades; the molten
@@ -242,7 +290,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <b>The tsunami</b> on the local sea is computed (Step 3⅔), drawn at its real height, and on the planet the sea it has
       crossed is coloured by the highest water, with the front as a bright edge. Its first ten minutes are a sketch between two published points.
       <span id="chx-air-rung"></span></p>
-    <p class="chx-fine" id="chx-sea-fine"><b>The sea, and the sky above it.</b> The sea is drawn as a mirror at a glancing angle:
+    <p class="chx-fine chx-far" id="chx-sea-fine"><b>The sea, and the sky above it.</b> The sea is drawn as a mirror at a glancing angle:
       it reflects the same sky model, the orange glow overhead and the Sun; the fine ripple that breaks the reflection up is drawn,
       not computed. Where the tsunami stands taller than about three-quarters of the water under it, it breaks, and the sea is drawn
       white there: the slow surge over the shallow south-west shelf is broken water for well over a hundred kilometres. <b>The
@@ -254,14 +302,14 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       once the pool is deep. How high a plume of that power climbs is the standard buoyant-plume law, which was never checked
       beyond about 30 km, so the height stops there. The crust's properties, the melt's temperature and the plume law's constants
       are from memory, and the melt is assumed to line the floor inside the peak ring. The cloud's shape and billows are drawn.<span id="chx-sea-nums"></span></p>
-    <p class="chx-fine" id="chx-rain-fine"><b>The steam comes back as rain.</b> A rising plume mixes in the air around it; the
+    <p class="chx-fine chx-far" id="chx-rain-fine"><b>The steam comes back as rain.</b> A rising plume mixes in the air around it; the
       plume equations (integrated here, not typed) give the level where it stops being lighter than its surroundings and spreads
       out as a flat cloud, and how much air it has mixed in by then. That air is far too cold to hold the water, so nearly all
       of it condenses, together with the vapour the humid sea air brought in. The page lets <b>all</b> of it fall as rain, evenly
       under the spreading cloud, after the time the climb and the fall take: an upper bound, since real storms rain out a third
       to a half of what they condense and drops can evaporate on the way down. The entrainment rate, the air's humidity and the
       cloud's spreading law are from memory or assumed. The cloud's ragged edge and the streaks of rain are drawn.<span id="chx-rain-nums"></span></p>
-    <p class="chx-fine" id="chx-runs-fine"><b>How the hole opens and falls in</b> is read off four published 3-D shock-physics simulations:
+    <p class="chx-fine chx-far" id="chx-runs-fine"><b>How the hole opens and falls in</b> is read off four published 3-D shock-physics simulations:
       <a href="https://doi.org/10.1038/s41467-020-15269-x" target="_blank" rel="noopener">Collins et al. 2020, Nature Communications 11, 1480</a>
       (doi 10.1038/s41467-020-15269-x), used under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
       Their movies show the ground and the rock along the asteroid's path every 5 seconds, for impacts at 90°, 60°, 45° and 30°. This page
@@ -272,7 +320,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       “at least” that high. The movies are all at 12 km/s; the paper's 20 km/s runs end in craters of about the same size. The simulations leave out the sea: the water here is this page's own, and
       for a few minutes the thrown-out rock stands above it on the shallow south-west side. Past 85 km, where their picture ends, that rock is thinned with the cube of the distance. In the last
       minutes the surface passes from the simulation to the basin that was measured.</p>
-    <p class="chx-fine"><b>What is real here:</b> the body's size, speed, angle and bearing, the two crater sizes and depths, the time it
+    <p class="chx-fine chx-far"><b>What is real here:</b> the body's size, speed, angle and bearing, the two crater sizes and depths, the time it
       takes to cross the air and to bury itself, where thrown-out rock is landing, and the peak ring's measured radius.
       <b>What is a sketch:</b> the fireball's growth and fading, how far the sea is pushed back, and the streaks in the curtain of
       thrown-out rock (its shape follows from launch laws recalled from memory). While the fireball fills the picture the view darkens,
@@ -299,6 +347,32 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       speed, without speeding up down the walls. The breach's width and depth, how far the impact pushed the water back, how long
       the sheet lingers on high ground, the brown of the inflow and the white water are drawn, not measured. Not modelled: waves
       sloshing back and forth in the basin, and water flowing back out.</p>
+    <p class="chx-fine chx-near"><b>What is calculated.</b> The hour and the season put the Sun in the sky; the season is known (fossil
+      fish record a northern spring), the hour is not, so it is yours to choose. The waves in the ground are Step 3½'s, the heat is timed
+      by the exact flight of the rock, the blast and its wind are Step 3's. The beads' fall is worked out from the drag on a small
+      sphere, through 70 km of thickening air. The sky is the same model of sunlight in air as in the other views, and all light is
+      reckoned in lux. The picture opens up in the dark as an eye does, so ten thousand times less light is drawn about ten times darker.</p>
+    <p class="chx-fine chx-near"><b>The rock overhead is this page's own calculation</b>, not a published result. This page already takes the
+      worldwide layer of fallen rock, 3 mm thick, to have been thrown out at 30° to 60° and to have landed evenly. Followed on the way,
+      that same rock makes a cloud more than ten times thicker than it needs to be to hide a midday Sun. By day it comes unseen, because its near
+      side is in shadow, until it covers the Sun; near sunset it is a pale dome climbing the sky; at night it rises out of the Earth's
+      shadow and lights the ground. It assumes one size of grain (0.7 mm), a single instant of launch, and a cloud that does not collide
+      with itself. With a tenth of the rock the midday Sun would still go out; with a hundredth it would only be dimmed by half. Near sunset
+      the rock in front of the Sun is thinner, so that moment depends more on the size of the grains.</p>
+    <p class="chx-fine chx-near" id="chx-stand-check"></p>
+    <p class="chx-fine chx-near"><b>The heat on the ground</b> is the published range, 5 to 15 kW/m² at its peak
+      (Goldin &amp; Melosh 2009, as quoted in search results), with this page's timing and its falling-off with distance. Nearly all of it is
+      infrared: a layer of grains at about 1,600 K gives the eye a five-hundredth of the light that sunlight of the same power would.
+      That is why a sky that burns skin is only a dull orange. <b>The river at Tanis:</b> the height (at least 10 m) and the two surges are
+      from the paper that described the site; exactly when they came and how long they lasted is drawn. <b>On the Gulf shore</b> the
+      water's depth and arrival are Step 3⅔'s tsunami run; how fast it deepens is drawn.</p>
+    <p class="chx-fine chx-near"><b>What is invented:</b> the landscape. A river plain with trees of the redwood family and broad-leaved trees, a Gulf
+      shore with palms, a lava plateau: the right kind for each place, but these banks and trees are made up. So are the stars, the
+      ripples, the streaks in the burning sky and how far the picture shakes. In complete darkness a faint even light is drawn, or there
+      would be nothing to see. Things close to you move at their natural speed even while the clock runs fast.
+      <b>The sound is synthesised</b>, and its loudness is a choice; when each sound comes is not. The two silences are real: the impact is not heard until its blast has crossed the distance at the speed of sound, and the burning
+      sky makes no sound at the ground, because it burns 70 km up where there is almost no air.
+      <b>Left out:</b> fires, animals, weather and clouds, and any shelter. The page does not say how anyone or anything there died.</p>
   </section>
 
   <section class="chx-panel">

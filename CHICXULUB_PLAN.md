@@ -266,6 +266,39 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### AA. Stand there: the view from the ground — *built 2026-12-27*
+
+Asked for by the owner (step 2 of the 2026-12-27 review: no human viewpoint, no sound). One person, one place, one hour.
+
+- **Kernel** `js/chicxulub/witness.js` (PURE, gate `tests/chicxulub-witness.mjs`, ~8 s). Everything that TRAVELS to the place is
+  another kernel's (seismic.js, glow.js, impact-model.js, the tsunami bake, the page's dust model). What it adds: the horizon and the
+  Sun at a chosen hour, the rock overhead, the beads' fall through the air, light in lux, heat at the ground, and the ordered story.
+- **Places**: Tanis (3,019 km), the Gulf shore at 994 km (a ROW of `tsunami-66.json`, number for number), the Deccan (14,339 km).
+  Hours: morning, midday, evening (default), night. The season is known (spring, the fish of Tanis); the hour is not.
+- **The independent check**: DePalma et al. 2019 (read in full) worked out P / S / surface waves at 6 / 10 / 13 min and 30°–60° rock
+  at the top of the air from 13 to 25 min for Tanis. This page's kernels, made without them, give 5.7 / 10.4 / 13.6 and 12.9–24.8.
+- **THE ROCK OVERHEAD IS OUR OWN CALCULATION AND THE PAGE SAYS SO.** `glow.js` already assumes the worldwide 3 mm layer leaves at
+  30°–60° and lands evenly; `debrisCloud` follows the same rock on its Kepler ellipses. What comes out was not put in: at midday it
+  covers the Sun at Tanis 5.1 min after impact, before the first tremor; by day its near side is in shadow and nobody would see it
+  coming; near sunset it is a pale dome; at night it stands in sunlight above the Earth's shadow and lights the ground to ~1,300 lux.
+  **Its sensitivity is measured, not guessed**: a tenth of the rock hides the midday Sun 50 s later, a hundredth only halves it
+  (47 % left). The first draft claimed a hundredth would do; the gate caught it. Near sunset the depth in front of the Sun is only ~5,
+  so THAT time depends on the grain size (0.7 mm, assumed).
+- **Heat at the ground** is Goldin & Melosh 2009's 5–15 kW/m² (`'search'`), with glow.js's timing; glow.js's own ~100 kW/m² is what
+  arrives at the TOP of the air. **Light**: a 1,600 K layer gives 0.18 lm/W, so a sky that burns skin is ~1,500 lux of dull orange.
+- **The scene** `js/chicxulub/stage-ground.js` draws in the page's OWN renderer (`stage.setGuest(view)` lends the canvas; no second
+  WebGL context). Landscapes are INVENTED (river plain, palm shore, lava plateau). Display, all in `GROUND_DISPLAY` / `EYE`: the eye's
+  adaptation (light^0.27), a faint even light in total darkness, how far the picture shakes, the glow drawn at 0.62.
+- **Sound** `js/chicxulub/stage-sound.js`: synthesised, created only on a press. The kernel says how loud and WHEN; two silences are
+  physics (the impact until its blast arrives, the burning sky always). The blast plays once, when the clock passes its arrival.
+- **The controls** `js/chicxulub/stand.js` (imported on the first press; `?stand=tanis|gulf|deccan&hour=morning|midday|evening|night`).
+  `standClock` gives every event its share of the slider; "Real time" is one second per second. Near things always move at natural
+  speed. The camera turns to each event until the reader drags; reduced motion ⇒ no shaking and no eased turns.
+- **SKETCH, disclosed**: when and how long the river surges (height and number are the paper's), P and S strength beside the surface
+  waves, how long the blast wind blows, how fast the Gulf deepens.
+- **NOT modelled**: fires, animals, weather, the cloud running into itself, rock launched over more than an instant, shelter.
+- **Not checked**: a real GPU, a real phone, and how it sounds on real speakers (the mix was measured on an offline render only).
+
 ### Z. The crater from published shock physics — *built 2026-12-27*
 
 - **Source**: Collins et al. 2020 (Nat. Commun. 11, 1480, CC BY 4.0), four iSALE-3D runs with movies (90/60/45/30°, 12 km/s)

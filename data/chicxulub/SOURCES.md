@@ -27,6 +27,19 @@ rock was classified by colour onto a 0.25 km raster; the page scales sizes and t
 The supplement also confirms the runs' set-up: 2630 kg/m³ body and crust, 3 km of sediment (marked rock, not a separate
 material), 33 km of crust, no sea.
 
+## Read from the source: Tanis (2026-12-27)
+
+DePalma et al. 2019, *A seismically induced onshore surge deposit at the KPg boundary, North Dakota*, PNAS 116, 8190,
+doi 10.1073/pnas.1817407116. Read in full from PMC's open-access bucket. Used by `js/chicxulub/witness.js` (`TANIS_PAPER`): distance
+~3,050 km; P, S and Rayleigh waves at 6, 10 and 13 min; rock launched at 30°–60° at the top of the air from 13 to 25 min; run-up of at
+least ~10 m, at least two surges, "tens of minutes" each; spherules 0.3–1.4 mm, rare ones ~3 mm; and, from Smit et al. 1992 as quoted
+there, 3–5 mm and up to 15 mm at El Mimbral. The times are a CHECK (this page's own were made without them); the height, the number of
+surges and the grain sizes are inputs. The blown-down-tree figures (30 % above 40 m/s, up to 90 % above 62) are Glasstone & Dolan's, read
+in Collins, Melosh & Marcus 2005.
+
+Search-confirmed only: the heat at the ground, 5–15 kW/m² at its peak (Goldin & Melosh 2009, Geology 37, 1135; LPSC abstract 2342).
+Recalled: the drag law for a sphere (Schiller & Naumann 1935), starlight 0.001 lux, spherule sizes in India.
+
 ## Search-confirmed
 
 | Quantity | Value | Source |

@@ -983,7 +983,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     function resize() {
         const w = canvas.clientWidth, h = canvas.clientHeight;
         if (!w || !h) return;
-        renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); S.dirty = true;
+        renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); S.dirty = true; S.guest?.resize();
     }
     new ResizeObserver(resize).observe(canvas);
     new IntersectionObserver((e) => { S.visible = e[0].isIntersecting; if (S.visible) S.dirty = true; }).observe(canvas);
@@ -999,6 +999,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     }
     function frame(now) {
         requestAnimationFrame(frame);
+        if (S.guest) { if (S.visible) S.guest.frame(now); return; }        // the view from the ground (stage-ground.js) has the canvas
         if (tween) {
             const u = Math.min(1, (now - tween.t0) / tween.ms), e = u * u * (3 - 2 * u);
             camera.position.lerpVectors(tween.from.pos, tween.to.pos, e);
@@ -1067,6 +1068,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         /** test hook: point the veil's light somewhere else (the browser gate's negative control); null restores the Sun. */
         setVeilSun(v) { veilMat.uniforms.uSunDir.value.copy(v ? new THREE.Vector3(...v).normalize() : sun.position.clone().normalize()); S.dirty = true; },
         setDust(col) { if (col?.tauAt) { DM = col; veilKey = ''; apply(); } },
+        /** Lend the canvas to another view (stage-ground.js: { frame(now), resize() }), or take it back with null. */
+        setGuest(view) { S.guest = view; controls.enabled = !view; tween = null; if (view) view.resize(); else { resize(); apply(); } },
         fly,
         /** capture hook: put the camera somewhere by hand (a one-shot, like a preset). */
         pose(pos, target) { tween = null; camera.position.set(...pos); controls.target.set(...target); controls.update(); S.dirty = true; },

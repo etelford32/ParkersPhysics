@@ -1216,6 +1216,7 @@ function renderRain() {
     el.textContent = ` For this impact: ${(r.rainKg / 1e12).toFixed(2)} km³ of rain in all (${(r.steamKg / 1e12).toFixed(2)} km³ of steam and ${(r.entrainedKg / 1e12).toFixed(3)} km³ wrung out of the air mixed in), falling from about ${Math.round(r.startS / 60)} minutes to ${(r.endS / 3600).toFixed(1)} hours after impact under a cloud that grows to ${Math.round(r.endRadiusKm)} km in radius. Spread over that footprint it is ${meanMm.toFixed(0)} mm; ${Math.round(r.depthAt(50) * 1000)} mm falls 50 km out, and far more under the column itself, where the cloud is still narrow (up to ${Math.round(r.peak.rateMmH).toLocaleString('en-US')} mm an hour by this even-spread rule, a rough number). The rain arrives ${Math.round(r.peak.delayS / 60)} minutes after the steam that made it left the floor. Integrated, the plume equations put the top at ${col.topCoeff.toFixed(2)} F^¼ N^-¾ for an entrainment rate of ${SA.RAIN.alpha}, against the recalled law's 5.0.`;
 }
 function renderStageText() {
+    if (STAND) return;                         // the ground view writes its own words (chicxulub/stand.js)
     const ph = SM.phaseAt(TL, W.t), st = SM.impactorState(TL, W.t), fr = SM.frontsAt(W.t), sky = SM.skyAt(W.t), local = W.t <= SM.END_S;
     $('chx-stage-clock').textContent = SM.formatClock(W.t);
     $('chx-stage-phase').querySelector('b').textContent = ph.title;
@@ -1288,16 +1289,22 @@ async function setCut(on) {
     else if (W.cut && W.t <= SM.END_S) setView('section');
     renderStageText();
 }
-function setFollow(on) { W.follow = on; $('chx-follow').setAttribute('aria-pressed', String(on)); if (on) followStory({ instant: false }); }
+function setFollow(on) { W.follow = on; $('chx-follow').setAttribute('aria-pressed', String(on)); if (STAND) STAND.setFollow(on); else if (on) followStory({ instant: false }); }
 /** With "Camera follows" on, the story picks the scale: approach → crater → planet. One-shot flights only. */
 function followStory({ instant = false } = {}) {
-    if (!W.follow || !W.stage) return;
+    if (STAND || !W.follow || !W.stage) return;
     const chapter = SM.chapterAt(W.t), want = W.cut && chapter !== 'planet' ? 'section' : chapter;
     if (want !== W.view) setView(want, { instant });
 }
+// the page's own clock, and the one that takes its place while the reader stands on the ground (chicxulub/stand.js)
+const MAIN_CLOCK = { toTime: SM.sliderToTime, toSlider: SM.timeToSlider, startS: -SM.APPROACH_S, endS: SM.LONG_END_S, loopS: W.loopS, real: false };
+let STAND = null, standKit = null;
+const clockNow = () => STAND?.clock ?? MAIN_CLOCK;
 function setStageTime(t, { fromSlider = false } = {}) {
-    W.t = Math.max(-SM.APPROACH_S, Math.min(SM.LONG_END_S, t));
-    if (!fromSlider) $('chx-time').value = SM.timeToSlider(W.t);
+    const K = clockNow();
+    W.t = Math.max(K.startS, Math.min(K.endS, t));
+    if (!fromSlider) $('chx-time').value = K.toSlider(W.t);
+    if (STAND) { STAND.setTime(W.t, { playing: W.playing }); return; }
     W.stage?.setTime(W.t);
     followStory();
     renderStageText();
@@ -1305,21 +1312,65 @@ function setStageTime(t, { fromSlider = false } = {}) {
 function setPlaying(on) {
     W.playing = on; W.last = 0;
     $('chx-play').textContent = on ? 'Pause' : 'Play'; $('chx-play').setAttribute('aria-pressed', String(on));
+    STAND?.play(on);
     if (on) requestAnimationFrame(playTick);
 }
 function playTick(now) {
     if (!W.playing) return;
-    const dt = W.last ? Math.min(0.1, (now - W.last) / 1000) : 0; W.last = now;
-    const s = Number($('chx-time').value) + dt / W.loopS;      // the slider's own (stretched) clock
-    if (s >= 1) { setStageTime(SM.LONG_END_S); setPlaying(false); return; }
-    $('chx-time').value = s; setStageTime(SM.sliderToTime(s), { fromSlider: true });
+    const K = clockNow(), dt = W.last ? Math.min(0.1, (now - W.last) / 1000) : 0; W.last = now;
+    if (K.real) { setStageTime(W.t + dt); if (W.t >= K.endS) setPlaying(false); else requestAnimationFrame(playTick); return; }
+    const s = Number($('chx-time').value) + dt / K.loopS;      // the slider's own (stretched) clock
+    if (s >= 1) { setStageTime(K.endS); setPlaying(false); return; }
+    $('chx-time').value = s; setStageTime(K.toTime(s), { fromSlider: true });
     requestAnimationFrame(playTick);
 }
-$('chx-time').addEventListener('input', (e) => { if (W.playing) setPlaying(false); setStageTime(SM.sliderToTime(Number(e.target.value)), { fromSlider: true }); });
+$('chx-time').addEventListener('input', (e) => { if (W.playing) setPlaying(false); setStageTime(clockNow().toTime(Number(e.target.value)), { fromSlider: true }); });
 $('chx-play').addEventListener('click', () => {
-    if (!W.playing && Number($('chx-time').value) >= 0.999) setStageTime(-SM.APPROACH_S);
+    if (!W.playing && Number($('chx-time').value) >= 0.999) setStageTime(clockNow().startS);
     setPlaying(!W.playing);
 });
+// ── stand there: the view from the ground at a real place ──
+/** `ask`: show the card with the two Play buttons first. `place` / `hour`: keys of witness.js PLACES / HOURS. */
+async function setStand(on, { place, hour, ask = true } = {}) {
+    const b = $('chx-stand'); if (!W.stage || b.disabled || !!STAND === on) return;
+    if (W.playing) setPlaying(false);
+    if (!on) {
+        const kit = STAND; STAND = null; delete $('chx-watch').dataset.stand; kit.leave(); b.textContent = 'Stand there'; b.setAttribute('aria-pressed', 'false');
+        setStageTime(W.mainT ?? -SM.APPROACH_S); if (W.mainFollow === false) setFollow(false); return;
+    }
+    b.disabled = true; b.textContent = 'Working out what you would see…';
+    try {
+        const { createStand } = await import('./chicxulub/stand.js');
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));        // (so the button's words are on the screen first)
+        W.mainT = W.t; W.mainFollow = W.follow;
+        standKit ??= createStand({ stage: W.stage, canvas: $('chx-stage'), tl: TL, quake: quakeBundle().q, dust: () => COL.run ?? DUST0, low: W.stage.state.airQuality === 'low',
+            hooks: { onLook: () => { if (W.follow) setFollow(false); }, onPlace: () => { if (W.playing) setPlaying(false); W.t = -Infinity; $('chx-time').value = 0; } } });
+        $('chx-watch').dataset.stand = '1'; STAND = standKit; window.__chicxulub.stand = standKit;
+        if (!W.follow) setFollow(true);
+        standKit.enter({ place, hour, ask }); setStageTime(standKit.clock.startS);
+        b.textContent = 'Leave the ground'; b.setAttribute('aria-pressed', 'true');
+    } catch (err) {
+        console.warn('[chicxulub] the ground view did not start:', err?.message ?? err);
+        STAND = null; W.stage.setGuest(null); delete $('chx-watch').dataset.stand; b.textContent = 'The ground view did not start';
+        setStageTime(W.mainT ?? W.t);
+    }
+    b.disabled = false;
+}
+$('chx-stand').addEventListener('click', () => setStand(!STAND));
+$('chx-hero-stand').addEventListener('click', () => { $('chx-theatre').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); setStand(true); });
+$('chx-stand-loud').addEventListener('click', async () => { await STAND?.setSound(true); setPlaying(true); });
+$('chx-stand-mute').addEventListener('click', () => { STAND?.setSound(false); setPlaying(true); });
+$('chx-stand-sound').addEventListener('click', () => STAND?.setSound(!STAND.state.sound.on));
+$('chx-stand-next').addEventListener('click', () => { if (STAND) setStageTime(STAND.next()); });
+$('chx-stand-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.t)); });
+$('chx-stand-place').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ place: b.dataset.v }); setStageTime(STAND.clock.startS); });
+$('chx-stand-hour').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ hour: b.dataset.v }); setStageTime(STAND.clock.startS); });
+segmented('chx-stand-pace', (v) => STAND?.setPace(v));
+if (document.fullscreenEnabled) {
+    $('chx-full').hidden = false;
+    $('chx-full').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else $('chx-theatre').requestFullscreen().catch(() => {}); });
+    document.addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; $('chx-full').textContent = on ? 'Leave full screen' : 'Full screen'; $('chx-full').setAttribute('aria-pressed', String(on)); });
+}
 $('chx-follow').addEventListener('click', () => setFollow(!W.follow));
 $('chx-cut').addEventListener('click', () => setCut(!W.cut));
 $('chx-land').addEventListener('click', () => { const on = $('chx-land').getAttribute('aria-pressed') !== 'true'; $('chx-land').setAttribute('aria-pressed', String(on)); W.stage?.setLand(on); renderStageText(); });
@@ -1358,6 +1409,8 @@ async function bootStage() {
     }
     renderStageText();
     window.__chicxulub.stage = W.stage; window.__chicxulub.stageReady = true;
+    const stand = new URLSearchParams(location.search).get('stand');       // ?stand=tanis&hour=night
+    if (stand && W.stage) { await setStand(true, { place: ['tanis', 'gulf', 'deccan'].includes(stand) ? stand : 'tanis', hour: ['morning', 'midday', 'evening', 'night'].find((h) => h === new URLSearchParams(location.search).get('hour')) ?? 'evening' }); $('chx-theatre').scrollIntoView({ block: 'start' }); }
 }
 
 // ── the constraint lab ──────────────────────────────────────────────────────
@@ -1524,7 +1577,7 @@ T.v = Math.round(base.speedKms.med * 2) / 2; $('chx-v').value = T.v;
     T.hr = HOURS.bestHour; $('chx-hr').value = T.hr;
 }
 renderTrajectory();
-window.__chicxulub = { CR, RU, O, M, R, SM, Q, V, AT, GL, DC, DZ, SA, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
+window.__chicxulub = { CR, RU, O, M, R, SM, Q, V, AT, GL, DC, DZ, SA, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, setPlaying, setStand, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
 buildClock();
 setStageTime(-SM.APPROACH_S);
 bootStage();
