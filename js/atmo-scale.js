@@ -136,6 +136,42 @@ export function exaggerationAt(dist, opts = {}) {
     return eFar + (eNear - eFar) * s;
 }
 
+// ── Clouds and air to be LOOKED AT (2026-12-27) ─────────────────────────────
+// The ramp above fans the stack out so that wind levels a kilometre apart can
+// be told apart: ×55 close in, where a 12 km storm stands 660 km tall. That is
+// a diagram. With nothing on that needs it, close-up clouds were a forest of
+// needles (each satellite pixel's top drawn as a spike). So with no altitude
+// layer on, the stack never stands taller than STACK_HEADROOM of the camera's
+// own altitude: ×10 from orbit exactly as before, true scale near the ground.
+// Like the ground's own factor below it depends on camera DISTANCE only.
+export const STACK_HEADROOM = 0.5;
+
+/** Vertical exaggeration of clouds and air while no altitude layer is on. */
+export function naturalExaggerationAt(dist) {
+    if (!Number.isFinite(dist)) return E_FAR;
+    const e = STACK_HEADROOM * Math.max(0, dist - 1) * R_EARTH_KM / VOLUME_TOP_KM;
+    return Math.max(1, Math.min(E_FAR, e));
+}
+
+/** The stack's factor: `fan` 0 = natural, 1 = fanned out for the altitude layers. */
+export function stackExaggerationAt(dist, fan = 1) {
+    const n = naturalExaggerationAt(dist);
+    return n + (exaggerationAt(dist) - n) * Math.max(0, Math.min(1, fan));
+}
+
+/**
+ * How far the AIR is stretched where it is seen edge on against space. At true
+ * scale the blue line is under two pixels from the opening view; at the clouds'
+ * own ×10 it is a neon halo (both looked at). A DISPLAY choice in between, and
+ * exactly 1 from 100 km down, where js/earth-sky.js draws it at true scale.
+ */
+export const AIR_E_MAX = 5;
+export function airExaggerationAt(dist) {
+    const altKm = Math.max(0, (Number.isFinite(dist) ? dist : 1e9) - 1) * R_EARTH_KM;
+    const t = Math.max(0, Math.min(1, (altKm - 100) / 700));
+    return 1 + (AIR_E_MAX - 1) * t * t * (3 - 2 * t);
+}
+
 /**
  * Shell radius (in globe radii) for a layer at `altKm` real altitude under
  * exaggeration `exag`. This is THE conversion — every shell radius on

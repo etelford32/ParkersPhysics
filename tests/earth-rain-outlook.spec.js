@@ -47,6 +47,12 @@ async function boot(page, { gefs = 'fresh' } = {}) {
         const s = document.querySelector('.ev-verdict-rain')?.dataset.state;
         return s && s !== 'loading';
     }, null, { timeout: 180_000 });
+    // The rain odds are one line of the menu's Forecast tab until opened.
+    await page.evaluate(() => {
+        const d = document.querySelector('details[data-ev-fold="rain"]');
+        if (d && !d.open) d.querySelector('summary').click();
+    });
+    await expect(page.locator('details[data-ev-fold="rain"]')).toHaveAttribute('open', '');
     return errors;
 }
 

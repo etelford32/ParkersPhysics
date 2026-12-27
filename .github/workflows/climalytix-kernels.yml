@@ -133,6 +133,8 @@ on:
       - 'js/cloud-mosaic-core.js'
       - 'js/ev-left-dock.js'
       - 'js/ev-menu*.js'
+      - 'js/frame-governor.js'
+      - 'tests/frame-governor.mjs'
       - 'tests/ev-menu.mjs'
       - 'js/dem-tile-worker.js'
       - 'js/earth-dem-inset.js'
@@ -295,6 +297,8 @@ jobs:
           node tests/cloud-regional.mjs
       - name: EarthView's one menu holds every layer switch exactly once
         run: node tests/ev-menu.mjs
+      - name: 3-D clouds switch on at 60 Hz and never flicker between two planets
+        run: node tests/frame-governor.mjs
       - name: EarthView 3D terrain (real heights per vertex, metres, bounded exaggeration)
         run: node tests/earth-dem-inset.mjs && node tests/earth-terrain-patch.mjs && node tests/earth-terrain-light.mjs && node tests/earth-terrain-lod.mjs && node tests/earth-terrain-detail.mjs && node tests/cloud-shadow.mjs && node tests/earth-sky.mjs && node tests/hls-composite.mjs && node tests/tier-match.mjs && node tests/s2-mosaic.mjs && node tests/s2-showcase.mjs && node tests/focus-footprint.mjs && node tests/earth-camera-modes.mjs && node tests/earth-gimbal.mjs && node tests/earth-relief.mjs && node tests/earth-drainage.mjs && node tests/glo30.mjs && node tests/worldcover.mjs && node tests/earth-canopy-brdf.mjs && node tests/earth-water-depth.mjs && node tests/earth-exposure.mjs && node tests/atmo-scale.mjs
       - name: EarthView ↔ Climalytix hand-off

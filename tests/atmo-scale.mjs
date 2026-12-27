@@ -35,6 +35,7 @@ import {
     exaggerationAt, radiusForAltitude, altitudeForRadius,
     shellRadii, outerShellRadii, cameraFloor, disclosureText, layerAtRadius,
     terrainExaggerationAt, TERRAIN_MAX_KM, TERRAIN_HEADROOM, TERRAIN_E_MAX, TERRAIN_E_MIN,
+    naturalExaggerationAt, stackExaggerationAt, airExaggerationAt, STACK_HEADROOM, AIR_E_MAX,
 } from '../js/atmo-scale.js';
 
 let pass = 0, fail = 0;
@@ -249,6 +250,28 @@ check('terrain exaggeration keeps drawn Everest below the camera at every distan
     // monotonic in distance
     let prev = 0;
     for (let x = 1.001; x < 3; x += 0.001) { const e = terrainExaggerationAt(x); assert.ok(e >= prev); prev = e; }
+});
+
+// ── 8. Clouds and air to be looked at: natural below orbit, fanned on demand ─
+check('with no altitude layer on, the stack never outgrows the camera', () => {
+    let prev = 0;
+    for (let d = 1.0005; d < 4; d *= 1.002) {
+        const e = naturalExaggerationAt(d);
+        assert.ok(e >= 1 && e <= E_FAR && e >= prev, `×${e} at ${d}`); prev = e;
+        const altKm = (d - 1) * R_EARTH_KM;
+        if (e > 1) assert.ok(VOLUME_TOP_KM * e <= STACK_HEADROOM * altKm + 1e-9, `${VOLUME_TOP_KM * e} km of cloud under a camera at ${altKm} km`);
+        assert.ok(Math.abs(stackExaggerationAt(d, 0) - e) < 1e-12);
+        assert.ok(Math.abs(stackExaggerationAt(d, 1) - exaggerationAt(d)) < 1e-12, 'fanned out it is the old ramp exactly');
+    }
+    assert.equal(naturalExaggerationAt(RAMP_FAR_DIST), exaggerationAt(RAMP_FAR_DIST), 'from orbit nothing changed');
+    // NEGATIVE CONTROL: the fan-out ramp breaks that promise at 1 100 km up.
+    assert.ok(VOLUME_TOP_KM * exaggerationAt(1.18) > STACK_HEADROOM * 0.18 * R_EARTH_KM, 'control: the ramp draws taller clouds than that');
+});
+check('the air is at true scale where the sky is seen from inside', () => {
+    assert.equal(airExaggerationAt(1 + 100 / R_EARTH_KM), 1);
+    assert.equal(airExaggerationAt(1.001), 1);
+    assert.equal(airExaggerationAt(3), AIR_E_MAX);
+    assert.ok(AIR_E_MAX <= E_FAR);
 });
 
 console.log('──────────────────────────────');

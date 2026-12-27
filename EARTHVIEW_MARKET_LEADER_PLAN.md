@@ -69,6 +69,8 @@ the ground. Those regions read clearer than they are. That is Phase 2.1.
 - The planet turns at **1/100** of its old rate.
 - It opens on the lit side of a planet: observed cloud, land, sea, air glow, city lights. Two
   buttons, **From space** and **Weather map**, switch the whole set of layers.
+- The **3-D clouds** switch on for ordinary 60 Hz screens (they never had), with relief, shadows on
+  each other and the air drawn along the limb (`CLOUD_WIND_DEPTH_PLAN.md` §6.6). Wants one look on a GPU.
 - Observed cloud **replaces** the model where a satellite looked; it used to be one vote among several.
 
 ---

@@ -274,9 +274,10 @@ function satDefault(k) {
 /** Build the layer. `shared` holds the page's live uniform entries
  *  (u_cloud_layers, u_weather, u_wind, u_wind_max, u_sun_dir) — shared by
  *  reference so the shafts read the same frame as the clouds. */
-/** Shaft opacity by camera distance from the Earth's centre (Earth radii): whole below 1.3, gone at 1.6. */
+/** Shaft opacity by camera distance from the Earth's centre (Earth radii): whole below 1.06 (380 km up), gone at 1.15.
+ *  From 1 150 km up they were a grey dotted film over half an ocean, ending on the 5° weather grid's own contour (2026-12-27). */
 export function shaftRangeFade(dist) {
-    const t = Math.min(1, Math.max(0, (1.6 - dist) / 0.3));
+    const t = Math.min(1, Math.max(0, (1.15 - dist) / 0.09));
     return t * t * (3 - 2 * t);
 }
 

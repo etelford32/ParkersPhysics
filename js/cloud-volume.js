@@ -191,7 +191,8 @@ export function marchLadder(quality) {
 
 /** Hard ceilings the GLSL loops are compiled with (GLSL ES 1.00 needs
  *  constant bounds; the uniforms break out early below these). */
-const MAX_PRIMARY_STEPS = 64;
+const EDGE_STEPS = 12;           // quarter steps a ray may spend on cloud edges (three edges)
+const MAX_PRIMARY_STEPS = 64 + EDGE_STEPS;
 const MAX_LIGHT_STEPS   = 8;
 
 /** Wind gain applied to the mosaic's advection: the observed field is a
@@ -328,6 +329,7 @@ uniform float u_look;               // 1 = the 2026-12 look, 0 = legacy (A/B, ne
 uniform sampler2D u_night;          // the surface's city-light map (linear red)
 uniform float u_city_lights;        // the Lights layer's switch
 uniform float u_px_angle;           // radians per TARGET pixel (the half-res buffer's)
+uniform float u_relief;             // 1 = clouds have relief and shade each other, 0 = as before 2026-12-27 (A/B)
 
 const float R_EARTH_KM_C   = ${R_EARTH_KM.toFixed(1)};
 const float R_EARTH_M_C    = ${R_EARTH_M.toFixed(1)};
@@ -532,6 +534,9 @@ struct Column {
     vec2  wind;       // 10 m wind, m/s east/north — drives every advection
     float lowBaseKm;  // the low deck's base: the column's LCL (weather-derived.js)
     float lowTopKm;   //   …and its top, base + the deck's nominal depth
+    float valley;     // 0 on a turret, 1 in the gap between turrets (relief only)
+    float surfKm;     // height of the cloud's upper surface, for its shading (relief only)
+    float heave;      // stretch of an UNOBSERVED column above its base, 1 = none (relief only)
     float lclW;       // 1 where the LCL deck is drawn, 0 = the fixed deck law
 };
 
@@ -550,6 +555,9 @@ Column columnAt(vec3 nObj) {
     c.precip  = cl.a;
     c.topKm   = -1.0;
     c.conf    = 0.0;
+    c.valley  = 0.0;
+    c.surfKm  = -1.0;
+    c.heave   = 1.0;
     c.tone    = 1.0;
     c.wind    = windAt(uv);
 
@@ -590,6 +598,27 @@ Column columnAt(vec3 nObj) {
         c.covHigh = mix(c.covHigh, satShape * mix(satShape, 1.0, wHigh),        c.conf);
         // Rain in the model cannot raise a cloud where the sky was seen clear.
         c.precip *= 1.0 - c.conf * (1.0 - smoothstep(0.05, 0.40, sat.r));
+    }
+    if (u_relief > 0.5) {
+        // RELIEF. The infrared top is one smooth height per ~20 km pixel, and a
+        // model column has only three flat decks, so a storm was a table with a
+        // flat lid and nothing on it could catch the light. The tops are broken
+        // into turrets: invented, zero-mean, in proportion to how tall the cloud
+        // is, and only at sizes the data does not resolve. A satellite column
+        // carries its own 60 km structure, so the largest cells are the model's.
+        vec3 q = OCT_ROT * nObj * 47.0;                         // cells of 135, 58 and 25 km
+        float obs = c.topKm > 0.0 ? c.conf : 0.0;
+        float turret = obs < 0.99 ? gnoise3(q) * 0.42 * (1.0 - obs) : 0.0;
+        q = OCT_ROT * q * 2.33; turret += gnoise3(q) * mix(0.36, 0.20, obs);
+        q = OCT_ROT * q * 2.33; turret += gnoise3(q) * mix(0.22, 0.45, obs);
+        c.valley = 1.0 - smoothstep(-0.28, 0.18, turret);
+        // Flat stratus barely heaves; deep convection boils.
+        float mTop = mix(c.lowBaseKm + 1.6, 6.0, smoothstep(0.25, 0.75, max(c.covMid, c.precip * 2.0)));
+        float top0 = c.topKm > 0.0 ? mix(mTop, c.topKm, c.conf) : mTop;
+        float lift = 1.0 + mix(0.22, 0.50, smoothstep(2.0, 9.0, top0)) * turret;
+        if (c.topKm > 0.0) c.topKm = max(0.3, c.topKm * lift);
+        c.heave  = mix(1.0 + 1.1 * turret, 1.0, c.topKm > 0.0 ? c.conf : 0.0);
+        c.surfKm = max(0.3, top0 * lift);
     }
     if (c.lclW > 0.0) {
         // AN OBSERVED TOP OUTRANKS THE LCL (weather-derived.js
@@ -632,6 +661,12 @@ float densityGeo(vec3 nObj, float altKm, Column col, bool cheap) {
     float r    = R_CLEAR_C + altKm * max(u_exag, 0.0001) / R_EARTH_KM_C;
     float dist = g_detailDist;
 
+    // A column no satellite saw heaves above its own base (relief); the base is
+    // a level surface and stays where it is.
+    float realKm = altKm;
+    float base0  = mix(LOW_BASE_KM, col.lowBaseKm, col.lclW);
+    if (altKm > base0) altKm = base0 + (altKm - base0) / max(col.heave, 0.45);
+
     // Vertical coverage: each deck contributes over its own extent.
     float pLow  = deckProfile(altKm, LOW_BASE_KM,  LOW_TOP_KM);
     if (col.lclW > 0.0) {
@@ -656,6 +691,7 @@ float densityGeo(vec3 nObj, float altKm, Column col, bool cheap) {
         }
         cov = max(cov, bridge * wet * 0.95);
     }
+    altKm = realKm;
 
     // Observed top: hard-cap the column at the IR cloud-top height, and let
     // it BUILD up to that height. Confidence-weighted, so a feathered disc
@@ -695,9 +731,14 @@ float densityGeo(vec3 nObj, float altKm, Column col, bool cheap) {
     } else {
         grad = smoothstep(0.0, 0.09, hFrac) * (1.0 - smoothstep(0.55, 1.0, hFrac));
     }
+    // A cloud the satellite measured is solid up to the top it measured: the
+    // fade above half the volume's height made every deep storm a fog bank.
+    if (u_relief > 0.5 && col.topKm > 0.0) {
+        grad = mix(grad, max(grad, smoothstep(0.0, BASE_RAMP_KM, altKm - mix(VOL_BASE_KM, col.lowBaseKm, col.lclW))), col.conf);
+    }
     // Cirrus is a veil, not a mass — flatten its gradient so it doesn't get a
     // cumulus crown.
-    grad = mix(grad, 0.55, clamp(pHigh, 0.0, 1.0));
+    grad = mix(grad, 0.55, clamp(pHigh, 0.0, 1.0) * (u_relief > 0.5 ? 1.0 - col.conf : 1.0));
 
     // Sampling direction in the Earth-fixed frame (nObj, from densityAt).
     // Noise rides the SPHERE, never equirectangular UV — that is what keeps
@@ -914,9 +955,15 @@ float planetShadow(vec3 p) {
     return smoothstep(u_r_surface * 0.994, u_r_surface * 1.022, perp);
 }
 
+// How squarely the Sun strikes the cloud's surface here: the observed top's
+// slope toward the Sun, in the DRAWN geometry (written by lightTransmittance,
+// whose first sample stands on the next patch of cloud). -1 = no surface known.
+float g_facet = -1.0;
+
 // Transmittance of sunlight arriving at p: planet shadow first (cheap), then
 // a short march through the medium.
 float lightTransmittance(vec3 p, Column col) {
+    g_facet = -1.0;
     float shadow = planetShadow(p);
     if (shadow <= 0.001) return 0.0;
 
@@ -926,18 +973,42 @@ float lightTransmittance(vec3 p, Column col) {
 
     int   n  = u_light_steps;
     float dt = span / float(n);
+    float grow = 1.35;
+    if (u_relief > 0.5) {
+        // CLOUDS SHADE EACH OTHER. The samples toward the Sun used to reuse the
+        // column they started in, so a storm tower cast nothing on the deck
+        // beside it and every sunlit top came out the same white. Now each one
+        // reads the column it is really in, and they are laid out from fine
+        // (the turret next door) to coarse (the tower on the horizon) over the
+        // whole way out of the cloud layer.
+        grow = 2.1;
+        dt = span * (grow - 1.0) / (pow(grow, float(n)) - 1.0);
+    }
     float tau = 0.0;
     float t   = dt * 0.5;
     for (int i = 0; i < ${MAX_LIGHT_STEPS}; i++) {
         if (i >= n) break;
         vec3 sp = p + u_sun_dir * t;
+        if (u_relief > 0.5) {
+            float top0 = col.surfKm;
+            col = columnAt(rotateY(normalize(sp), -u_earth_rot));
+            if (i == 0) {
+                float mu = dot(normalize(p), u_sun_dir);
+                float s  = sqrt(max(1.0 - mu * mu, 0.0));
+                // Rise of the top per unit of ground toward the Sun.
+                float slope = (top0 > 0.0 && col.surfKm > 0.0)
+                    ? (col.surfKm - top0) * u_exag / (R_EARTH_KM_C * max(t * s, 1e-4)) : 0.0;
+                slope = clamp(slope, -2.0, 2.0) * smoothstep(0.02, 0.15, s);
+                g_facet = (mu - slope * s) / sqrt(1.0 + slope * slope);
+            }
+        }
         // Cheap density: the light march only needs bulk opacity, and the
         // detail octaves cost more here than anywhere (n× per primary step).
         tau += densityAt(sp, col, true) * dt;
         // Geometric step growth — the far end of a light ray contributes
         // little and does not deserve uniform sampling.
-        t  += dt;
-        dt *= 1.35;
+        t  += u_relief > 0.5 ? 0.5 * dt * (1.0 + grow) : dt;
+        dt *= grow;
     }
     return exp(-tau * sigmaScale()) * shadow;
 }
@@ -989,13 +1060,17 @@ void main() {
     // stale value from clear air.
     float lt      = 1.0;
     bool  ltValid = false;
+    float facet   = 1.0;
+    int   fineLeft = 0;                 // quarter steps still to take over an edge
+    int   edgeBudget = ${EDGE_STEPS};   // …and how many the ray may spend on edges
+    bool  wasEmpty = true;
     // The light's colour and the skylight ride the same cadence (u_look = 1):
     // both vary as slowly along the ray as the transmittance does.
     vec3  sunColC  = vec3(1.0);
     vec3  ambientC = vec3(0.0);
 
     for (int i = 0; i < ${MAX_PRIMARY_STEPS}; i++) {
-        if (i >= n || transmittance < 0.012) break;
+        if (t > tExit || i >= n + ${EDGE_STEPS} || transmittance < 0.012) break;
 
         vec3  p    = ro + rd * t;
         float r    = length(p);
@@ -1004,6 +1079,20 @@ void main() {
 
         g_detailDist = t;
         float d = densityAt(p, col, false);
+        // THE EDGE OF A CLOUD is found to a quarter of a step: the first sample
+        // inside sends the march back over the step that crossed the edge, in
+        // four. Without it a cloud's surface lands wherever the jitter put it,
+        // which is the stipple on every tower.
+        if (d > 0.002 && u_relief > 0.5 && fineLeft == 0 && wasEmpty && edgeBudget >= 4) {
+            edgeBudget -= 4;
+            fineLeft = 4;
+            t -= 0.75 * dt;
+            wasEmpty = false;
+            continue;
+        }
+        float ds = fineLeft > 0 ? 0.25 * dt : dt;
+        if (fineLeft > 0) fineLeft--;
+        wasEmpty = d <= 0.002;
         if (d > 0.002) {
             float sigma = d * sigK;
             float sunEl = dot(p / r, u_sun_dir);
@@ -1012,6 +1101,10 @@ void main() {
             if (!ltValid || mod(float(i), 2.0) < 0.5) {
                 lt = lightTransmittance(p, col);
                 ltValid = true;
+                // A cloud is a bright MATT surface: what it sends back goes with
+                // how squarely it is lit. Every sunlit top used to come out at
+                // one level, whatever its slope and however low the Sun.
+                facet = u_relief > 0.5 && g_facet > -0.99 ? 1.42 * clamp((g_facet + 0.12) / 1.12, 0.03, 1.0) : 1.0;
                 if (u_look > 0.5) {
                     // The tangent height of the sun ray in the DRAWN geometry
                     // (the planet shadow's own), in real kilometres.
@@ -1062,7 +1155,9 @@ void main() {
             ambient *= clamp(sunEl * 1.6 + 0.36, 0.11, 1.0);
             if (u_look > 0.5) ambient = ambientC;
 
-            vec3 S = (msScatter(lt, cosT, sunCol) * powder + ambient) * col.tone;
+            // Skylight reaches a turret from the whole sky and a gap from a slot of it.
+            if (u_relief > 0.5) ambient *= 0.60 * (1.0 - 0.45 * col.valley);
+            vec3 S = (msScatter(lt, cosT, sunCol) * powder * facet + ambient) * col.tone;
             if (u_look > 0.5) {
                 // The air between the camera and this sample (excess over a
                 // vertical column: a cloud seen straight down is unchanged).
@@ -1074,13 +1169,13 @@ void main() {
             // ∫ S·T dt over the step, in closed form. Summing S·T·dt instead
             // makes the result step-count dependent, so a governor tier flip
             // would visibly change cloud brightness.
-            float Tstep = exp(-sigma * dt);
+            float Tstep = exp(-sigma * ds);
             scattered += transmittance * S * (1.0 - Tstep);
             transmittance *= Tstep;
         } else {
             ltValid = false;
         }
-        t += dt;
+        t += ds;
     }
 
     float alpha = clamp(1.0 - transmittance, 0.0, 1.0);
@@ -1152,6 +1247,7 @@ export function createVolumeUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_night:        { value: null },
         u_city_lights:  { value: 0 },
         u_px_angle:     { value: 0.003 },
+        u_relief:       { value: 1 },
         u_sat_lod:      { value: 0 },
     };
 }

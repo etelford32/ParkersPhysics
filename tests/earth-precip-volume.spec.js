@@ -33,7 +33,9 @@ async function boot(page) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route(/open-meteo\.com|api\/donki|swpc\.noaa|services\.swpc/, (r) => r.abort());
     await rememberOpen(page, { layers: true });
-    await page.goto('/earth.html', { waitUntil: 'load' });
+    // stackfan=1: these gates measure rows of a shaft against the kernel, and the
+    // fanned-out stack (what the altitude layers draw) is their magnifying glass.
+    await page.goto('/earth.html?stackfan=1', { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__precipShafts && !!window.__evTestPose, null, { timeout: 90_000 });
     await page.evaluate(() => {
         document.querySelector('.pp-consent-banner')?.remove();

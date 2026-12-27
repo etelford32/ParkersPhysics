@@ -42,6 +42,16 @@ export function mountEvMenu({ panel, forecast = true, cities = [], regions = [],
         for (const [id, on] of Object.entries(patch)) if (on) set(id, true);
     };
 
+    // Where the menu ends, for the open time bar beside it (0 once dragged away).
+    const app = document.getElementById('app');
+    const publishEdge = () => {
+        const docked = panel.classList.contains('ev-docked') && !panel.style.left;
+        app?.style.setProperty('--ev-menu-r', docked && panel.offsetWidth ? `${panel.offsetLeft + panel.offsetWidth + 12}px` : '0px');
+    };
+    new ResizeObserver(publishEdge).observe(panel);
+    new MutationObserver(publishEdge).observe(panel, { attributes: true, attributeFilter: ['class', 'style'] });
+    publishEdge();
+
     // ── Tabs ────────────────────────────────────────────────────────────────
     const tabs = [...panel.querySelectorAll('#evm-tabs [data-tab]')];
     let tab = 'forecast';

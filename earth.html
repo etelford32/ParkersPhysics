@@ -2842,7 +2842,9 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
     /* The menu is 316 px wide when open; the open timeline starts beside it. */
     #layer-panel:not(.panel-minimized) { width: 316px !important; padding: 8px 8px 8px 13px; }
     #layer-panel.ev-docked.panel-minimized { width: max-content; min-width: 240px; max-width: 316px; }
-    #app:has(#layer-panel.ev-docked:not(.panel-minimized)) #time-controls:not(.tc-min) { left: 338px; }
+    /* The open time bar starts where the menu ends: MEASURED (js/ev-menu.js),
+       because the folded menu is as wide as the forecast line it carries. */
+    #time-controls:not(.tc-min) { left: max(260px, var(--ev-menu-r, 0px)); }
     :is(#info-panel, #storm-watch-panel, #loc-panel).ev-docked:not(.panel-minimized) { overflow-y: auto; }
     /* CLEAR CELLS. The folded headers, and the layer panel open or folded, have
        no plate: the globe and the stars show through. What is behind them is
@@ -4682,6 +4684,7 @@ import { cloudTopHeightKm } from './js/cloud-mosaic-core.js';
 import * as AtmoScale from './js/atmo-scale.js';
 import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
          VolumeCompositor, SAT_ADVECT_ALT_KM, createNeutralWindTexture } from './js/cloud-volume.js';
+import { createFrameGovernor, earthSteps } from './js/frame-governor.js';
 import { PrecipShafts, gpuMassProfile, plantedWeatherTextures, shaftRangeFade } from './js/precip-shafts.js';
 import { CloudShadowMap } from './js/cloud-shadow-map.js';
 import { EarthSkyPass } from './js/earth-sky-pass.js';
@@ -5093,6 +5096,16 @@ function onResize() {
 new ResizeObserver(onResize).observe(canvas);
 onResize();
 
+// SwiftShader / llvmpipe / Windows' basic renderer: the CPU draws the picture.
+const _softwareRenderer = (() => {
+    try {
+        const gl = renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+        return /swiftshader|llvmpipe|software|basic render/i.test(name);
+    } catch (_) { return false; }
+})();
+
 // ── Adaptive resolution governor ─────────────────────────────────────────────
 // Profiling (June 2026) showed this scene is fragment-/fill-rate-bound, not
 // geometry- or JS-bound: ~27 draw calls and ~112k triangles per frame (cheap),
@@ -5111,8 +5124,6 @@ onResize();
 const _prCap   = Math.min(devicePixelRatio || 1, /Mobi|Android/i.test(navigator.userAgent) ? 1.5 : 2);
 const _prFloor = Math.min(1, _prCap);   // never upscale past 1:1 CSS pixels
 let   _prNow   = _prCap;                 // matches the setPixelRatio() call above
-let   _prEmaMs = 1000 / 60;             // frame-interval EMA, seeded at 60 fps
-let   _prLastEvalMs = 0;
 
 // Build the HDR chain now that _prNow exists. RenderPass → UnrealBloomPass →
 // OutputPass (see the HDR header block by the renderer for the correctness
@@ -5173,6 +5184,12 @@ function _setCloudQuality(q) {
     // hoisted from the block below — undefined on the init-time call.
     if (cloudVolumeU) {
         const ladder = marchLadder(q);
+        // The governor's own budget for the 3-D clouds, when it switched them on.
+        if (_marchRung) {
+            const m = marchLadder([0.33, 0.66, 1][_marchRung - 1]);
+            ladder.primary = Math.min(ladder.primary, m.primary);
+            ladder.light   = Math.min(ladder.light, m.light);
+        }
         // ?cloud_steps= pins the primary budget across tier changes so a gate
         // on a slow rasteriser stays reachable; the light march still rides
         // the tier.
@@ -5189,55 +5206,42 @@ function _setCloudQuality(q) {
         trailCompositor.setSamples(_TRAIL_SAMPLES_BY_TIER[Math.min(_cloudQIdx, 2)]);
     }
 }
+// js/frame-governor.js decides WHICH one step to add or drop from the frame
+// intervals (and remembers what failed); this only pulls the lever it names.
+// Until 2026-12-27 the page climbed only below 15 ms a frame, which a 60 Hz
+// monitor (16.7 ms) never delivers: the 3-D clouds never switched on there and
+// nothing shed in the busy first seconds ever came back.
+var _frameGov = null;          // built on the first frame, when every lever exists
+var _marchRung = 0;            // 0 = flat clouds, 1‥3 = the march's budget (_MARCH_RUNGS)
+function _makeFrameGovernor() {
+    const urlMarch = _volumetricArmed || _volumetricDisabled;       // ?volumetric= / the console pinned it
+    return createFrameGovernor(earthSteps({
+        tiers:   !_cloudQForced,
+        march: !_softwareRenderer && !_isMobileUA && !urlMarch,
+        bloom:   !!bloomPass && _bloomWanted,
+        pxSteps: Math.round((_prCap - _prFloor) / 0.25),
+    }));
+}
 function _governResolution(frameMs) {
-    // Arming runs off the same per-frame signal as the governor, so "a
-    // sustained good stretch" is measured in frames the GPU actually
-    // delivered rather than in wall-clock time a stalled tab would also pass.
-    _tickVolumetricArming();
-    // Ignore intervals that don't reflect GPU load: a backgrounded tab pauses
-    // rAF (huge gap on return), and an occasional GC pause / sync data decode
-    // can spike one frame. Skip those — but DON'T cap at a low frame time, or a
-    // genuinely overloaded GPU rendering at e.g. 300 ms/frame would have every
-    // frame ignored and never get the coarsening it most needs. Only the
-    // hidden-tab signal and an absurd one-off (>1.5 s, ~= alt-tab/devtools break)
-    // are excluded.
-    if (!(frameMs > 0) || frameMs > 1500 || document.hidden) return;
-    // EMA smooths transient spikes so one slow frame doesn't yank resolution.
-    _prEmaMs += (frameMs - _prEmaMs) * 0.1;
-    const now = performance.now();
-    if (now - _prLastEvalMs < 600) return;   // re-evaluate at most ~every 0.6 s
-    _prLastEvalMs = now;
-    let next = _prNow;
-    if (_prEmaMs > 22) {                                       // < ~45 fps → coarsen
-        if (_prNow > _prFloor) {
-            next = Math.max(_prFloor, +(_prNow - 0.25).toFixed(2));
-        } else if (bloomPass && bloomPass.enabled) {
-            // Pixels are already at the floor: shed the heaviest pass next.
-            // Bloom is a multi-tap fullscreen blur pyramid — the single
-            // biggest fill-rate item — so it goes before the cloud octaves.
-            bloomPass.enabled = false;
-        } else if (!_cloudQForced && _cloudQIdx < _CLOUD_Q_TIERS.length - 1) {
-            _cloudQIdx++;
-            _setCloudQuality(_CLOUD_Q_TIERS[_cloudQIdx]);
-        }
-    } else if (_prEmaMs < 15) {                                // > ~66 fps → refine
-        // Restore in reverse order of shedding: cloud octaves, then bloom,
-        // then pixel sharpness — so the cheapest-to-render quality returns first.
-        if (!_cloudQForced && _cloudQIdx > 0) {
-            _cloudQIdx--;
-            _setCloudQuality(_CLOUD_Q_TIERS[_cloudQIdx]);
-        } else if (bloomPass && _bloomWanted && !bloomPass.enabled) {
-            bloomPass.enabled = true;
-        } else if (_prNow < _prCap) {
-            next = Math.min(_prCap, +(_prNow + 0.25).toFixed(2));
-        }
-    }
-    if (next !== _prNow) {
-        _prNow = next;
+    if (document.hidden) return;
+    _frameGov ??= _makeFrameGovernor();
+    const step = _frameGov.tick(frameMs, performance.now());
+    if (!step) return;
+    const on = (id) => _frameGov.has(id);
+    if (step.id === 'bloom') bloomPass.enabled = on('bloom');
+    else if (step.id.startsWith('px')) {
+        _prNow = _prFloor;
+        while (_prNow < _prCap && on('px' + (Math.round((_prNow - _prFloor) / 0.25) + 1))) _prNow = Math.min(_prCap, _prNow + 0.25);
         renderer.setPixelRatio(_prNow);
         onResize();   // re-apply the drawing-buffer size at the new ratio
+    } else {
+        _marchRung = on('march3') ? 3 : on('march2') ? 2 : on('march1') ? 1 : 0;
+        if (step.id.startsWith('march')) _volumetricArmed = _marchRung > 0;
+        else _cloudQIdx = on('tier0') ? 0 : on('tier1') ? 1 : 2;
+        _setCloudQuality(step.id.startsWith('march') ? cloudU.u_quality.value : _CLOUD_Q_TIERS[_cloudQIdx]);
     }
 }
+window.__evGovernor = () => ({ ...(_frameGov?.state() ?? {}), pixelRatio: _prNow, marchRung: _marchRung, clouds: window.__evCloudMode?.() });
 let _prLastFrameMs = 0;
 
 // ─── Starfield ────────────────────────────────────────────────
@@ -5361,7 +5365,7 @@ const stratU = { u_sun_dir: { value: SUN_EQ.clone() }, u_atm_fade: { value: 1 } 
     }
     window.setCloudQuality = (v) => {
         const clamped = Math.max(0, Math.min(1, Number(v)));
-        _cloudQForced = true;
+        _cloudQForced = true; _frameGov = null;   // the governor stops deciding the tier
         _setCloudQuality(clamped);
         console.info(`[CloudDebug] u_quality = ${clamped} (governor pinned)`);
         return clamped;
@@ -5492,14 +5496,7 @@ scene.add(earthMesh);
 // the patch re-shades the footprint with the full surface shader), where
 // ?terrain3d=1 still opts in. ?terrain3d=0 or localStorage ev_terrain3d='0'
 // opts out. Never fatal: a construction failure leaves the smooth globe.
-const _softwareGL = (() => {
-    try {
-        const gl = renderer.getContext();
-        const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
-        return /swiftshader|llvmpipe|software|basic render/i.test(name);
-    } catch (_) { return false; }
-})();
+const _softwareGL = _softwareRenderer;
 const TERRAIN3D_ON = (() => {
     const q = new URLSearchParams(location.search).get('terrain3d');
     if (q === '1' || q === 'on')  return true;
@@ -5758,7 +5755,11 @@ var _cloudAccKey = [0, 0, 0, 0, 0, 0];   // last frame's Sun / spin / exaggerati
 if (cloudVolumeU && new URLSearchParams(location.search).get('cloudlook') === 'legacy') {
     cloudVolumeU.u_look.value = 0;
 }
+// Relief (js/cloud-volume.js u_relief): turrets on the observed tops and clouds
+// that shade each other. `?cloudrelief=0` is the A/B and the gate's control.
+if (cloudVolumeU && new URLSearchParams(location.search).get('cloudrelief') === '0') cloudVolumeU.u_relief.value = 0;
 window.__cloudLook = {
+    relief: (on) => { if (on !== undefined) { cloudVolumeU.u_relief.value = on ? 1 : 0; cloudVolumeCompositor?.resetAccumulation(); } return cloudVolumeU.u_relief.value; },
     set: (on) => { cloudVolumeU.u_look.value = on ? 1 : 0; cloudVolumeCompositor?.resetAccumulation(); return cloudVolumeU.u_look.value; },
     get: () => cloudVolumeU.u_look.value,
     accumulate: (on) => cloudVolumeCompositor?.setAccumulate(on),
@@ -5791,16 +5792,19 @@ window.__cloudLook = {
         const buf = half ? new Uint16Array(w * h * 4) : new Uint8Array(w * h * 4);
         renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
         const v = (k) => half ? THREE.DataUtils.fromHalfFloat(buf[k]) : buf[k] / 255;
-        let n = 0, r = 0, g = 0, b = 0, a = 0, rough = 0, nr = 0;
+        let n = 0, r = 0, g = 0, b = 0, a = 0, rough = 0, nr = 0, ns = 0, l1 = 0, l2 = 0;
         for (let y = 0; y < h; y++) {
             for (let x = 0; x < w; x++) {
                 const k = (y * w + x) * 4, al = v(k + 3);
                 if (al <= 0.05) continue;
                 n++; a += al; r += v(k) / al; g += v(k + 1) / al; b += v(k + 2) / al;
+                if (al > 0.9) { const L = (0.2126 * v(k) + 0.7152 * v(k + 1) + 0.0722 * v(k + 2)) / al; ns++; l1 += L; l2 += L * L; }
                 if (x + 1 < w) { const a2 = v(k + 7); if (a2 > 0.05) { rough += Math.abs(a2 - al); nr++; } }
             }
         }
         return { w, h, n, rgb: n ? [r / n, g / n, b / n] : [0, 0, 0], alpha: n ? a / n : 0, rough: nr ? rough / nr : 0,
+                 // light and shade over the SOLID cloud: standard deviation ÷ mean of its luminance
+                 shade: ns ? Math.sqrt(Math.max(l2 / ns - (l1 / ns) ** 2, 0)) / (l1 / ns) : 0, solid: ns,
                  accumulated: accumulated && C.accumulate, lastAlpha: C.lastAlpha };
     },
 };
@@ -5831,9 +5835,12 @@ if (_SKY_ON) {
 }
 function _tickSky() {
     if (!skyPass) { _skyWeight = 0; return; }
-    _skyWeight = skyPass.update(camera, _sunDirScratch, R_EARTH);
+    _skyWeight = skyPass.update(camera, _sunDirScratch, R_EARTH, AtmoScale.airExaggerationAt(camera.position.length() / R_EARTH));
     earthU.u_ap_inside.value = _skyWeight;
-    const fade = 1 - _skyWeight;
+    // The marched air along the limb replaces the two painted glow shells
+    // (40-sided spheres: from low orbit their edge was a bright polygon).
+    const fade = skyPass.space ? 0 : 1 - _skyWeight;
+    atmMesh.visible = stratMesh.visible = fade > 0;
     if (atmU.u_atm_fade) atmU.u_atm_fade.value = fade;
     if (stratU.u_atm_fade) stratU.u_atm_fade.value = fade;
     if (_starMat) {
@@ -5888,6 +5895,8 @@ window.__evSky = () => ({
     starOpacity: _starMat?.opacity ?? null,
     // Inert unless called: force the inside weight (null = the real rule).
     force(w = null) { if (skyPass) skyPass.forceWeight = w; },
+    // The air seen from space: false puts the painted glow shells back (the control).
+    space(on) { if (skyPass && on !== undefined) skyPass.space = !!on; return !!skyPass?.space; },
 });
 const _csCamObj = new THREE.Vector3();
 var _csHeldOff = false;   // test hook only (__evCloudShadow().enable(false))
@@ -6301,43 +6310,16 @@ function _updateCloudShellMode() {
     for (const m of cloudShellMeshes) m.visible = split;    _updatePrecipShafts();
 }
 
-// ── Volumetric arming ──────────────────────────────────────────────────
-// The march is the most expensive thing this page can draw, and the perf
-// governor is REACTIVE — it needs a few hundred milliseconds of bad frame
-// times before it demotes. Entering the volumetric path on frame 1 means a
-// weak GPU pays full march cost for exactly the stretch where the page is
-// still booting textures and feeds, which is the worst possible moment and
-// the one a first-time visitor sees. Worse, at software-GL speeds a single
-// frame can take long enough that the main thread never yields, so the
-// governor's own re-evaluation is starved and it cannot demote itself out
-// of the hole it fell into.
-//
-// So the path ARMS rather than starting on. The page renders on the decal
-// shells until it has sustained the top tier for a stretch of real frames,
-// and only then promotes. A device that cannot hold the tier never enters
-// the march at all — including CI's software rasteriser, which is why
-// tests that need this path force it explicitly.
+// ── Switching the 3-D clouds on ────────────────────────────────────────
+// The march is the most expensive thing this page can draw, so it never starts
+// on: the page opens on the flat shells and js/frame-governor.js TRIES the
+// march, at its cheapest budget, once frames have kept the beat for 1.5 s. A
+// device that cannot hold it is back on the shells within a second and is asked
+// at most twice. Software renderers and phones are never asked (a software
+// rasteriser draws its first frames fast, before anything has loaded, and used
+// to fall into a march it took seconds to leave); ?volumetric=1 still forces it.
 var  _volumetricInitialSteps = null;   // ?cloud_steps= override
-const VOLUMETRIC_ARM_FRAMES = 90;      // ~1.5 s at 60 fps
-let  _volArmCount = 0;
 var  _volumetricArmed = false;
-function _tickVolumetricArming() {
-    if (_volumetricArmed || _volumetricDisabled) return;
-    // Any demotion resets the count: we want a sustained good stretch, not
-    // a lucky one. So does a frame without HEADROOM: the count runs only
-    // while the governor's own EMA sits under its promotion threshold
-    // (< 15 ms, > ~66 fps). "Still at the top tier" is not the same as
-    // "has room for the most expensive draw" — a software rasteriser
-    // renders its first 90 frames at the top tier before textures and
-    // feeds land, armed on that, and fell into a march it took seconds to
-    // demote out of. The cloud governors elsewhere on the site climb on
-    // sustained headroom for the same reason.
-    if (_cloudQIdx > 0 || _prEmaMs >= 15) { _volArmCount = 0; return; }
-    if (++_volArmCount < VOLUMETRIC_ARM_FRAMES) return;
-    _volumetricArmed = true;
-    _updateCloudShellMode();
-}
-
 // Escape hatch for the volumetric path, matching the ?cloud_quality= /
 // ?cloud_strength= precedent. `?volumetric=0` pins the decal shells for a
 // side-by-side comparison; `?volumetric=1` skips the arming delay (what a
@@ -6358,7 +6340,8 @@ var _volumetricDisabled = new URLSearchParams(location.search).get('volumetric')
 }
 window.setVolumetricClouds = (on) => {
     _volumetricDisabled = !on;
-    if (on) _volumetricArmed = true;   // an explicit ask skips the arming wait
+    _volumetricArmed = !!on; _marchRung = 0;   // an explicit ask pins it: the governor stops deciding
+    _frameGov = null;
     _updateCloudShellMode();
     console.info(`[CloudDebug] volumetric clouds ${on ? 'ON' : 'OFF'} → ${window.__evCloudMode()}`);
 };
@@ -17156,11 +17139,21 @@ window.setVerticalExaggeration = (n) => {
 window.getVerticalExaggeration = () => _atmoExag;
 
 let _atmoSeeded = false;
+const _ALTITUDE_LAYERS = ['lyr-wind-850', 'lyr-wind-500', 'lyr-jet', 'lyr-tempvol'];
+let _stackFan = 0, _stackFanMs = 0;
+var _stackFanForced = new URLSearchParams(location.search).get('stackfan') === '1';   // the A/B: the ×55 fan-out as before
 function _applyAtmoScale() {
     // The GROUND's factor is its own (bounded by the camera's height so no
     // drawn peak can reach the camera) — set before the atmosphere's deadband.
     if (terrainPatch) terrainPatch.setExaggeration(AtmoScale.terrainExaggerationAt(camera.position.length()));
-    const exag = _exagOverride ?? AtmoScale.exaggerationAt(camera.position.length());
+    // Fanned out only while a layer that lives at an altitude is on; eased, so
+    // switching one on lifts the stack instead of jumping it.
+    const fanTo = _ALTITUDE_LAYERS.some(id => document.getElementById(id)?.checked) || _stackFanForced ? 1 : 0;
+    const now = performance.now();
+    _stackFan += (fanTo - _stackFan) * (_atmoSeeded ? 1 - Math.exp(-(now - _stackFanMs) / 350) : 1);
+    if (Math.abs(fanTo - _stackFan) < 0.002) _stackFan = fanTo;
+    _stackFanMs = now;
+    const exag = _exagOverride ?? AtmoScale.stackExaggerationAt(camera.position.length(), _stackFan);
     // Sub-1% moves are invisible and would churn 10+ matrix updates a frame
     // for nothing; the ramp is smooth, so a deadband costs no visible easing.
     //

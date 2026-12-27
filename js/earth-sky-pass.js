@@ -23,6 +23,15 @@ import { EARTH_SKY, EARTH_SKY_GLSL, insideWeight } from './earth-sky.js';
 
 export const SUN_DISC_GAIN = 24;
 
+// FROM SPACE (2026-12-27) the same march draws the air along the limb. Air
+// whose scale heights are stretched ×E around a planet of radius R is, ray for
+// ray, unstretched air around a planet of radius R/E (every vertical column is
+// unchanged), so the stretch needs no second model: only the radius, and the
+// camera's position over it, become uniforms. E is 1 below 100 km of camera
+// altitude, where this is the sky it always was.
+export const SPACE_SKY_GLSL = EARTH_SKY_GLSL.replace(/const float ES_R {6}= [^;]+;/, '#define ES_R u_es_r');
+if (SPACE_SKY_GLSL === EARTH_SKY_GLSL) throw new Error('earth-sky-pass: the planet radius was not found in EARTH_SKY_GLSL');
+
 const VERT = /* glsl */`
 varying vec2 vNdc;
 void main() {
@@ -40,7 +49,8 @@ uniform vec3  u_sun;         // unit, world
 uniform float u_weight;      // insideWeight(camera altitude)
 uniform int   u_steps;
 uniform float u_sun_gain;
-${EARTH_SKY_GLSL}
+uniform float u_es_r;      // the planet's radius over the air's stretch, km
+${SPACE_SKY_GLSL}
 void main() {
     vec4 far = u_inv_vp * vec4(vNdc, 1.0, 1.0);
     vec3 d = normalize(far.xyz / far.w - u_cam_world);
@@ -72,6 +82,7 @@ export class EarthSkyPass {
             u_weight:   { value: 0 },
             u_steps:    { value: steps },
             u_sun_gain: { value: SUN_DISC_GAIN },
+            u_es_r:     { value: EARTH_SKY.R },
         };
         this.material = new THREE.ShaderMaterial({
             vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms,
@@ -83,6 +94,7 @@ export class EarthSkyPass {
         this.mesh.renderOrder = -20;
         this.mesh.visible = false;
         this.enabled = true;
+        this.space = true;      // draw the air along the limb from above it too
         // Test hook only: a weight to use instead of the camera's altitude
         // (null = the real rule). The orbit gate forces 1 at 400 km as its
         // negative control: a leaking inside path must change the frame.
@@ -93,19 +105,23 @@ export class EarthSkyPass {
     /**
      * Per frame. camera: the scene camera; sunWorld: unit Sun direction;
      * rEarth: the world radius of the sea-level sphere (Earth at the origin).
-     * Returns the inside weight it used.
+     * stretch: how far the air is exaggerated (js/atmo-scale.js airExaggerationAt).
+     * Returns the INSIDE weight (the haze in front of the ground, the stars).
      */
-    update(camera, sunWorld, rEarth = 1) {
+    update(camera, sunWorld, rEarth = 1, stretch = 1) {
         const hKm = (camera.position.length() / rEarth - 1) * EARTH_SKY.R;
         const w = !this.enabled ? 0 : (this.forceWeight ?? insideWeight(hKm));
-        this.uniforms.u_weight.value = w;
-        this.mesh.visible = w > 0;
-        if (w <= 0) return 0;
+        const drawn = this.enabled && this.space ? 1 : w;
+        this.uniforms.u_weight.value = drawn;
+        this.mesh.visible = drawn > 0;
+        if (drawn <= 0) return 0;
+        const Rkm = EARTH_SKY.R / Math.max(1, stretch);
+        this.uniforms.u_es_r.value = Rkm;
         camera.updateMatrixWorld();
         this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
         this.uniforms.u_inv_vp.value.copy(this._m);
         this.uniforms.u_cam_world.value.copy(camera.position);
-        this.uniforms.u_cam_km.value.copy(camera.position).multiplyScalar(EARTH_SKY.R / rEarth);
+        this.uniforms.u_cam_km.value.copy(camera.position).multiplyScalar(Rkm / rEarth);
         this.uniforms.u_sun.value.copy(sunWorld).normalize();
         return w;
     }
