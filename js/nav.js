@@ -223,7 +223,7 @@ const NAV_ITEMS = {
         { column: true },
         { section: 'Black holes' },
         { href: 'sagittarius.html',           label: 'Sagittarius A*',         sub: 'The black hole at our galaxy’s centre', tier: 'public', icon: 'black-hole-core', id: 'sagittarius', created: '2026-04-14' },
-        { href: 'ton618.html',                label: 'TON 618',                sub: 'One of the largest known · 6.6×10¹⁰ M☉', tier: 'public', icon: 'black-hole', id: 'ton618', created: '2026-04-24' },
+        { href: 'ton618.html',                label: 'TON 618',                sub: 'One of the largest known · ~4×10¹⁰ M☉', tier: 'public', icon: 'black-hole', id: 'ton618', created: '2026-04-24' },
         { href: 'holm15a.html',               label: 'Holm 15A',               child: true, tier: 'public', icon: 'black-hole', id: 'holm15a', created: '2026-07-05' },
         { href: 'abell85.html',               label: 'Abell 85 Pair Timeline', child: true, tier: 'public', icon: 'black-hole', id: 'abell85', created: '2026-07-05' },
         { href: 'merger-twins.html',          label: 'Merger Twins',           child: true, tier: 'public', icon: 'observatory', id: 'merger-twins', created: '2026-07-05' },
@@ -231,6 +231,7 @@ const NAV_ITEMS = {
         { href: 'black-hole-fluid.html',      label: 'Black Hole Accretion',   sub: 'Gas spiralling into a horizon', tier: 'public', icon: 'accretion', id: 'black-hole-fluid', created: '2026-03-13' },
         { section: 'Galaxy & beyond' },
         { href: 'galactic-map.html', label: 'Galaxy Map',  sub: 'The Milky Way in 3D',             tier: 'free',   icon: 'galaxy', created: '2026-03-11' },
+        { href: 'cosmic-web.html',   label: 'Cosmic Web',  sub: 'A million real galaxies, one true scale', tier: 'public', icon: 'web', id: 'cosmic-web', created: '2026-12-27' },
         { href: 'bootes-void.html',  label: 'Boötes Void', sub: 'The great emptiness, and its pull', tier: 'public', icon: 'void', id: 'bootes-void', created: '2026-09-09' },
     ],
 

@@ -2,6 +2,7 @@ import { FULLSCREEN_VERT } from './shaders/fullscreen.vert.js';
 import { SCHWARZSCHILD_FRAG } from './shaders/schwarzschild.frag.js';
 import { BLOOM_EXTRACT_FRAG, BLOOM_BLUR_FRAG } from './shaders/bloom.frag.js';
 import { COMPOSITE_FRAG } from './shaders/composite.frag.js';
+import { M_IN_KPC } from './units.js';
 
 export function createWebGL2Backend(canvas) {
     const gl = canvas.getContext('webgl2', {
@@ -245,7 +246,7 @@ export function createWebGL2Backend(canvas) {
         gl.uniform1f(uLoc.labFilament,      u.labFilament      ?? 0.4);
         const fa = u.labFilamentAxis ?? [0.6, 0.0, 0.8];
         gl.uniform3f(uLoc.labFilamentAxis,  fa[0], fa[1], fa[2]);
-        gl.uniform1f(uLoc.mInKpc,           u.mInKpc           ?? 3.155e-6);
+        gl.uniform1f(uLoc.mInKpc,           u.mInKpc           ?? M_IN_KPC);
         gl.uniform1i(uLoc.labMechanism,     (u.labMechanism | 0));
         gl.uniform1f(uLoc.labZ,             u.labZ             ?? 2.219);
         gl.uniform1f(uLoc.labOutflowKms,    u.labOutflowKms    ?? 600.0);

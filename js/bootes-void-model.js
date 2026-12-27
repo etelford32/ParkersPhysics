@@ -76,6 +76,7 @@
  * lensing integrals both read Φ. A truncated tail shipped once in development
  * and moved the predicted ISW amplitude by 40 % with nothing looking wrong.
  */
+import { COSMOLOGY } from './cosmology.js';
 
 // ── Physical constants (CODATA 2018 / IAU 2015 nominal) ─────────────────────
 
@@ -92,23 +93,10 @@ export const GYR_S = 3.1556952e16;
 
 // ── Cosmology (Planck 2018 TT,TE,EE+lowE+lensing+BAO, Table 2 column 6) ─────
 
-/**
- * The background. Everything h-dependent in the data file reads `h` from here,
- * so switching to a different H₀ rescales the void CONSISTENTLY instead of
- * leaving the radius in one convention and the density in another.
- */
-export const COSMOLOGY = Object.freeze({
-    h: 0.6766,
-    H0_kms_Mpc: 67.66,
-    omegaM: 0.3111,
-    omegaLambda: 0.6889,
-    omegaB: 0.0490,
-    sigma8: 0.8102,
-    ns: 0.9665,
-    /** Linear growth index. f ≈ Ωm(z)^γ; γ = 0.55 for GR + ΛCDM. */
-    growthIndex: 0.55,
-    source: 'Planck 2018 results VI, A&A 641 A6 (2020)',
-});
+// The background cosmology lives in js/cosmology.js (the galaxy map reads the
+// same one). Everything h-dependent in the data file reads `h` from it, so a
+// different H₀ rescales the void consistently.
+export { COSMOLOGY };
 
 /** H(z) in km/s/Mpc. Flat ΛCDM, radiation neglected (z ≪ 1 here). */
 export function hubbleKmsMpc(z, cosmo = COSMOLOGY) {

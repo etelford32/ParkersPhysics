@@ -39,6 +39,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { galacticToEquatorial, angularSeparationDeg } from '../js/skyview/sky-engine.js';
+import { resolveFar, farRows } from '../js/galaxy-far.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = path.join(ROOT, 'scripts/.cache/skyview');
@@ -138,7 +139,8 @@ export function extractGalacticCatalog(html) {
     // eslint-disable-next-line no-new-func
     const arr = new Function(`"use strict"; return ${body};`)();
     if (!Array.isArray(arr) || arr.length < 50) throw new Error('galactic-map CATALOG did not evaluate to an array');
-    return arr;
+    // The page fills l, b and dist from published ra/dec/z with this same call.
+    return arr.map((o) => (o.isHeader ? o : resolveFar(o)));
 }
 
 /** Map one galaxy-map entry onto SkyView's grouping. */
@@ -175,7 +177,7 @@ export function buildGalacticRecords(catalog, stars, dsos) {
             id: o.id, name: o.name, abbr: o.abbr ?? o.name, type: o.type ?? '', group,
             l: o.l, b: o.b, distLy: o.dist,
             ra: r3(raDeg), dec: r3(decDeg),
-            desc: o.desc ?? '', link: o.link ?? null, props: o.props ?? [],
+            desc: o.desc ?? '', link: o.link ?? null, props: [...farRows(o), ...(o.props ?? [])],
         };
         const note = parseMagNote(o.props);
         if (note) rec.magNote = note;

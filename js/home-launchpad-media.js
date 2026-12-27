@@ -28,5 +28,6 @@ export const LAUNCHPAD_MEDIA = Object.freeze({
     "neo-watch": { capturedAt: "2026-11-22T23:45:29.511Z", renderer: "swiftshader", focus: [50, 50] },
     "galactic-map": { capturedAt: "2026-11-29T14:31:45.230Z", renderer: "swiftshader", focus: [57, 32] },
     "star-collider": { capturedAt: "2026-11-09T17:39:14.984Z", renderer: "swiftshader", focus: [50, 50] },
+    "cosmic-web": { capturedAt: "2026-12-27T09:22:04.538Z", renderer: "swiftshader", focus: [52, 50] },
     "bootes-void": { capturedAt: "2026-11-23T00:08:49.402Z", renderer: "swiftshader", focus: [50, 46] }
 });

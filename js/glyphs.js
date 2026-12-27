@@ -237,6 +237,13 @@ export const GLYPHS = {
         NODE(12, 20.6, 1.5) + NODE(3.4, 12, 1.5) +
         `<path d="M12 8.2v-2.6M15.8 12h2.6M12 15.8v2.6M8.2 12H5.6"/>`,
 
+    web:
+        // The cosmic web: nodes joined by threads round an empty middle. Bigger
+        // nodes are where threads meet, as clusters are.
+        `<path d="M5.2 6.4L12 4.2l6.4 4M5.2 6.4l1.4 8.4M18.4 8.2l-1 7.6M6.6 14.8l5.6 4.8 5.2-3.8M6.6 14.8l-3.6 3M17.4 15.8l3.8 2.6"/>` +
+        NODE(5.2, 6.4, 1.9) + NODE(12, 4.2, 1.1) + NODE(18.4, 8.2, 1.6) +
+        NODE(6.6, 14.8, 1.4) + NODE(17.4, 15.8, 2) + NODE(12.2, 19.6, 1.2),
+
     // ── Craft / operations ──────────────────────────────────────────────
     satellite:
         `<rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1"/>` +
