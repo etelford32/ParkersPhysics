@@ -1,0 +1,190 @@
+# EarthView — the plan for better visuals
+
+*Written 2026-12-28, from a survey of the live page over that day's satellite data. Planned, not built.*
+
+This file says **what looks wrong now, why, and in what order to fix it**. The engineering detail of
+each piece stays in its own plan (table in `EARTHVIEW_MARKET_LEADER_PLAN.md`); this one points there.
+
+## 1. The short version
+
+1. **We are not drawing the clouds that are there.** Off South America the satellite photo shows
+   about 80 % cloud. EarthView draws 2 %. Our infrared picture cannot see low cloud: it is as warm as
+   the sea. The service we already use also offers a visible-light picture of the same places at the
+   same times. Step 1 uses it.
+2. **The clouds we do draw are one flat white.** Half or more of our cloud on the flat path is
+   near-white; in the satellite photo 6 % is. Real cloud is mostly grey, and the greys are what show
+   its shape. Step 2.
+3. **The 3-D view gives itself away at its edges**: a grey disc for the Sun on the sea, a brown rim
+   and a dotted line on the horizon, a mesh of dots close up. Steps 3 to 5.
+4. **Data before effects.** Steps 1 and 2 change the picture more than any new shader would.
+
+![The satellite photo beside EarthView, same view](docs/earthview-visuals/satellite-vs-earthview-2026-12-28.jpg)
+
+## 2. What the survey measured
+
+Real page, live NASA and NOAA imagery, 14:33–14:38 UTC on 2026-12-28, software renderer, 1280 × 800.
+The satellite photo is GOES-East GeoColor at 13:00; our infrared frame was 13:40. Cloud moves little in
+40 minutes over areas this large.
+
+| Measure | Satellite photo | EarthView |
+|---|---|---|
+| Cloud over the south-east Pacific (8–30° S, 78–92° W) | 75–82 % (three thresholds) | **2.3 %** |
+| Cloud over the North Atlantic front (25–45° N, 30–55° W) | 67–76 % | 58 % |
+| Cloud over the South Atlantic (5–30° S, 5–30° W) | 7–14 % | 2.5 % |
+| Share of bright-cloud pixels that are near-white (> 215 of 255) | 6 % | 32 % in 3-D, **55 %** flat |
+| Age of the newest picture at 14:34 | | GOES-West 24 min; GOES-East and Himawari 54 min |
+
+The "satellite" cloud shares are a brightness threshold over sea, not a cloud product; Step 1 replaces
+them with one. The near-white row compares display levels of two differently processed pictures, so
+read it as "far too white", not as an exact ratio.
+
+![Six flaws](docs/earthview-visuals/flaws-2026-12-28.jpg)
+
+| # | What it looks like | Cause |
+|---|---|---|
+| 1 | The Sun on the sea is a grey fog disc | Not settled. The wave law is physical (`earth-surface-light.js`); the missing low cloud in front of it, the exposure and the lack of any wind pattern in it are the suspects |
+| 2 | Panel text disappears over bright cloud | The cells are transparent, as asked; the text has no protection of its own |
+| 3 | Night cloud is bright, flat lavender on the flat path | The flat shells never got the 3-D path's night light (`CLOUD_WIND_DEPTH_PLAN.md` §7) |
+| 4 | A brown rim and a black dotted line on the horizon | Not settled. Seen only on the 3-D path, where cloud, air and globe edge meet at half resolution |
+| 5 | Close up, a mesh of dots and torn blocks | The march's per-frame jitter before it has averaged out, plus a 20 km cloud picture stretched over a 120 km high view |
+| 6 | Low-pressure badges pile up; isobars are bent polygons; wind is a few dashes | A 5° weather grid (~550 km), blurred, then contoured |
+| 7 | Cloud tops look like cotton balls, all one size | The relief is invented noise at fixed sizes, not taken from the picture (`cloud-volume.js`, `u_relief`) |
+| 8 | On a phone, a first visitor sees the privacy notice instead of the planet, **and its buttons are off the right edge** | `earth.html` caps the notice's height, so its wrapping column spills into a second one. Measured: the buttons start at x = 386 on a 390-wide screen. EarthView only; since 2026-12-11 |
+
+## 3. The steps
+
+Every "done when" is a test with a control: the same check run on the old behaviour must fail.
+Sizes are rough guesses, not measurements.
+
+### Step 0 — ground work (about a day)
+
+| | Do | Done when |
+|---|---|---|
+| 0.1 | **Fix the phone privacy notice**: stop it wrapping, and make it short enough to leave the planet in view | All three buttons can be pressed at 390 × 664; the old rule fails the same check |
+| 0.2 | **One command that repeats this survey**: ten fixed views, the satellite photo beside them, the numbers in §2 | Running it twice on stored data gives the same numbers |
+| 0.3 | **One look on a real graphics card**, with frame times at the ten views | The numbers are written here. Until then nothing below may claim to be fast |
+
+### Step 1 — draw the clouds that are there (1–2 weeks) — the biggest change
+
+| | Do | Notes |
+|---|---|---|
+| 1.1 | **Add the visible-light picture by day.** GOES-East, GOES-West (band 2) and Himawari (band 3) at 1 km, from the NASA service we already read, at the same 10-minute times | Checked today: a real frame came back for 13:40, the same time as our infrared one. Bright over dark sea is cloud; desert, snow, ice and Sun glint are bright too, so it needs a clear-sky brightness per place, and infrared decides where the ground is bright |
+| 1.2 | **Fill Africa, Europe and the Indian Ocean from NOAA's hourly world composite** (GMGSI, public bucket, 8 km, visible and infrared) in place of day-old polar passes | Checked today: the 13:00 files were up at 13:39, cover those regions, and our own file reader opens each in about 1.3 s. It has visible steps where satellites meet, a missing corner over Russia and nothing past 72.7° latitude, so it fills gaps and never replaces a disc. Needs a small hourly job (Vercel → R2, no GitHub Actions) and its 0–255 codes turned into temperatures |
+| 1.3 | **Fog and low cloud at night** from the difference between two infrared channels | The composite carries the second channel (GMGSI_SW). Unproven at 8 bits; if it cannot be separated from noise, say so and stop |
+| 1.4 | **A 4096-wide cloud picture, decoded in a worker** (today 2048, or 20 km a pixel) | Phones keep 2048 |
+
+**Done when:** on stored real frames, cloud in the Pacific box agrees with NASA's own VIIRS cloud
+product (independent of ours, 1 km, one to two days behind) to within 10 points, and the clear Sahara
+and Antarctica do not turn to cloud. Control: infrared alone, which reads about 2 %.
+**The page must say** which places are seen in visible light, which in infrared, and how old each is.
+
+### Step 2 — clouds with tone and shape (1–2 weeks)
+
+| | Do |
+|---|---|
+| 2.1 | **Brightness from thickness.** Today a cloud 43 K colder than the ground is already at 95 % strength, and storm tops are far colder than that, so most deep cloud is the same white. By day take the tone from the visible picture; at night from temperature. Thin cirrus becomes a veil, storm cores stay white |
+| 2.2 | **Relief from the picture.** Height from temperature, lumps from the 1 km visible detail. Keep invented lumps only below what the picture resolves, and vary their size with cloud type: sheets stay flat, storms tower |
+| 2.3 | **The same light on the flat clouds**: tone, dusk colour, night level. Phones and 3-D should look like one planet |
+| 2.4 | **Motion between pictures** measured from the last two frames, not from the 10 m wind |
+
+**Done when:** near-white falls from 32 / 55 % to under 15 % on the survey view, and the drawn tones
+follow the visible picture's (correlation reported, old look as the control).
+Detail: `CLOUD_WIND_DEPTH_PLAN.md` §6.5–7.
+
+### Step 3 — a clean edge to the planet (about a week)
+
+| | Do |
+|---|---|
+| 3.1 | **Find and remove the brown rim and the dotted line.** Switch cloud, air and terrain off one at a time to see which draws them |
+| 3.2 | **Sharper cloud edges against space**: full resolution within a few pixels of the horizon, half elsewhere |
+| 3.3 | **The air over the horizon in proportion.** Clouds should sit in the blue band, not stand above it |
+| 3.4 | **Stars that look like stars**: real positions and brightness from the star list SkyView uses. Today they are random square dots of one size |
+
+**Done when:** no dark pixel run inside the lit horizon at ten poses, and the edge is smooth to a
+pixel. Control: today's page, which must show the line.
+
+### Step 4 — sea and night (1–2 weeks)
+
+| | Do |
+|---|---|
+| 4.1 | **Sun on the sea** as a warm bright core with a soft skirt, broken by the wind field and by low cloud. Settle the cause first (§2, flaw 1) |
+| 4.2 | **Sea colour**: greener shallows, less navy. Compare against the photo, not by eye |
+| 4.3 | **City lights at 500 m** from NASA's Black Marble (same service) close in; today 2048 wide, which turns cities into blobs. It is a 2016 picture and must say so |
+| 4.4 | **Night clouds lit by the real Moon**: the phase and position are already computed for SkyView. Full Moon silver, new Moon almost nothing |
+
+**Done when:** the glint's centre is brighter and warmer than its edge and moves with the Sun; night
+cloud brightness follows the Moon's phase. Control: today's constant level.
+
+### Step 5 — close up (about 2 weeks)
+
+| | Do |
+|---|---|
+| 5.1 | **Settle at once.** Start from a smoother pattern and reuse the last frame while the camera moves, so no mesh of dots is ever seen |
+| 5.2 | **Sharper cloud under the camera**: the 1 km visible window by day, in the existing regional window |
+| 5.3 | **Fade out honestly.** Below about 100 km the picture has no more detail; thin the cloud so the ground, which is sharp to 10 m, shows |
+
+**Done when:** the pixel-to-pixel noise of a moving view is under the still view's present level.
+Terrain and ground imagery are in `EARTHVIEW_TERRAIN_ZOOM_PLAN.md`.
+
+### Step 6 — weather layers worth looking at (2–3 weeks)
+
+| | Do |
+|---|---|
+| 6.1 | **The globe reads our own 0.25° forecast** (`EARTHVIEW_MARKET_LEADER_PLAN.md` Phase 1.1). Everything else here waits on it |
+| 6.2 | **Isobars** as smooth, labelled lines; one H or L per system, never two touching |
+| 6.3 | **Wind** at an even density at every zoom, moved to the graphics card (`EARTHVIEW_VISUAL_DIALIN_PLAN.md` §7) |
+| 6.4 | **Rain** as its own colour layer: the forecast, with NASA's half-hourly satellite rain beside it. That was 6 hours old today, so it is a check on the past, not "now" |
+| 6.5 | **Aurora** drawn as curtains with height, using the homepage's version (dial-in plan §8) |
+
+### Step 7 — a frame that suits the picture (about a week, can run beside any step)
+
+| | Do |
+|---|---|
+| 7.1 | **Text readable over anything**, keeping the cells transparent: a soft shade that follows the text and strengthens only over bright cloud |
+| 7.2 | **Fold Storm Watch, Space Weather and Weather Analysis into the one menu** (already agreed) |
+| 7.3 | **Phones**: planet first. Today the site bar, the space-weather strip and the clock stand above it |
+| 7.4 | **Opening shot**: arrive with the day–night line in view instead of a full flat disc |
+
+**Done when:** every label has a contrast of at least 4.5 over the brightest cloud in the survey views.
+
+## 4. Order
+
+| Order | Step | Why there |
+|---|---|---|
+| 1 | 0 | The phone fault is live; the survey is how the rest is judged |
+| 2 | 1 | Largest visible error, and everything in 2, 4 and 5 is judged over it |
+| 3 | 2 | Uses the new picture at once |
+| 4 | 7.1, 3 | Short, and they remove what looks broken |
+| 5 | 4, 5 | Need Steps 1 and 2 underneath |
+| 6 | 6 | Biggest job; waits on the 0.25° fields |
+
+About two to three months of steady work in all, on the guesses above. Each step ships by itself.
+
+## 5. What it must not cost
+
+- 60 frames a second on a mid-range laptop and 30 on a phone. **Neither has been measured** (0.3).
+- The 3-D clouds still switch themselves off when a computer cannot keep up (`js/frame-governor.js`).
+- The terrain shader is one texture short of the limit every browser guarantees (15 of 16). New cloud
+  data shares an existing texture or goes in the cloud pass.
+- More detail means more download: visible pictures only where the Sun is up, and never on data saver.
+
+## 6. Rules
+
+- Observed, modelled and invented are never drawn alike without the page saying which.
+- A dead feed looks dead, never like clear sky.
+- "Near-white under 15 %" and the other targets are chosen, not derived. If a better-looking picture
+  misses one, change the target in this file and say why.
+
+## 7. Decisions for the owner
+
+1. **Realism or drama?** Recommended: true tones from space, the stronger 3-D relief as you get close.
+2. **Freshness or completeness?** NOAA's composite is up to about 100 minutes old over Africa and
+   Europe. Recommended: use it, and print the age.
+3. **Opening shot**: full sunlit disc, as now, or the day–night line (7.4)?
+
+## 8. How the survey was made
+
+`earth.html` in headless Chromium with live imagery through a local relay; the page's own test camera
+(`__evTestPose`). 3-D frames with `?volumetric=1&cloud_quality=1&cloud_steps=24`. Blocked from the build
+machine, so absent from the frames: the local 2 m weather and the regional wind. The 5° frame was the
+page's own from 27 December. Nothing here has been seen on a graphics card.
