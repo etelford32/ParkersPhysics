@@ -53,6 +53,7 @@ read it as "far too white", not as an exact ratio.
 | 6 | Low-pressure badges pile up; isobars are bent polygons; wind is a few dashes | A 5° weather grid (~550 km), blurred, then contoured |
 | 7 | Cloud tops look like cotton balls, all one size | The relief is invented noise at fixed sizes, not taken from the picture (`cloud-volume.js`, `u_relief`) |
 | 8 | On a phone, a first visitor sees the privacy notice instead of the planet, **and its buttons are off the right edge** | `earth.html` caps the notice's height, so its wrapping column spills into a second one. Measured: the buttons start at x = 386 on a 390-wide screen. EarthView only; since 2026-12-11 |
+| 9 | Zoomed in to a region, faint streaks of cloud that do not match the clouds above them | The daily ground picture (VIIRS) has yesterday's clouds in it. Seen with the first survey run, 2026-12-28; belongs to Step 5 |
 
 ## 3. The steps
 
@@ -153,7 +154,8 @@ cloud brightness follows the Moon's phase. Control: today's constant level.
 |---|---|
 | 5.1 | **Settle at once.** Start from a smoother pattern and reuse the last frame while the camera moves, so no mesh of dots is ever seen |
 | 5.2 | **Sharper cloud under the camera**: the 1 km visible window by day, in the existing regional window |
-| 5.3 | **Fade out honestly.** Below about 100 km the picture has no more detail; thin the cloud so the ground, which is sharp to 10 m, shows |
+| 5.3 | **No clouds in the ground.** Between about 45° and 0.3° across, the ground is yesterday's photograph, clouds included (§2, flaw 9). Use the cloud-free base map there, or a median of several days |
+| 5.4 | **Fade out honestly.** Below about 100 km the picture has no more detail; thin the cloud so the ground, which is sharp to 10 m, shows |
 
 **Done when:** the pixel-to-pixel noise of a moving view is under the still view's present level.
 Terrain and ground imagery are in `EARTHVIEW_TERRAIN_ZOOM_PLAN.md`.

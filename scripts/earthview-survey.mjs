@@ -29,7 +29,8 @@ import { decodePng, encodePng } from '../tests/helpers/cloud-source.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d = null) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d);
 const base = opt('base', 'http://localhost:3000'), gpu = args.includes('--gpu'), again = opt('again');
-const W = 1280, H = 800;
+const SCREEN = { width: 1280, height: 800 };
+let W = SCREEN.width, H = SCREEN.height;               // the canvas's own size, read off the first frame
 
 // ── What is looked at ───────────────────────────────────────────────────────
 /** pitch −90 = straight down. `photo` false: a slanted view, where no map picture can stand beside it. */
@@ -53,7 +54,9 @@ export const BOXES = {
     'Southern Africa': { s: -33, n: -20, w: 15, e: 32 }, 'Indian Ocean': { s: -40, n: -15, w: 55, e: 95 },
 };
 const views = VIEWS.filter((v) => !opt('views') || opt('views').split(',').includes(v.id));
-const paths = { '3d': '?volumetric=1&cloudworker=0', flat: '?volumetric=0&cloudworker=0' };
+// Without a graphics card the page would drop its 3-D clouds after a few slow frames; pinned, they stay. On a
+// real card nothing is pinned: whether they hold is part of the result (each frame records which clouds it shows).
+const paths = { '3d': gpu ? '?volumetric=1' : '?volumetric=1&cloud_quality=1&cloud_steps=24', flat: '?volumetric=0' };
 if (opt('only')) for (const k of Object.keys(paths)) if (k !== opt('only')) delete paths[k];
 
 // ── The moment, and the stored pictures ─────────────────────────────────────
@@ -135,7 +138,7 @@ const MAPS = { 'earth-blue-marble.jpg': 'day-2k.webp', 'earth-night.jpg': 'light
 // ── The page ────────────────────────────────────────────────────────────────
 async function shoot(kind, query) {
     const browser = await chromium.launch(gpu ? { headless: false, args: ['--ignore-gpu-blocklist', '--disable-frame-rate-limit'] } : {});
-    const page = await browser.newPage({ viewport: { width: W, height: H } });
+    const page = await browser.newPage({ viewport: SCREEN });
     await page.addInitScript((t0) => {                                        // the page's clock starts at the survey's moment
         const Real = Date, shift = t0 - Real.now();
         globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); } static now() { return Real.now() + shift; } };
@@ -158,13 +161,14 @@ async function shoot(kind, query) {
         if (v.km) await page.evaluate((v) => { window.__evCameraMode.set('free', { lat: v.lat, lon: v.lon, altM: v.km * 1000, heading: v.heading ?? 0, pitch: v.pitch ?? -90 }); window.__evCameraMode.setLens(v.fov ?? 40); }, v);
         const ms = await page.evaluate(async (n) => {
             const t = []; let last = performance.now(); const t0 = last;
-            for (let i = 0; i < n && (i < 12 || last - t0 < 4000); i++) { await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(); t.push(now - last); last = now; }
-            return t.slice(3).sort((a, b) => a - b);
-        }, gpu ? 240 : 14);
-        const png = await page.screenshot({ timeout: 120_000 });
+            for (let i = 0; i < n && (i < 7 || last - t0 < 4000); i++) { await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(); t.push(now - last); last = now; }
+            return t.slice(2).sort((a, b) => a - b);
+        }, gpu ? 240 : 7);
+        const png = await page.locator('#c').screenshot({ timeout: 120_000 });
         writeFileSync(join(dir, `${v.id}-${kind}.png`), png);
-        out.views[v.id] = { ...tones(decodePng(png)), frameMs: ms[ms.length >> 1], slowFrameMs: ms[Math.floor(ms.length * 0.95)] };
-        console.log(`  ${kind} ${v.id}: cloud ${(100 * out.views[v.id].cloud).toFixed(0)} %, ${ms[ms.length >> 1].toFixed(1)} ms a frame`);
+        const im = decodePng(png); W = im.width; H = im.height;
+        out.views[v.id] = { ...tones(im), clouds: await page.evaluate(() => (window.__evCloudMode?.() === 'volumetric' ? '3-D' : 'flat')), frameMs: ms[ms.length >> 1], slowFrameMs: ms[Math.floor(ms.length * 0.95)] };
+        console.log(`  ${kind} ${v.id}: cloud ${(100 * out.views[v.id].cloud).toFixed(0)} %, ${out.views[v.id].clouds} clouds, ${ms[ms.length >> 1].toFixed(1)} ms a frame`);
     }
     await browser.close();
     return out;
@@ -203,7 +207,7 @@ writeFileSync(join(dir, 'numbers.json'), JSON.stringify(numbers, null, 1));
 
 // ── The report ──────────────────────────────────────────────────────────────
 const pc = (x) => (x == null ? '—' : `${(100 * x).toFixed(0)} %`), kinds = Object.keys(shots), soft = /swiftshader|llvmpipe|software/i.test(numbers.renderer);
-const cell = (v, k) => { const d = numbers.views[v.id][k]; return d ? `<td><img src="${v.id}-${k}.png" loading="lazy"><p>cloud ${pc(d.cloud)}, near white ${pc(d.nearWhite)}${d.frameMs ? `, ${d.frameMs.toFixed(1)} ms a frame (slowest 5 %: ${d.slowFrameMs.toFixed(1)})` : ''}${d.from ? `<br>${d.from.join('; ')}` : ''}</p></td>` : '<td></td>'; };
+const cell = (v, k) => { const d = numbers.views[v.id][k]; return d ? `<td><img src="${v.id}-${k}.png" loading="lazy"><p>cloud ${pc(d.cloud)}, near white ${pc(d.nearWhite)}${k === '3d' && d.clouds !== '3-D' ? ', <b>the page had switched to flat clouds</b>' : ''}${d.frameMs ? `, ${d.frameMs.toFixed(1)} ms a frame (slowest 5 %: ${d.slowFrameMs.toFixed(1)})` : ''}${d.from ? `<br>${d.from.join('; ')}` : ''}</p></td>` : '<td></td>'; };
 writeFileSync(join(dir, 'index.html'), `<!doctype html><meta charset="utf-8"><title>EarthView survey ${stamp}</title>
 <style>body{font:15px/1.45 system-ui;margin:24px;background:#0b0e14;color:#dde3ee}img{width:100%;display:block}table{border-collapse:collapse;width:100%}td,th{padding:6px;vertical-align:top;text-align:left}p{margin:4px 0;color:#9fb0c8;font-size:13px}.n td,.n th{border-bottom:1px solid #243}.n{width:auto}</style>
 <h1>EarthView beside the satellite, ${numbers.at.slice(0, 16).replace('T', ' ')} UTC</h1>

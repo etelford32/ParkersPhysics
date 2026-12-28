@@ -473,7 +473,7 @@ async function buildMosaic(opts, diag) {
     // An explicit `timestampMs` (the time scrubber) is a request for THAT
     // instant; `date` / nothing means "the freshest frame there is".
     const explicit = Number.isFinite(opts.timestampMs);
-    const base   = explicit ? new Date(opts.timestampMs) : (opts.date ?? new Date());
+    const base   = explicit ? new Date(opts.timestampMs) : (opts.date ?? new Date(opts.nowMs ?? Date.now()));
     const now    = base.getTime();
     diag.requestedMs = explicit ? opts.timestampMs : null;
 
@@ -601,7 +601,7 @@ async function buildMosaic(opts, diag) {
 async function buildSingleLayer(opts, diag) {
     const width  = Math.min(4096, Math.max(512, opts.width ?? DEFAULT_WIDTH));
     const height = opts.height ?? (width / 2 | 0);
-    const base   = opts.date ?? new Date();
+    const base   = opts.date ?? new Date(opts.nowMs ?? Date.now());
     const layerIds = opts.layers ?? MODIS_FALLBACK_LAYERS;
 
     const hit = await loadFirstCandidate(
@@ -842,7 +842,7 @@ async function runJob(op, job) {
  */
 export async function fetchCloudImagery(THREE, opts = {}) {
     const { surfaceK = null, onDiag, ...rest } = opts;
-    const { result, diag } = await runJob('mosaic', { ...rest, surface: surfaceToGrid(surfaceK) });
+    const { result, diag } = await runJob('mosaic', { ...rest, nowMs: Date.now(), surface: surfaceToGrid(surfaceK) });   // the page's clock, not the worker's
     try { onDiag?.(diag); } catch { /* diagnostics must never break the feed */ }
     if (!result) return null;
     const { data, width, height, ...hit } = result;
