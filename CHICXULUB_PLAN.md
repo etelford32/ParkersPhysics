@@ -267,6 +267,29 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### AE. The first minutes in one light — *built 2026-12-28*
+
+Plan 2 of the zoom review. At T+2 min 50 s the scene read muted brown, violet or washed-out pink depending on where the
+camera stood, because the dust's shadow was taken at the camera and the exposure followed the clock. `js/chicxulub/light.js`
+(PURE) → `stage-air.js` (every material, the sky, the haze, the sea's mirror) and `stage.js` (exposure); gate
+`tests/chicxulub-light.mjs` (37) and one test in `tests/chicxulub-page.spec.js`.
+
+- **The light has no camera in it.** What is left of the Sun, the glowing sky and the melt by distance from the crater, plus
+  the fire as an even ball (exact closed form, horizon included). One spot 175 km south of the centre, exposure held open,
+  T+170 s: brightness 142 / 139 / 136 from 80, 240 and 700 km; its red varied ×1.6 before, ×1.05 now.
+- **The fire is as bright as its temperature says.** On level ground it outshines the Sun for 4.2 min at 100 km and 2.4 min at
+  300 km; at T+10 s it is 2.5 times daylight 27,000 km out. The temperatures are still a sketch, so these are too.
+- **The camera** closes for the light where it stands (0.58 of daylight's brightness), follows the fire's colour part of the
+  way, needs a moment (the first instant is white; not with reduced motion) and holds back what would still burn out. In
+  daylight every term is exactly 1: the sea at T−5 s matches the old page to the digit. All display, on the page.
+- **Also redrawn:** the hot tunnel, the billows and the smoke; the fire whole across the horizon (its upper half was at half
+  strength against the sky); the fire in the water as a reflection of the drawn ball, not a smear; the curtain and fragments
+  lit by the fire. The clock and the credit have a dark backing (they were unreadable over a white fire).
+- **Measured cost** (SwiftShader, 640×448, old and new alternated): approach ×1.10, crater T+20 s ×1.35, T+170 s ×1.23, 2 h
+  ×1.00, region ×1.07, planet ×1.15.
+- **Not modelled:** shadows cast in the fire's light, an uneven fireball, light scattered by the smoke onto the ground.
+- **Open:** never seen on a GPU. Next in the review: plan 3 (rock you can believe), plan 4 (one unbroken pull-back).
+
 ### AD. The planet of 66 Ma, one map for the land and the wave — *built 2026-12-27*
 
 Plan 1 of the zoom review (pictures at ten distances; the weakest were 1,000 km and out). `js/chicxulub/paleo-globe.js`

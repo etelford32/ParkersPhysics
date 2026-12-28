@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-one-light', date: '2026-12-28', pr: null,
+      title: 'Chicxulub: the first minutes, lit by the fire', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'For the first few minutes the fireball is far brighter than the Sun, and now it lights everything you see: the sea, the crater walls, the sky and the planet from space. The scene looks like the same event from every distance.',
+      highlights: [
+          'It used to turn brown, violet or pale pink at the same moment depending on where you stood, because the shadow of the dust was taken at the camera. Each place now has its own light.',
+          'The first flash burns out white for a moment, as it would in a camera. The readout says how many times brighter than full daylight it is where you are looking from.',
+          '300 km away the fire outshines the Sun for about two and a half minutes. That is only as sure as the fireball’s temperature, which is a sketch.',
+          'The fire is now mirrored in the sea, and it lights the curtain of thrown-out rock.',
+          'What the camera does with the light (exposure, colour balance, glare) is a choice, and the page lists it.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-real-planet', date: '2026-12-27', pr: 1137,
       title: 'Chicxulub: the planet of 66 million years ago', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

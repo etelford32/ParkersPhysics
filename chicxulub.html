@@ -113,12 +113,13 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 #chx-stage-wrap { position:relative; margin-top:10px; border-radius:10px; overflow:hidden; background:#04070f; border:1px solid rgba(255,255,255,.07); }
 #chx-stage { display:block; width:100%; height:clamp(340px, calc(100vh - 310px), 900px); touch-action:none; cursor:grab; }
 #chx-stage:active { cursor:grabbing; }
-#chx-stage-clock { position:absolute; left:12px; top:10px; font-size:1.05rem; font-weight:700; color:#f3f5ff; font-variant-numeric:tabular-nums; pointer-events:none; text-shadow:0 1px 6px #000; }
+#chx-stage-clock { position:absolute; left:12px; top:10px; font-size:1.05rem; font-weight:700; color:#f3f5ff; font-variant-numeric:tabular-nums; pointer-events:none; padding:1px 7px; margin:-1px 0 0 -7px; border-radius:6px; background:rgba(6,9,20,.62); }
 #chx-stage-phase { position:absolute; left:0; bottom:0; right:0; padding:26px 14px 11px; pointer-events:none; background:linear-gradient(to top, rgba(4,7,15,.88), rgba(4,7,15,0)); }
 #chx-stage-phase span { display:block; max-width:620px; }
 #chx-stage-phase b { display:block; font-size:.9rem; color:#f3f5ff; }
 #chx-stage-phase span { font-size:.8rem; color:#cfd6ea; line-height:1.5; }
-#chx-stage-note { position:absolute; right:12px; top:10px; font-size:.68rem; color:#aab3cb; pointer-events:none; text-align:right; text-shadow:0 1px 6px #000; }
+#chx-stage-note { position:absolute; right:12px; top:10px; font-size:.68rem; color:#aab3cb; pointer-events:none; text-align:right; padding:2px 7px; border-radius:6px; background:rgba(6,9,20,.62); }   /* (backed: the fire behind it is white, and the credit must stay readable) */
+#chx-stage-note:empty { display:none; }
 @media (max-width:640px) { #chx-stage-note { top:36px; left:12px; right:auto; text-align:left; max-width:80%; } }
 #chx-stage-fail { padding:28px 16px; font-size:.84rem; color:#e3b765; }
 #chx-stage-fail[hidden] { display:none; }
@@ -334,17 +335,26 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <details class="chx-more chx-far"><summary>The air, and what glows</summary>
     <p class="chx-fine" id="chx-air-fine"><b>The air and what glows.</b> The sky, the haze over the sea and the thin blue line of the
       planet's edge are the same model of sunlight scattering in air that EarthView uses, at its true thickness: 100 km of air is a
-      few pixels on a planet 12,700 km across. Hot things are coloured by their temperature (Planck's law), not painted: the fireball
+      few pixels on a planet 12,700 km across. Hot things have the colour and the brightness that go with their temperature (Planck's law), not painted ones: the fireball
       starts blue-white near 12,000 K, settles toward the 3,000 K at which it turns transparent, and reddens as it fades; the molten
       lining of the open bowl and the melt sheet glow the same way as they cool. Those temperatures over time are a sketch. The
-      fireball is drawn see-through so the crater can be watched forming; the real one was opaque. <b>The orange band spreading round
+      fireball is drawn see-through so the crater can be watched forming; the real one was opaque. <b>One light for every view.</b>
+      What lights each piece of ground, sea and air is worked out for that place, wherever you look from: what is left of the Sun
+      under the falling rock, the fire, the melt and the glowing sky. For the first few minutes the fire is far brighter than the
+      Sun, so everything near it is lit by the fire and the day around it goes dark: 300 km away it outshines the Sun for about two
+      and a half minutes. How bright is as sure as the temperatures, which are a sketch. What the camera does with that light is a
+      choice, as it is for a photographer: the exposure closes until the fire's surroundings are a little darker than in daylight
+      (the readout says how many times daylight it is closed for), the first instant is overexposed because a camera needs a moment,
+      places that would still burn out are held back, dark ones are opened up so you can see them, and the white balance
+      follows the fire's colour part of the way. The glare round the fire is drawn weaker than in a real eye.
+      <b>The orange band spreading round
       the planet</b> is the sky heated by thrown-out rock coming back in. Rock that left on a ballistic path returns at the speed
       it left with, and gives that energy up about 70 km high. The speed and the timing at each distance are exact for the flight;
       how much rock is the 3 mm worldwide layer spread evenly, all of it assumed fine enough to stop high up. That makes the number
       in the readout the heat arriving at the top of the air, an upper bound: about 100 kW/m² at its peak 1,000–5,000 km away, some
       70 times full sunlight, for 5 to 25 minutes at each place. Published models, which let the first grains shade the later ones,
       put roughly a tenth of that on the ground (recalled, not checked). It is mostly infrared: to the eye the sky would be a dull
-      orange; it also lights the ground beneath it, on the night side too. <b>The pale band</b> moving out along the surface is the
+      orange; it also lights the ground beneath it, on the night side too, about as much as a dull, overcast day. From space you see the half that goes up. <b>The pale band</b> moving out along the surface is the
       air blast, at the speed of sound, drawn as strong as its pressure (a rough figure this far beyond the law it comes from).
       <b>The tsunami</b> on the local sea is computed (Step 3⅔), drawn at its real height, and on the planet the sea it has
       crossed is coloured by the highest water, with the front as a bright edge. Its first ten minutes are a sketch between two published points.
@@ -352,12 +362,12 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     </details>
     <details class="chx-more chx-far"><summary>The sea, and the sky above it</summary>
     <p class="chx-fine" id="chx-sea-fine"><b>The sea, and the sky above it.</b> The sea is drawn as a mirror at a glancing angle:
-      it reflects the same sky model, the orange glow overhead and the Sun; the fine ripple that breaks the reflection up is drawn,
+      it reflects the same sky model, the fireball, the orange glow overhead and the Sun; the fine ripple that breaks the reflection up is drawn,
       not computed. Where the tsunami stands taller than about three-quarters of the water under it, it breaks, and the sea is drawn
       white there: the slow surge over the shallow south-west shelf is broken water for well over a hundred kilometres. <b>The
       sky darkens</b> within minutes, once the cloud of thrown-out dust has passed overhead: the dust model's own optical depth
-      (thousands) leaves no direct sunlight, so close views are drawn dim and brown from then on, the same dust the veil shows from
-      space. <b>The white cloud over the crater</b> is steam. When the sea pours back it runs as a thin sheet over melt at roughly
+      (thousands) leaves no direct sunlight at the places it has reached, so they are drawn dim and brown from then on, the same dust the
+      veil shows from space. On the horizon a strip of daylight is left for a few minutes, where it has not reached yet. <b>The white cloud over the crater</b> is steam. When the sea pours back it runs as a thin sheet over melt at roughly
       1,700 K. The heat that crosses a cooled crust is the textbook cooling of a hot half-space (exact, and a lower bound for melt
       that is still churning underneath); it can boil only a film of water, so steam rises where the water is still thin and stops
       once the pool is deep. How high a plume of that power climbs is the standard buoyant-plume law, which was never checked
@@ -390,8 +400,8 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <p class="chx-fine"><b>What is real here:</b> the body's size, speed, angle and bearing, the two crater sizes and depths, the time it
       takes to cross the air and to bury itself, where thrown-out rock is landing, and the peak ring's measured radius.
       <b>What is a sketch:</b> the fireball's growth and fading, how far the sea is pushed back, and the streaks in the curtain of
-      thrown-out rock (its shape follows from launch laws recalled from memory). While the fireball fills the picture the view darkens,
-      as a camera's iris would, or it would be a white blob over the crater; in the cut the fire is thinned so the rock can be seen.
+      thrown-out rock (its shape follows from launch laws recalled from memory), and the fireball's billows. The view darkens around
+      the fire as a camera's would; in the cut the fire is drawn thin so the rock can be seen, but it lights the scene as before.
       The finished basin's terraces, the broken ring of peaks and the outer ring faults follow the shape of the
       published seismic sections, but their number and size are drawn, not measured; the sun is set low on purpose, because a basin
       this shallow only shows its relief in raking light. The asteroid's lumpy shape is invented; nothing is known about it. The sea floor round the crater is drawn plain.

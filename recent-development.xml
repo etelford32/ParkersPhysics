@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Sun, 27 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 28 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Chicxulub: the first minutes, lit by the fire</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-one-light</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-one-light</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;For the first few minutes the fireball is far brighter than the Sun, and now it lights everything you see: the sea, the crater walls, the sky and the planet from space. The scene looks like the same event from every distance.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;It used to turn brown, violet or pale pink at the same moment depending on where you stood, because the shadow of the dust was taken at the camera. Each place now has its own light.&lt;/li&gt;&lt;li&gt;The first flash burns out white for a moment, as it would in a camera. The readout says how many times brighter than full daylight it is where you are looking from.&lt;/li&gt;&lt;li&gt;300 km away the fire outshines the Sun for about two and a half minutes. That is only as sure as the fireball’s temperature, which is a sketch.&lt;/li&gt;&lt;li&gt;The fire is now mirrored in the sea, and it lights the curtain of thrown-out rock.&lt;/li&gt;&lt;li&gt;What the camera does with the light (exposure, colour balance, glare) is a choice, and the page lists it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Chicxulub: the planet of 66 million years ago</title>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;The slow circulation that carries the dust now sinks over whichever pole is in winter, stays shallow on the summer side and swings twice as strong in northern winter. A new chart follows it for three years. It brings dust down a little faster: the darkness ends about six weeks sooner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each winter pole sinks up to 1.2 mm/s (north) and 0.6 (south), against 0.5 all year before.&lt;/li&gt;&lt;li&gt;The summer cell stopping near 20 km and the twofold swing are supported by search results; the share of sinking at the winter pole is a sketch.&lt;/li&gt;&lt;li&gt;Measured at 18, 36 and 72 latitude bands: the result does not depend on the grid.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the dust and vortex numbers, checked</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Every recalled number behind the dust and polar-vortex models now has its own row on the Chicxulub page, with the evidence found for it. Eight of sixteen are supported by published values; eight are still from memory, and the page says which.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Supported: the tropopause heights, the tropical upwelling, the vertical mixing, the rain-out time, the cooling times, and the vortex edge and lag.&lt;/li&gt;&lt;li&gt;Not found: how fast dust mixes between latitudes, and how tightly the vortex holds it, so those results lean on memory.&lt;/li&gt;&lt;li&gt;The dust&amp;#39;s albedo is at the dark end of what desert dust measures. At the typical value the stratosphere warms half as much, and the darkness does not change.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

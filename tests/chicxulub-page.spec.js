@@ -765,6 +765,42 @@ test('the air: a blue sky, a glowing bowl, the fireball as a volume and the re-e
     expect(errors).toEqual([]);
 });
 
+test('one light: a piece of ground looks the same from 80, 240 and 700 km, the fire lights it, the camera closes for it, and daylight is untouched', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.stageReady, null, { timeout: 120_000 });
+    if (!(await page.evaluate(() => !!window.__chicxulub.stage))) return;
+    const m = await page.evaluate(() => {
+        const c = window.__chicxulub, st = c.stage, cv = document.getElementById('chx-stage'); c.setFollow(false);
+        const pic = () => { st.renderNow(); const o = new OffscreenCanvas(cv.width, cv.height), g = o.getContext('2d'); g.drawImage(cv, 0, 0); return g; };
+        const lum3 = (x) => 0.2126 * x[0] + 0.7152 * x[1] + 0.0722 * x[2], mean = (g, fx, fy, w = 12) => { const d = g.getImageData(Math.round(fx * cv.width - w / 2), Math.round(fy * cv.height - w / 2), w, w).data, q = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) q[k] += d[i + k] / (d.length / 4); return q; };
+        // one spot 175 km south of the centre, along one line of sight, from three distances
+        const at = [40, 0, 170], dir = [0.25, 0.75, 0.62], n = Math.hypot(...dir), look = () => [80, 240, 700].map((d) => { st.pose(at.map((x, i) => x + dir[i] / n * d), at); return mean(pic(), 0.5, 0.5); });
+        const out = {};
+        c.setStageTime(-5); out.day = look(); st.setAir(false); out.dayNoAir = look(); st.setAir(true);
+        c.setStageTime(170); out.drawn = look(); out.days = st.state.cameraDays; out.row = document.getElementById('chx-stage-kv').textContent;
+        st.setFireLight(false); out.noFire = look(); st.setFireLight(true); st.setIris(false); out.open = look(); st.setIris(true);
+        // the fire against the horizon: a column of the picture through it, from 460 km. The horizon is acos(R / (R + h)) of arc from the camera
+        const p = [0, 190, 420]; st.pose(p, [0, 40, 0]); c.setStageTime(20); const g = pic(), r = Math.hypot(p[1] + 6371, p[2]), far = (Math.acos(6371 / r) - Math.asin(p[2] / r)) * 180 / Math.PI;
+        out.horizon = st.screenAt(far, 0, 0).y / cv.clientHeight; out.column = [-0.2, -0.01, 0.05, 0.1, 0.2].map((dy) => lum3(mean(g, 0.5, out.horizon + dy, 8)));
+        return out;
+    });
+    const spread = (q, k) => Math.max(...q.map((x) => x[k])) / Math.min(...q.map((x) => x[k])), lum = (x) => 0.2126 * x[0] + 0.7152 * x[1] + 0.0722 * x[2];
+    // with the exposure held open: the light on that ground has no camera in it (red varied 1.6-fold until 2026-12, when the dust's shadow was taken where the camera stood)
+    expect(spread(m.open, 0)).toBeLessThan(1.12); expect(spread(m.open, 1)).toBeLessThan(1.12);
+    expect(lum(m.open[1])).toBeGreaterThan(80); expect(lum(m.open[1])).toBeLessThan(230);       // (and it is not simply black or burnt out)
+    // control: take the fire's light away and the same picture loses its warm light
+    for (const i of [0, 1, 2]) expect(m.noFire[i][0]).toBeLessThan(0.35 * m.drawn[i][0]);
+    // the camera closes more the nearer it stands, and the reader is told by how much
+    expect(lum(m.drawn[0])).toBeLessThan(lum(m.drawn[1])); expect(lum(m.drawn[1])).toBeLessThan(lum(m.drawn[2])); expect(lum(m.drawn[2])).toBeLessThan(lum(m.open[2]));
+    expect(m.days).toBeGreaterThan(1.2); expect(m.row).toContain('times full daylight');
+    // before the impact it is an ordinary day: the same from everywhere, and in line with the picture that has no light model at all
+    expect(spread(m.day, 2)).toBeLessThan(1.04); expect(Math.abs(lum(m.day[1]) / lum(m.dayNoAir[1]) - 1)).toBeLessThan(0.15);
+    // the fire is one thing across the horizon (its upper half used to be drawn at half strength against the sky): dark over it, then nothing but fire
+    expect(m.horizon).toBeGreaterThan(0.22); expect(m.horizon).toBeLessThan(0.45); expect(m.column[0]).toBeLessThan(40); expect(m.column[1]).toBeGreaterThan(110); for (const y of m.column.slice(2)) expect(y).toBeGreaterThan(200);
+    expect(errors).toEqual([]);
+});
+
 test('the tsunami: a computed wave, a map of every sea, and the record of life — and what the page says when the run does not load', async ({ page }) => {
     const errors = []; page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/chicxulub.html');

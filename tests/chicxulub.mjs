@@ -1207,13 +1207,12 @@ section('24. what glows (glow.js): Planck colours, the fireball, the re-entry he
     const p1 = GLw.reentryPulse(1000), p2 = GLw.reentryPulse(2000);
     ok(p1.startS < p2.startS && p2.startS < p5.startS && GLw.reentryPulse(20) === null, 'it starts later the farther out, and there is none inside the crater');
     ok(Math.abs(IM.SIGMA_SB * GLw.brightnessTemperatureK(p5.peakWm2) ** 4 / p5.peakWm2 - 1) < 1e-12, `as a brightness temperature the 5000 km peak (${(p5.peakWm2 / 1000).toFixed(0)} kW/m², ${(p5.peakWm2 / 1361).toFixed(0)}× sunlight, top of the air) is ${Math.round(GLw.brightnessTemperatureK(p5.peakWm2))} K: mostly infrared`);
-    ok(GLw.reentryShow(0) === 0 && GLw.reentryShow(1e9) > 0.999 && GLw.reentryShow(2e4) < GLw.reentryShow(4e4), 'the display stretch is monotonic and saturates (display, owned by the kernel)');
     ok(GLw.meltTemperatureK(0) === GLw.GLOW.draperK && GLw.meltTemperatureK(1) === GLw.GLOW.meltHotK && GLw.meltTemperatureK(7) === GLw.GLOW.meltHotK && GLw.GLOW.verified === false, 'the lining runs from the Draper point to superheated melt; every glow temperature is flagged a sketch');
     // the renderer of the air holds no sky physics of its own
     const airSrc = fsg.readFileSync(new URL('../js/chicxulub/stage-air.js', import.meta.url), 'utf8'), stSrc = fsg.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8');
     ok(/\$\{EARTH_SKY_GLSL\}/.test(airSrc) && !/const float ES_|ES_BETA_R\s*=/.test(airSrc) && !/impact-model|Math\.pow|\*\* ?0\.\d/.test(airSrc), 'stage-air.js interpolates EarthView\'s sky model (never retypes it) and has no power law of its own');
     ok((airSrc.match(/#include <tonemapping_fragment>/g) || []).length >= 3 && (airSrc.match(/#include <colorspace_fragment>/g) || []).length >= 2, 'every shader of the air ends in three\'s tone curve and output encode');
-    ok(/from '\.\/glow\.js'/.test(stSrc) && /GL\.fireballTemperatureK/.test(stSrc) && /GL\.reentryProfile/.test(stSrc) && /GL\.meltTemperatureK/.test(stSrc), 'the stage takes every glow temperature and the re-entry flux from glow.js');
+    ok(/from '\.\/glow\.js'/.test(stSrc) && /GL\.fireballTemperatureK/.test(stSrc) && /LT\.groundLight/.test(stSrc) && /GL\.meltTemperatureK/.test(stSrc) && !/reentryFluxAt/.test(stSrc), 'the stage takes every glow temperature from glow.js, and the re-entry flux only through light.js\'s table');
     // the air blast as a shock (scene-model.js): where and how strong are impact-model.js's own (the tsunami is §25)
     const b5 = SMg.blastState(TLg, 300), b30 = SMg.blastState(TLg, 1800), b10h = SMg.blastState(TLg, 36000);
     ok(Math.abs(b5.overpressurePa / IM.airBlast(TLg.energyJ, b5.km * 1000).overpressurePa - 1) < 1e-12 && Math.abs(b5.km / (IM.SOUND_SPEED * 300 / 1000) - 1) < 1e-12, 'the blast band sits at the speed of sound with impact-model.js\'s own overpressure');

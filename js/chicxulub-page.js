@@ -1248,6 +1248,9 @@ function renderStageText() {
     // what glows (glow.js): the fireball's temperature, and the heat of thrown-out rock coming back into the air
     const fbNow = SM.fireballState(TL, W.t);
     if (W.t > 0 && fbNow.opacity > 0.02) rows.push(['Fireball', `${fx(2 * fbNow.radiusKm, 0)} km across · about ${(Math.round(GL.fireballTemperatureK(W.t) / 100) * 100).toLocaleString('en-US')} K`]);
+    // the light where the reader looks from (light.js cameraLight, worked out by the stage for its exposure)
+    const days = st0?.air && W.t > 0 ? st0.cameraDays : 1;
+    if (days > 1.2) rows.push(['Light', `${days < 10 ? days.toFixed(1) : Number(days.toPrecision(days < 100 ? 2 : 1)).toLocaleString('en-US')} times full daylight where you are looking from, nearly all of it from the fire; the exposure is closed to match`]);
     const re = W.t > 0 ? GL.reentryPeakAt(W.t) : null;
     if (re && re.wm2 > 500) rows.push(['Falling rock', `heating the sky most ${kmRound(re.rKm)} away: up to ${fx(re.wm2 / 1000, re.wm2 < 10000 ? 1 : 0)} kW/m² at the top of the air, ${fx(re.solar, re.solar < 10 ? 1 : 0)}× full sunlight (an upper bound; the ground got less)`]);
     // where the sea, the hot rock and the air meet (sea-air.js)
@@ -1425,7 +1428,7 @@ async function bootStage() {
         const { q, places } = quakeBundle();
         // ?air=0 draws the stage without the sky, the haze and the emission march (the old look: the A/B); ?airq=high|low forces a rung
         const qp = new URLSearchParams(location.search), airq = qp.get('airq');
-        W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); }, quake: q, air: qp.get('air') !== '0', quality: airq === 'high' || airq === 'low' ? airq : null,
+        W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); }, onSettle: () => renderStageText(), quake: q, air: qp.get('air') !== '0', quality: airq === 'high' || airq === 'low' ? airq : null,
             sites: places.filter((p) => p.key === 'deccan' || p.key === 'tanis').map((p) => ({ key: p.key, label: p.key === 'deccan' ? 'Deccan Traps' : 'Tanis', rKm: p.rKm, bearingDeg: p.bearingDeg })) });
         if (COL.run) W.stage.setDust(COL.run);
         W.stage.setOverview($('chx-overview'), { onChange: renderFarKey, onPress: swapViews });
