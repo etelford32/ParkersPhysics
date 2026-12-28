@@ -5835,12 +5835,13 @@ if (_SKY_ON) {
 }
 function _tickSky() {
     if (!skyPass) { _skyWeight = 0; return; }
+    skyPass.air = atmMat.visible;                         // the Atmosphere switch: no air along the limb when off
     _skyWeight = skyPass.update(camera, _sunDirScratch, R_EARTH, AtmoScale.airExaggerationAt(camera.position.length() / R_EARTH));
     earthU.u_ap_inside.value = _skyWeight;
     // The marched air along the limb replaces the two painted glow shells
     // (40-sided spheres: from low orbit their edge was a bright polygon).
-    const fade = skyPass.space ? 0 : 1 - _skyWeight;
-    atmMesh.visible = stratMesh.visible = fade > 0;
+    const fade = skyPass.space && skyPass.forceWeight === null ? 0 : 1 - _skyWeight;
+    atmMesh.visible = stratMesh.visible = fade > 0;      // the Atmosphere switch owns their MATERIALS' visible
     if (atmU.u_atm_fade) atmU.u_atm_fade.value = fade;
     if (stratU.u_atm_fade) stratU.u_atm_fade.value = fade;
     if (_starMat) {
@@ -5903,6 +5904,12 @@ var _csHeldOff = false;   // test hook only (__evCloudShadow().enable(false))
 function _tickCloudShadowMap(force = false) {
     if (!cloudShadowMap) return;
     if (earthU.u_cloud_shadow.value < 0.5 || _csHeldOff) { earthU.u_cs_on.value = 0; return; }
+    // The shadow is the DRAWN cloud's: the flat shells have no relief, and working
+    // it out for them slowed a software renderer by a third.
+    const relief = cloudVolumeMesh.visible ? cloudVolumeU.u_relief.value : 0;
+    const uRel = (cloudShadowMap.material.uniforms.u_relief === cloudVolumeU.u_relief)
+        ? (cloudShadowMap.material.uniforms.u_relief = { value: relief }) : cloudShadowMap.material.uniforms.u_relief;
+    if (uRel.value !== relief) { uRel.value = relief; force = true; }
     _csCamObj.copy(camera.position).applyAxisAngle(_Y_AXIS, -earthMesh.rotation.y);
     const r = _csCamObj.length();
     const ll = csNormalToLatLon(_csCamObj.toArray());

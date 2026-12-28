@@ -128,7 +128,8 @@ test.describe('EarthView rain shafts', () => {
             const R = 1.025;
             window.__evTestPose({ pos: m.map(v => v * R), look: n.map(v => v * R), up: m, fov: 40 });
         }, { LAT, LON });
-        await page.waitForTimeout(2500);   // let the exaggeration ramp follow the camera
+        await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera   // let the exaggeration ramp follow the camera
 
         const measure = async (col, noEvap = false) => page.evaluate(async ({ LAT, LON, col, noEvap }) => {
             const W = await import('/js/weather-derived.js');
@@ -207,6 +208,7 @@ test.describe('EarthView rain shafts', () => {
             window.__evTestPose({ pos: m.map(v => v * R), look: n.map(v => v * R), up: m, fov: 40 });
         }, { LAT, LON });
         await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera
 
         const measure = async (col, lcl) => page.evaluate(async ({ LAT, LON, col, lcl }) => {
             const W = await import('/js/weather-derived.js');
@@ -282,6 +284,7 @@ test.describe('EarthView rain shafts', () => {
             window.__evTestPose({ pos: m.map(v => v * 1.025), look: n.map(v => v * 1.025), up: m, fov: 40 });
         }, { LAT, LON });
         await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera
 
         const measure = async (topKm, obs) => page.evaluate(async ({ LAT, LON, topKm, obs }) => {
             const W = await import('/js/weather-derived.js');
@@ -354,6 +357,7 @@ test.describe('EarthView rain shafts', () => {
             window.__evTestPose({ pos: m.map(v => v * 1.025), look: n.map(v => v * 1.025), up: m, fov: 40 });
         }, { LAT, LON });
         await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera
 
         // Desert air (LCL 3.81 km) raining 4 mm/h under an observed 2 km top.
         // The observation goes into the CLOUD MARCH's inputs only; the shafts
@@ -422,6 +426,7 @@ test.describe('EarthView rain shafts', () => {
             window.__evTestPose({ pos: m.map(v => v * 1.025), look: n.map(v => v * 1.025), up: m, fov: 40 });
         }, { LAT, LON });
         await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera
 
         // Desert air (LCL 3.81 km), drizzle 0.5 mm/h, under an observed 2.8 km
         // top: the base comes down to 1.9 km. In the layer saturated at that
@@ -498,6 +503,7 @@ test.describe('EarthView rain shafts', () => {
             window.__evTestPose({ pos: m.map(v => v * R), look: n.map(v => v * R), up: m, fov: 40 });
         }, { LAT, LON });
         await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera
 
         const measure = async (col, decal, bend = true) => page.evaluate(async ({ LAT, LON, col, decal, bend }) => {
             const W = await import('/js/weather-derived.js');

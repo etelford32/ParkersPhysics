@@ -13,6 +13,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { boot, canvasShot, frames } from './helpers/earthview-harness.mjs';
+import { setLayer } from './helpers/earth-panels.mjs';
 
 const D = Math.PI / 180;
 test.describe.configure({ timeout: 420_000 });
@@ -65,6 +66,7 @@ test('clouds have light and shade, and dim as the Sun goes down', async ({ page 
 test('the air along the limb: thin, blue by day, dark by night; no painted shell', async ({ page }) => {
     await boot(page, '?verdict=0', { clouds: false, lights: false });
     await page.waitForFunction(() => !!window.__evSky && !!window.__evTestPose && !!window.__evSetSunDir, null, { timeout: 120_000 });
+    await setLayer(page, 'lyr-atm', true);              // the harness boots with it off
     // Low orbit, the Sun to the left, the limb across the frame.
     await page.evaluate(() => { window.__evSetSunDir(-1, 0, 0); window.__evTestPose({ pos: [0, 0, 1.6], look: [0, 0, 0], fov: 90 }); });
     await frames(page, 4);
@@ -88,13 +90,17 @@ test('the air along the limb: thin, blue by day, dark by night; no painted shell
     await frames(page, 4);
     const shells = await probe();
     await page.evaluate(() => window.__evSky().space(true));
-    console.log('MEASURE limb', JSON.stringify({ now, shells }));
+    await setLayer(page, 'lyr-atm', false);
+    await frames(page, 4);
+    const off = await probe();
+    console.log('MEASURE limb', JSON.stringify({ now, shells, off }));
     const sum = (c) => c[0] + c[1] + c[2];
     expect(now.day[2], 'blue air on the day side').toBeGreaterThan(60);
     expect(now.day[2]).toBeGreaterThan(now.day[0] + 20);
     expect(sum(now.night), 'the night side has no glow').toBeLessThan(0.25 * sum(now.day));
     expect(sum(now.dayFar), 'space is black 640 km up').toBeLessThan(12);
     expect(sum(shells.day), 'control: with the pass off the marched air is gone').not.toBe(sum(now.day));
+    expect(sum(off.day), 'the Atmosphere switch takes it away').toBeLessThan(6);
     // Close to a cloud the stack is natural; an altitude layer fans it out.
     const exag = () => page.evaluate(() => window.getVerticalExaggeration());
     await page.evaluate(() => window.__evTestPose({ pos: [0, 0, 1.08], look: [0, 0, 0], fov: 40 }));

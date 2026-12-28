@@ -1105,13 +1105,17 @@ void main() {
                 // how squarely it is lit. Every sunlit top used to come out at
                 // one level, whatever its slope and however low the Sun.
                 facet = u_relief > 0.5 && g_facet > -0.99 ? 1.42 * clamp((g_facet + 0.12) / 1.12, 0.03, 1.0) : 1.0;
+                // Skylight: from the whole sky on a turret, from a slot of it in a
+                // gap, and fading with the Sun that makes it (left at its daytime
+                // level it turned a sunset cloud blue).
+                float skyK = u_relief > 0.5 ? 0.60 * (1.0 - 0.45 * col.valley) * mix(0.40, 1.0, smoothstep(-0.02, 0.40, sunEl)) : 1.0;
                 if (u_look > 0.5) {
                     // The tangent height of the sun ray in the DRAWN geometry
                     // (the planet shadow's own), in real kilometres.
                     float along = dot(p, u_sun_dir);
                     float tanKm = altitudeKm(length(p - u_sun_dir * along));
                     sunColC  = clSunColour(hKm, sunEl, tanKm);
-                    ambientC = clSkyAmbient(sunEl, up);
+                    ambientC = clSkyAmbient(sunEl, up) * skyK;
                     float dark = clDarkness(sunEl);
                     if (u_city_lights > 0.5 && dark > 0.0) {
                         // The lamps under the column, spread by a mip bias:
@@ -1155,8 +1159,6 @@ void main() {
             ambient *= clamp(sunEl * 1.6 + 0.36, 0.11, 1.0);
             if (u_look > 0.5) ambient = ambientC;
 
-            // Skylight reaches a turret from the whole sky and a gap from a slot of it.
-            if (u_relief > 0.5) ambient *= 0.60 * (1.0 - 0.45 * col.valley);
             vec3 S = (msScatter(lt, cosT, sunCol) * powder * facet + ambient) * col.tone;
             if (u_look > 0.5) {
                 // The air between the camera and this sample (excess over a

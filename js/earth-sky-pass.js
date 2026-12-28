@@ -95,6 +95,7 @@ export class EarthSkyPass {
         this.mesh.visible = false;
         this.enabled = true;
         this.space = true;      // draw the air along the limb from above it too
+        this.air = true;        // …while the page's Atmosphere switch is on
         // Test hook only: a weight to use instead of the camera's altitude
         // (null = the real rule). The orbit gate forces 1 at 400 km as its
         // negative control: a leaking inside path must change the frame.
@@ -111,7 +112,7 @@ export class EarthSkyPass {
     update(camera, sunWorld, rEarth = 1, stretch = 1) {
         const hKm = (camera.position.length() / rEarth - 1) * EARTH_SKY.R;
         const w = !this.enabled ? 0 : (this.forceWeight ?? insideWeight(hKm));
-        const drawn = this.enabled && this.space ? 1 : w;
+        const drawn = this.enabled && this.space && this.air && this.forceWeight === null ? 1 : w;
         this.uniforms.u_weight.value = drawn;
         this.mesh.visible = drawn > 0;
         if (drawn <= 0) return 0;

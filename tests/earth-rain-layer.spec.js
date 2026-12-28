@@ -68,6 +68,13 @@ test.describe('EarthView rain odds layer', () => {
         await expect(page.locator('#rain-note')).toBeHidden();
         await enable(page);
         await page.waitForFunction(() => !!window.__rainLayer.calls, null, { timeout: 60_000 });
+        // Its key is beside its switch: the menu's Forecast tab, "Show on the globe".
+        await page.evaluate(() => {
+            const p = document.getElementById('layer-panel');
+            if (p.classList.contains('panel-minimized')) document.querySelector('[data-minimize-btn="layer-panel"]').click();
+            window.__evMenu.showTab('forecast');
+            document.getElementById('evm-tools').open = true;
+        });
         await expect(page.locator('#rain-note')).toBeVisible();
 
         const s = await page.evaluate(async () => {

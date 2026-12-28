@@ -206,6 +206,9 @@ test.describe('atmosphere stack', () => {
 
         const note = page.locator('#wind-exag-note');
         await expect(note).toHaveCount(1);
+        // The stack fans out for the layers that live at an altitude; without one
+        // it is drawn at its natural height (tests/earth-cloud-relief.spec.js).
+        await page.evaluate(() => { const b = document.getElementById('lyr-wind-500'); b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); });
 
         await page.evaluate(() => window.__evSetCamDist(3.0));
         await page.waitForTimeout(600);
@@ -213,7 +216,7 @@ test.describe('atmosphere stack', () => {
         expect(farText).toMatch(/exaggerat/i);
 
         await page.evaluate(() => window.__evSetCamDist(1.05));
-        await page.waitForTimeout(600);
+        await expect.poll(() => page.evaluate(() => window.getVerticalExaggeration()), { timeout: 30_000 }).toBeGreaterThan(50);
         const nearText = (await note.textContent()) ?? '';
 
         // The disclosed number must be the LIVE one, not a constant baked in

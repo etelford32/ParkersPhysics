@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
     EARTH_SKY, BETA_R, BETA_A, TAU_COLUMN, erfcx, chapmanUp, columnToInfinity, segmentColumn,
-    tauSegment, sunTransmittance, marchSegment, skyRadiance, groundHaze, insideWeight, EARTH_SKY_GLSL,
+    tauSegment, sunTransmittance, marchSegment, skyRadiance, raySphere, groundHaze, insideWeight, EARTH_SKY_GLSL,
 } from '../js/earth-sky.js';
 import { SURFACE_LIGHT, airMass, beamRel, pathRadiance } from '../js/earth-surface-light.js';
 
@@ -161,6 +161,26 @@ for (const km of [1, 5, 20, 60, 150]) {
 }
 near(insideWeight(30), 1, 0, 'whole below 60 km');
 near(insideWeight(100), 0, 0, 'none at 100 km');
+
+// ── 5b. from space, through the air along the limb and out again ─────────────
+{
+    const c = [0, 0, 3 * EARTH_SKY.R], L = [-1, 0, 0];
+    const ray = (h) => { const s = (EARTH_SKY.R + h) / c[2]; return [-s, 0, -Math.sqrt(1 - s * s)]; };   // passes h km above the ground
+    let worst = 0;
+    for (const h of [2, 5, 10, 20, 40, 70]) {
+        const got = skyRadiance(c, ray(h), L, EARTH_SKY.skySteps).S, fine = skyRadiance(c, ray(h), L, 4000).S;
+        for (let k = 0; k < 3; k++) worst = Math.max(worst, Math.abs(got[k] / fine[k] - 1));
+    }
+    ok(worst < 0.10, `limb radiance within 10 % of a 4000-step march (${(100 * worst).toFixed(1)} %)`);
+    // CONTROL: the grids that crowd one END of the ray. Which end was "lower" was
+    // decided by rounding, so one pixel got the first and its neighbour the second.
+    const d = ray(5), rTop = EARTH_SKY.R + EARTH_SKY.top, tIn = raySphere(c, d, rTop);
+    const p = c.map((v, k) => v + d[k] * tIn), b = c[2] * d[2], t = -b + Math.sqrt(b * b - c[2] * c[2] + rTop * rTop) - tIn;
+    const near = marchSegment(p.map((v) => v * (1 - 1e-9)), d, t, L, EARTH_SKY.skySteps).S;
+    const far = marchSegment(p.map((v) => v * (1 + 1e-9)), d, t, L, EARTH_SKY.skySteps).S;
+    ok(Math.abs(near[1] / far[1] - 1) > 0.08, `control: 1e-9 of rounding moved the old grid's green by ${(100 * Math.abs(near[1] / far[1] - 1)).toFixed(0)} %`);
+    ok(/tIn > 0\.0 && tG <= 0\.0/.test(EARTH_SKY_GLSL), 'the GLSL takes the same grid');
+}
 
 // ── 6. the GLSL is a transliteration of the JS (constants + every function) ──
 const src = EARTH_SKY_GLSL;
