@@ -39,9 +39,9 @@ export const GIBS_BASE = 'https://wvs.earthdata.nasa.gov/api/v1/snapshot';
 
 /** Primary layer per region — mirrors GEO_REGIONS in js/cloud-imagery.js. */
 export const REGION_PRIMARY = [
-    { region: 'GOES-East', layerId: 'GOES-East_ABI_Band13_Clean_Infrared_Brightness_Temperature', subLon: -75.2 },
-    { region: 'GOES-West', layerId: 'GOES-West_ABI_Band13_Clean_Infrared_Brightness_Temperature', subLon: -137.2 },
-    { region: 'Himawari',  layerId: 'Himawari_AHI_Band13_Clean_Infrared_Brightness_Temperature',  subLon: 140.7 },
+    { region: 'GOES-East', layerId: 'GOES-East_ABI_Band13_Clean_Infrared', subLon: -75.2 },
+    { region: 'GOES-West', layerId: 'GOES-West_ABI_Band13_Clean_Infrared', subLon: -137.2 },
+    { region: 'Himawari',  layerId: 'Himawari_AHI_Band13_Clean_Infrared',  subLon: 140.7 },
     { region: 'Meteosat',  layerId: 'Meteosat-11_IODC_Brightness_Temperature_Band_13_4',          subLon: 45.5 },
 ];
 export const POLAR_LAYER = 'MODIS_Terra_Cloud_Optical_Thickness';

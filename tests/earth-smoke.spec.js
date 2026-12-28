@@ -20,6 +20,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { setLayer } from './helpers/earth-panels.mjs';
 
 const EARTH_URL = '/earth.html?debug=1';
 const BOOT_TIMEOUT_MS = 20_000;
@@ -79,11 +80,11 @@ test.describe('earth.html smoke', () => {
 
         for (const id of toggles) {
             const cb = page.locator(`#${id}`);
-            await expect(cb, `${id} checkbox exists`).toBeVisible();
+            await expect(cb, `${id} checkbox exists`).toHaveCount(1);
 
             // Start state recorded, then flip, then flip back.
             const initial = await cb.isChecked();
-            await cb.setChecked(!initial, { force: true });
+            await setLayer(page, id, !initial);
             await page.waitForTimeout(200);
 
             // Assert the debug overlay's integrity check saw no drift.
@@ -93,7 +94,7 @@ test.describe('earth.html smoke', () => {
             expect(integrityText,
                 `No drift after toggling ${id}`).not.toMatch(/cb=.*mesh=/);
 
-            await cb.setChecked(initial, { force: true });
+            await setLayer(page, id, initial);
         }
     });
 

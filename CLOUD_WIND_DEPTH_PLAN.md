@@ -413,6 +413,28 @@ tests/earth-cloud-look.spec.js --workers=1`, on top of the gates above (all
 15 of atmo-stack / cloud-shells / cloud-timeline / earth-precip-volume pass
 unchanged).
 
+### 6.6 Relief (2026-12-27) — "make the clouds and atmosphere more 3D"
+
+Judged on captures over a real satellite mosaic (software rasteriser), orbit,
+low orbit and the terminator.
+
+| What the frames showed | Cause | Now |
+|---|---|---|
+| Most people never saw the 3-D clouds | the march armed below 15 ms a frame; a 60 Hz monitor delivers 16.7 | `js/frame-governor.js`: tried when frames keep the beat, taken back if not, at most twice |
+| Flat white cut-outs from orbit | the light march reused the column it started in; brightness ignored the angle of the Sun | clouds shade each other; a matt surface lit by its slope |
+| A forest of needles close in | the stack was drawn ×55, one spike per satellite pixel | natural height unless an altitude layer is on |
+| The atmosphere was a bright polygon | two painted 40-sided shells | the inside-the-atmosphere march, seen from space |
+| A grey film over clear ocean | rain shafts drawn from 1 150 km up | gone above ~950 km |
+
+Measured by `tests/earth-cloud-relief.spec.js` against the old march: light and
+shade over solid cloud at a 25° Sun 0.197 vs 0.046 (standard deviation ÷ mean);
+luminance at 25° against 70° 0.40 vs 0.74.
+
+Not done: the flat shells (phones, software renderers) have none of this; the
+turrets are fixed to the ground while the cloud moves over them, which shows
+only over hours of scrubbing; cost on a GPU is unmeasured (more samples of the
+column per light step), and the governor is what bounds it.
+
 ## 7. Known limits / not yet done
 
 - **The 2026-12 look has only been seen on a software rasteriser over

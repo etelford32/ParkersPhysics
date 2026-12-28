@@ -4,7 +4,7 @@
  *
  * Polling wrapper around js/cloud-imagery.js. The mosaic compositor stitches
  * four geostationary satellites (GOES-East, GOES-West, Himawari, Meteosat)
- * with MODIS Cloud_Optical_Thickness as polar/gap fill. Every product is
+ * with VIIRS infrared passes as polar/gap fill. Every product is
  * normalized to cloudiness+confidence BEFORE compositing and disc edges are
  * feathered (see cloud-imagery.js header for the seam post-mortem), so the
  * texture handed to the shader has one physical meaning everywhere.
@@ -122,6 +122,8 @@ function diagToTelemetry(diag, gotTexture) {
 }
 
 const LIVE_KEY = 'live';
+// How long the first mosaic waits for the weather grid's temperature.
+const SURFACE_WAIT_MS = 6000;
 
 export class SatelliteFeed {
     constructor() {
@@ -289,13 +291,35 @@ export class SatelliteFeed {
         try { await p; } finally { this._inflight.delete(LIVE_KEY); }
     }
 
+    /**
+     * 2 m temperature, `(lat, lon) => K | null`: what the infrared is judged
+     * against (js/ir-brightness.js). The first mosaic waits briefly for it; if
+     * it comes later than that, the live frame is decoded once more.
+     */
+    setSurfaceTemperature(fn) {
+        const first = !this._surfaceK;
+        this._surfaceK = fn;
+        this._surfaceResolve?.(fn);
+        if (first && this._surfaceMissed) this._pollLive();
+    }
+
+    _surfaceReady() {
+        if (this._surfaceK) return this._surfaceK;
+        this._surfaceWait ??= new Promise((resolve) => {
+            this._surfaceResolve = resolve;
+            setTimeout(() => { if (!this._surfaceK) this._surfaceMissed = true; resolve(null); }, SURFACE_WAIT_MS);
+        });
+        return this._surfaceWait;
+    }
+
     async _fetchInto(key, opts) {
         // fetchCloudImagery handles the timestamp/layer fallback chain
         // internally and returns null only when EVERY source fails. onDiag
         // fires even on total failure, so the telemetry event and
         // window.__cloudDiag exist precisely when things break.
         let diag = null;
-        const hit = await fetchCloudImagery(THREE, { ...opts, onDiag: d => { diag = d; } });
+        const surfaceK = await this._surfaceReady();
+        const hit = await fetchCloudImagery(THREE, { ...opts, surfaceK, onDiag: d => { diag = d; } });
 
         this.lastDiag = diag;
         if (diag) {
@@ -459,7 +483,10 @@ export class SatelliteFeed {
                 // Per-source identity of this frame (layer + time + age) —
                 // what the regional cloud window re-fetches (js/cloud-regional.js).
                 discs:        hit.discs ?? null,
-                fill:         hit.fill ?? null,
+                fills:        hit.fills ?? null,
+                clearSky:     hit.clearSky ?? null,
+                whenMs:       hit.whenMs ?? null,
+                live:         hit.live ?? true,
                 diag:         hit.diag ?? this.lastDiag,
                 ...t,
             },

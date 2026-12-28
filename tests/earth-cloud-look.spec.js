@@ -120,11 +120,18 @@ test.describe('EarthView cloud look', () => {
 
         // ── 4. Accumulation ──────────────────────────────────────────────────
         await scene(page, { lat: 0, lon: -150, sunElevDeg: 50 });
+        // A single march is already quieter than it was: a cloud's edge is found to
+        // a quarter step (LOOK relief, 2026-12-27) instead of where the jitter fell.
+        const quiet = await stats(page, 1, { frames: 1 });
+        await page.evaluate(() => window.__cloudLook.relief(false));
         const raw = await stats(page, 1, { frames: 1 });
+        expect(quiet.rough, 'one march with relief against one without').toBeLessThan(raw.rough * 0.7);
+        // The accumulation itself is judged on the noisier march, where the grain
+        // is jitter and not the relief's own light and shade.
         const acc = await stats(page, 1, { frames: 12, accumulated: true });
         await page.evaluate(() => window.__cloudLook.accumulate(false));
         const off = await stats(page, 1, { frames: 12, accumulated: true });
-        await page.evaluate(() => window.__cloudLook.accumulate(true));
+        await page.evaluate(() => { window.__cloudLook.accumulate(true); window.__cloudLook.relief(true); });
         log('rough_raw', raw.rough); log('rough_accumulated', acc.rough); log('rough_accumulation_off', off.rough);
         if (acc.accumulated) {
             expect(acc.lastAlpha, 'a still view takes the still weight').toBeLessThan(0.2);

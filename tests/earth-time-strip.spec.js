@@ -86,7 +86,7 @@ async function waitForRepaint(page, minVersion) {
 
 test('the strip shows the cube\'s weather for the place, on the slider\'s axis, and scrubs', async ({ page }) => {
     await page.addInitScript((loc) => localStorage.setItem('ppx_user_location', JSON.stringify(loc)), PLACE);
-    const errors = await boot(page, '', { clouds: false });
+    const errors = await boot(page, '', { clouds: false, open: { timeline: true } });
     await page.waitForFunction(() => window.__evTimeStrip && window.__evCube && window._wxGridHistory?.isReady, null, { timeout: 60_000 });
 
     const v0 = await page.evaluate(() => window.__evCube.version);
@@ -144,7 +144,9 @@ test('the strip shows the cube\'s weather for the place, on the slider\'s axis, 
     }
     await page.mouse.up();
     const minutes = Number(await page.locator('#tc-scrub').inputValue());
-    expect(Math.abs(minutes - 24 * 60)).toBeLessThanOrEqual(Math.ceil(60 / pxPerHour) + 2);
+    // The seed's `now` is the start of the hour; the slider counts from this minute.
+    const want24 = Math.round((now + 24 * HOUR - Date.now()) / 60_000);
+    expect(Math.abs(minutes - want24)).toBeLessThanOrEqual(Math.ceil(60 / pxPerHour) + 2);
 
     // The strip's cursor follows the clock to the thumb's centre.
     await page.waitForFunction(({ want }) => {

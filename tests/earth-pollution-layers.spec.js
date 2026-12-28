@@ -17,6 +17,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { setLayer } from './helpers/earth-panels.mjs';
 
 const NOW_ISO = () => new Date().toISOString();
 
@@ -73,7 +74,7 @@ test.describe('EarthView pollution + wildfire toggles', () => {
         expect(await page.evaluate(() => window.__wildfireLayer.group.visible)).toBe(false);
 
         // 2. Enable pollution centers → feed loads, group shows, pill counts.
-        await page.check('#lyr-pollution-centers');
+        await setLayer(page, 'lyr-pollution-centers', true);
         await page.waitForFunction(
             () => window.__pollutionCentersLayer.centers.length === 3, null, { timeout: 15_000 });
         expect(await page.evaluate(() => window.__pollutionCentersLayer.group.visible)).toBe(true);
@@ -128,7 +129,7 @@ test.describe('EarthView pollution + wildfire toggles', () => {
         await page.waitForFunction(() => window.__intlStationsLayer, null, { timeout: 60_000 });
 
         await expect(page.locator('#lyr-intl-stations')).not.toBeChecked();
-        await page.check('#lyr-intl-stations');
+        await setLayer(page, 'lyr-intl-stations', true);
         await page.waitForFunction(
             () => window.__intlStationsLayer.stations.length === 3, null, { timeout: 15_000 });
         expect(await page.evaluate(() => window.__intlStationsLayer.group.visible)).toBe(true);
@@ -165,7 +166,7 @@ test.describe('EarthView pollution + wildfire toggles', () => {
         await page.waitForFunction(() => window.__residualLayer, null, { timeout: 60_000 });
 
         await expect(page.locator('#lyr-aq-residuals')).not.toBeChecked();
-        await page.check('#lyr-aq-residuals');
+        await setLayer(page, 'lyr-aq-residuals', true);
         await page.waitForFunction(
             () => window.__residualLayer.rows.length === 3, null, { timeout: 15_000 });
         expect(await page.evaluate(() => window.__residualLayer.group.visible)).toBe(true);
@@ -173,7 +174,7 @@ test.describe('EarthView pollution + wildfire toggles', () => {
         await expect(page.locator('#aq-residuals-count')).toHaveAttribute('title', /rmse 9.10/);
         await expect(page.locator('#aq-residuals-count')).toHaveAttribute('title', /CAMS underestimates/);
 
-        await page.uncheck('#lyr-aq-residuals');
+        await setLayer(page, 'lyr-aq-residuals', false);
         expect(await page.evaluate(() => window.__residualLayer.group.visible)).toBe(false);
     });
 
@@ -188,7 +189,7 @@ test.describe('EarthView pollution + wildfire toggles', () => {
         }));
         await page.goto('/earth.html?verdict=0');
         await page.waitForFunction(() => window.__intlStationsLayer, null, { timeout: 60_000 });
-        await page.check('#lyr-intl-stations');
+        await setLayer(page, 'lyr-intl-stations', true);
         await expect(page.locator('#intl-stations-count')).toContainText('needs key', { timeout: 15_000 });
         await expect(page.locator('#intl-stations-count')).toHaveAttribute('title', /OPENAQ_API_KEY/);
     });
@@ -200,7 +201,7 @@ test.describe('EarthView pollution + wildfire toggles', () => {
         await page.goto('/earth.html?verdict=0');
         await page.waitForFunction(() => window.__pollutionCentersLayer, null, { timeout: 45_000 });
 
-        await page.check('#lyr-pollution-centers');
+        await setLayer(page, 'lyr-pollution-centers', true);
         await expect(page.locator('#pollution-centers-count')).toContainText('error', { timeout: 15_000 });
         await expect(page.locator('#pollution-centers-count')).toHaveClass(/error/);
         expect(await page.evaluate(() => window.__pollutionCentersLayer.centers.length)).toBe(0);

@@ -18,6 +18,8 @@
 #   climalytix-archive.mjs   /api/climalytix/archive on stubbed fetch: snapped
 #                            cache key, SI units pinned, every degraded upstream
 #                            is 200 + expired (never a 5xx), bad input 400
+#   ir-brightness.mjs        EarthView's clouds from infrared, on real NASA frames
+#                            (with cloud-mosaic-core / cloud-regional), and its left column
 #   dem-tiles.mjs            the ONE elevation-tile store both engines share
 #                            (dedupe, LRU, newest-first queue, holes are holes);
 #                            earth-dem-inset / earth-terrain-patch / earth-terrain-light / earth-terrain-lod / earth-terrain-detail / earth-relief / earth-drainage / glo30 / atmo-scale /
@@ -125,6 +127,15 @@ on:
       - 'tests/climalytix-*.mjs'
       - 'tests/fixtures/climalytix-mocks.mjs'
       - 'js/dem-tiles.js'
+      - 'js/ir-brightness.js'
+      - 'js/ir-palette-data.js'
+      - 'js/cloud-imagery.js'
+      - 'js/cloud-mosaic-core.js'
+      - 'js/ev-left-dock.js'
+      - 'js/ev-menu*.js'
+      - 'js/frame-governor.js'
+      - 'tests/frame-governor.mjs'
+      - 'tests/ev-menu.mjs'
       - 'js/dem-tile-worker.js'
       - 'js/earth-dem-inset.js'
       - 'js/earth-terrain-patch.js'
@@ -173,6 +184,10 @@ on:
       - 'js/earth-climalytix-link.js'
       - 'js/atmo-scale.js'
       - 'tests/dem-tiles.mjs'
+      - 'tests/ir-brightness.mjs'
+      - 'tests/cloud-mosaic-core.mjs'
+      - 'tests/cloud-regional.mjs'
+      - 'tests/fixtures/ir-clouds/**'
       - 'tests/earth-dem-inset.mjs'
       - 'tests/earth-terrain-patch.mjs'
       - 'tests/earth-terrain-light.mjs'
@@ -274,6 +289,16 @@ jobs:
         run: node tests/climalytix-terrain.mjs
       - name: shared elevation-tile store (one cache for Climalytix + EarthView)
         run: node tests/dem-tiles.mjs
+
+      - name: Observed clouds — infrared colour to kelvin on real frames, the mosaic, the left column
+        run: |
+          node tests/ir-brightness.mjs
+          node tests/cloud-mosaic-core.mjs
+          node tests/cloud-regional.mjs
+      - name: EarthView's one menu holds every layer switch exactly once
+        run: node tests/ev-menu.mjs
+      - name: 3-D clouds switch on at 60 Hz and never flicker between two planets
+        run: node tests/frame-governor.mjs
       - name: EarthView 3D terrain (real heights per vertex, metres, bounded exaggeration)
         run: node tests/earth-dem-inset.mjs && node tests/earth-terrain-patch.mjs && node tests/earth-terrain-light.mjs && node tests/earth-terrain-lod.mjs && node tests/earth-terrain-detail.mjs && node tests/cloud-shadow.mjs && node tests/earth-sky.mjs && node tests/hls-composite.mjs && node tests/tier-match.mjs && node tests/s2-mosaic.mjs && node tests/s2-showcase.mjs && node tests/focus-footprint.mjs && node tests/earth-camera-modes.mjs && node tests/earth-gimbal.mjs && node tests/earth-relief.mjs && node tests/earth-drainage.mjs && node tests/glo30.mjs && node tests/worldcover.mjs && node tests/earth-canopy-brdf.mjs && node tests/earth-water-depth.mjs && node tests/earth-exposure.mjs && node tests/atmo-scale.mjs
       - name: EarthView ↔ Climalytix hand-off

@@ -26,12 +26,16 @@
  *      0.4–2.0 km étage, which the "tracks the LCL" probe must reject.
  */
 import { test, expect } from '@playwright/test';
+import { rememberOpen, setLayer } from './helpers/earth-panels.mjs';
 
 async function boot(page) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route(/open-meteo\.com|api\/donki|swpc\.noaa|services\.swpc/, (r) => r.abort());
-    await page.goto('/earth.html', { waitUntil: 'load' });
+    await rememberOpen(page, { layers: true });
+    // stackfan=1: these gates measure rows of a shaft against the kernel, and the
+    // fanned-out stack (what the altitude layers draw) is their magnifying glass.
+    await page.goto('/earth.html?stackfan=1', { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__precipShafts && !!window.__evTestPose, null, { timeout: 90_000 });
     await page.evaluate(() => {
         document.querySelector('.pp-consent-banner')?.remove();
@@ -70,10 +74,9 @@ test.describe('EarthView rain shafts', () => {
         expect(ro.shafts).toBeLessThan(ro.trails);
 
         // Unticking hides them; ticking draws them again.
-        await page.evaluate(() => { const s = document.querySelector('[data-lyr-section="surface"]'); s?.classList.remove('collapsed'); });
-        await page.locator('#lyr-shafts').uncheck();
+        await setLayer(page, 'lyr-shafts', false);
         expect((await page.evaluate(() => window.__precipShafts.state())).visible).toBe(false);
-        await page.locator('#lyr-shafts').check();
+        await setLayer(page, 'lyr-shafts', true);
         const st1 = await page.evaluate(() => window.__precipShafts.state());
         expect(st1.visible, 'a tick draws them').toBe(true);
         await expect(page.locator('.lyr-status[data-layer="shafts"]')).toHaveClass(/st-loaded/);
@@ -125,7 +128,8 @@ test.describe('EarthView rain shafts', () => {
             const R = 1.025;
             window.__evTestPose({ pos: m.map(v => v * R), look: n.map(v => v * R), up: m, fov: 40 });
         }, { LAT, LON });
-        await page.waitForTimeout(2500);   // let the exaggeration ramp follow the camera
+        await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera   // let the exaggeration ramp follow the camera
 
         const measure = async (col, noEvap = false) => page.evaluate(async ({ LAT, LON, col, noEvap }) => {
             const W = await import('/js/weather-derived.js');
@@ -204,6 +208,7 @@ test.describe('EarthView rain shafts', () => {
             window.__evTestPose({ pos: m.map(v => v * R), look: n.map(v => v * R), up: m, fov: 40 });
         }, { LAT, LON });
         await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera
 
         const measure = async (col, lcl) => page.evaluate(async ({ LAT, LON, col, lcl }) => {
             const W = await import('/js/weather-derived.js');
@@ -279,6 +284,7 @@ test.describe('EarthView rain shafts', () => {
             window.__evTestPose({ pos: m.map(v => v * 1.025), look: n.map(v => v * 1.025), up: m, fov: 40 });
         }, { LAT, LON });
         await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera
 
         const measure = async (topKm, obs) => page.evaluate(async ({ LAT, LON, topKm, obs }) => {
             const W = await import('/js/weather-derived.js');
@@ -351,6 +357,7 @@ test.describe('EarthView rain shafts', () => {
             window.__evTestPose({ pos: m.map(v => v * 1.025), look: n.map(v => v * 1.025), up: m, fov: 40 });
         }, { LAT, LON });
         await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera
 
         // Desert air (LCL 3.81 km) raining 4 mm/h under an observed 2 km top.
         // The observation goes into the CLOUD MARCH's inputs only; the shafts
@@ -419,6 +426,7 @@ test.describe('EarthView rain shafts', () => {
             window.__evTestPose({ pos: m.map(v => v * 1.025), look: n.map(v => v * 1.025), up: m, fov: 40 });
         }, { LAT, LON });
         await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera
 
         // Desert air (LCL 3.81 km), drizzle 0.5 mm/h, under an observed 2.8 km
         // top: the base comes down to 1.9 km. In the layer saturated at that
@@ -495,6 +503,7 @@ test.describe('EarthView rain shafts', () => {
             window.__evTestPose({ pos: m.map(v => v * R), look: n.map(v => v * R), up: m, fov: 40 });
         }, { LAT, LON });
         await page.waitForTimeout(2500);
+        await page.waitForFunction(() => window.getVerticalExaggeration() > 50, null, { timeout: 60_000 });   // the ramp has followed the camera
 
         const measure = async (col, decal, bend = true) => page.evaluate(async ({ LAT, LON, col, decal, bend }) => {
             const W = await import('/js/weather-derived.js');

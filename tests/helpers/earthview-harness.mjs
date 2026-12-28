@@ -13,7 +13,8 @@
  * (parallel SwiftShader workers kill the browser session).
  */
 import { readFileSync } from 'node:fs';
-import { encodePng, decodePng } from './cloud-source.mjs';
+import { rememberOpen } from './earth-panels.mjs';
+import { encodePng, decodePng, irPixel } from './cloud-source.mjs';
 
 export { encodePng, decodePng };
 
@@ -26,15 +27,17 @@ export const MAPS = {
 /** Layers that would add light or geometry of their own to a measured frame. */
 export const QUIET = ['lyr-obs-sst', 'lyr-isobars', 'lyr-wind', 'lyr-cities', 'lyr-atm', 'lyr-obs-precip',
     'lyr-obs-fires', 'lyr-obs-snow', 'lyr-rotate', 'lyr-weather', 'lyr-grid', 'lyr-tropic', 'lyr-lights'];
+// Infrared in band 13's own colours: storm top, warm ground, thin cloud.
+const COLD_IR = irPixel(220), WARM_IR = irPixel(294), HALF_IR = irPixel(280);
 export const STRIPE_DEG = 0.15;   // 12.7 km at 40° N: under the global frame's Nyquist, over the window's
 export const NORTH_OF = 40;
 
 /**
  * Load earth.html hermetically and quiet it. `lights` keeps city lights on
- * (the lighting checks need them); `gibs` collects every snapshot request.
+ * (the lighting checks need them); `open` unfolds panels (earth-panels.mjs); `gibs` collects every snapshot request.
  * Returns the array that collects shader / page errors.
  */
-export async function boot(page, query, { clouds = true, lights = false, gibs = [], routes = [], quietSw = false } = {}) {
+export async function boot(page, query, { clouds = true, lights = false, gibs = [], routes = [], quietSw = false, open = null } = {}) {
     const errors = [];
     // `quietSw`: hold the page on a planted QUIET space-weather state. The
     // feed's same-origin mirror (/api/noaa/passthrough) is not aborted below,
@@ -58,6 +61,7 @@ export async function boot(page, query, { clouds = true, lights = false, gibs = 
     // `routes`: [{ match: RegExp, handle(route) }] served BEFORE the abort-all
     // below (e.g. a gate's own NOAA fixture). Same-origin URLs a gate wants
     // to stub (the NOAA mirror) are routed here too.
+    if (open) await rememberOpen(page, open);
     for (const r of routes) await page.route(r.match, r.handle);
     await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => {
         const url = route.request().url();
@@ -81,8 +85,8 @@ export async function boot(page, query, { clouds = true, lights = false, gibs = 
             const body = encodePng(W, H, (x, y) => {
                 const lon = lo0 + ((x + 0.5) * (lo1 - lo0)) / W;
                 const lat = la1 - ((y + 0.5) * (la1 - la0)) / H;          // row 0 = north
-                if (lat < NORTH_OF) return [150, 150, 150, 255];
-                return (Math.floor(lon / (STRIPE_DEG / 2)) & 1) ? [235, 235, 235, 255] : [70, 70, 70, 255];
+                if (lat < NORTH_OF) return HALF_IR;
+                return (Math.floor(lon / (STRIPE_DEG / 2)) & 1) ? COLD_IR : WARM_IR;
             });
             return route.fulfill({ status: 200, contentType: 'image/png', body, headers: { 'access-control-allow-origin': '*' } });
         }

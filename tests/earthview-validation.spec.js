@@ -479,11 +479,12 @@ test('regions: the picker lands in regional detail and the pick is the true poin
         'Picking a region frames it on screen, the camera lands in regional detail, the readout names the place, altitude and km per pixel, and the point under the cursor is the real one.',
         'the mesh UVs every pick read before this pass — they name the antipode');
     const page = await newPage(browser);
-    const errors = await boot(page, '', { clouds: false });
+    const errors = await boot(page, '', { clouds: false, open: { layers: true } });
     await dismissConsent(page);
     const r = regionById('us-great-plains-and-midwest');
     const far = await page.evaluate(() => window.__evLod().globeDetail);
-    await page.selectOption('#ev-region', r.id);
+    await page.locator('#layer-search').fill(r.name);
+    await page.locator('#evm-hits button[data-kind="region"]').first().click();
     await page.waitForFunction(() => !window.__evCamera().flying, null, { timeout: 120_000 });
     await page.waitForFunction(() => window.__evLod().tier === 'regional', null, { timeout: 60_000 });
     const st = await page.evaluate(() => ({
@@ -495,7 +496,7 @@ test('regions: the picker lands in regional detail and the pick is the true poin
     await setSun(page, fr.p.map((v, i) => v * c + fr.north[i] * s));
     await page.waitForTimeout(1_000);
     check.frames.push({ file: save('regions-great-plains.png', await page.screenshot()), view: 'page' });
-    const tools = page.locator('#layer-panel .layer-tools');
+    const tools = page.locator('#ev-lod');
     if (await tools.count()) check.frames.push({ file: save('regions-readout.png', await tools.screenshot()), view: 'readout', crop: true });
     const want = regionView(r, { fovDeg: 40, aspect: st.aspect, minDist: 1.014, maxDist: 10 });
     const dLonAnti = Math.abs(((st.pick.meshUv.lon - (r.lon + 180)) % 360 + 540) % 360 - 180);

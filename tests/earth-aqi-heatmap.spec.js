@@ -22,6 +22,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { setLayer } from './helpers/earth-panels.mjs';
 
 const NOW_ISO = () => new Date().toISOString();
 
@@ -53,7 +54,7 @@ async function bootWithHeatmap(page, { co2 = true } = {}) {
     await page.route('**/api/air-quality/grid*', r => r.fulfill({ json: GRID_FIXTURE() }));
     await page.goto('/earth.html?verdict=0');
     await page.waitForFunction(() => window.__aqiHeatmapLayer, null, { timeout: 45_000 });
-    await page.check('#lyr-aqi-heatmap');
+    await setLayer(page, 'lyr-aqi-heatmap', true);
     await page.waitForFunction(
         () => window.__aqiHeatmapLayer.sampleCount > 0, null, { timeout: 15_000 });
 }
@@ -127,7 +128,7 @@ test.describe('EarthView AQI density heatmap', () => {
             () => window.__aqiHeatmapLayer.floorPct === 60, null, { timeout: 5_000 });
 
         // Off hides the drape again.
-        await page.uncheck('#lyr-aqi-heatmap');
+        await setLayer(page, 'lyr-aqi-heatmap', false);
         expect(await page.evaluate(() => window.__aqiHeatmapLayer.group.visible)).toBe(false);
     });
 

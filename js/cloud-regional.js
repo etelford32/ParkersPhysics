@@ -14,7 +14,7 @@
  *
  * THREE RULES, each the reason this is not a second cloud field:
  *  1. ONE INSTANT. The window re-fetches the global frame's own sources
- *     (`discs` / `fill` on the 'satellite-update' event: layer, time, per-disc
+ *     (`discs` / `fills` / `clearSky` on the 'satellite-update' event: layer, time, per-disc
  *     age). When the global frame changes — a refresh or a scrub — the window
  *     is switched OFF at once and re-fetched for the new frame; a window from
  *     another time is never drawn over this one.
@@ -39,7 +39,7 @@ export class RegionalCloudDetail {
      * @param {object} o
      * @param {object} o.THREE
      * @param {{u_sat_detail:{value}, u_sat_detail_bounds:{value}, u_sat_detail_on:{value}}} o.uniforms
-     * @param {Function} o.fetch          (THREE, {plan, discs, fill, isStale}) → result | null
+     * @param {Function} o.fetch          (THREE, {plan, discs, fills, clearSky, whenMs, isStale}) → result | null
      * @param {() => boolean} [o.isActive] layer / quality gate, checked before every fetch
      * @param {number} [o.settleMs=1500]
      */
@@ -50,7 +50,7 @@ export class RegionalCloudDetail {
         this._isActive = isActive;
         this.settleMs = settleMs;
         this._fp = null;
-        this._sources = null;      // { discs, fill, key }
+        this._sources = null;      // { discs, fills, clearSky, whenMs, key }
         this._plan = null;         // the plan we WANT
         this._shown = null;        // { planKey, sourceKey, used, plan }
         this._timer = null;
@@ -68,10 +68,10 @@ export class RegionalCloudDetail {
     /** 'satellite-update' detail: the global frame's per-source identity. */
     setSources(detail) {
         const discs = Array.isArray(detail?.discs) ? detail.discs : [];
-        const fill = detail?.fill ?? null;
-        const key = discs.map(d => `${d.name}@${d.time}`).join('|') + `|fill@${fill?.time ?? '-'}`;
+        const fills = Array.isArray(detail?.fills) ? detail.fills : [];
+        const key = discs.map(d => `${d.name}@${d.time}`).join('|') + `|fill@${fills.map(f => f.time + (f.half ?? '')).join(',') || '-'}`;
         if (this._sources?.key === key) return;
-        this._sources = { discs, fill, key };
+        this._sources = { discs, fills, clearSky: detail?.clearSky ?? null, whenMs: detail?.whenMs, live: detail?.live, key };
         // Rule 1: never draw a window from another instant over this frame.
         if (this._shown && this._shown.sourceKey !== key) this._hide('waiting');
         this._replan();
@@ -136,7 +136,7 @@ export class RegionalCloudDetail {
         let res = null;
         try {
             res = await this._fetch(this.THREE, {
-                plan, discs: src.discs, fill: src.fill,
+                plan, discs: src.discs, fills: src.fills, clearSky: src.clearSky, whenMs: src.whenMs, live: src.live,
                 isStale: () => gen !== this._gen,
             });
         } catch (e) {

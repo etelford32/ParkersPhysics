@@ -40,7 +40,7 @@ import {
 
 // ── Fixture picker ───────────────────────────────────────────────────────────
 {
-    const L = 'GOES-East_ABI_Band13_Clean_Infrared_Brightness_Temperature';
+    const L = 'GOES-East_ABI_Band13_Clean_Infrared';
     const t = (h) => Date.UTC(2026, 8, 23, h, 0);
     const manifest = { frames: [
         { layerId: L, time: '2026-09-23T12:00:00Z', timestampMs: t(12), file: 'a.png' },

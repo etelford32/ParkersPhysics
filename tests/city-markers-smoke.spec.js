@@ -6,7 +6,7 @@
  * outbound network) and NO saved location, then verifies:
  *
  *   1. The layer boots: #lyr-cities ships checked, the Points group is
- *      visible, and the featured-row mirror (#feat-lyr-cities) agrees.
+ *      visible, and the menu's Cities tile says so.
  *   2. Clicking a city dot (aimed via the window.__cityAtCenter probe, with
  *      auto-rotation disabled first so the aim stays valid) selects it:
  *      localStorage ppx_user_location carries the city, the EarthView card
@@ -17,6 +17,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { rememberOpen } from './helpers/earth-panels.mjs';
 
 const HOUR = 3_600_000;
 
@@ -37,8 +38,8 @@ async function boot(page) {
     const now = Date.now();
     await page.addInitScript(() => {
         localStorage.removeItem('ppx_user_location');
-        localStorage.removeItem('ev_verdict_collapsed');
     });
+    await rememberOpen(page, { card: true });
     await page.route('**/api.open-meteo.com/**', r => r.fulfill({ json: wxFixture(now) }));
     await page.route('**/air-quality-api.open-meteo.com/**', r => r.fulfill({ json: { hourly: { time: [], us_aqi: [] } } }));
     await page.goto('/earth.html', { waitUntil: 'load' });
@@ -49,12 +50,13 @@ async function boot(page) {
 
 test.describe('major-city markers', () => {
 
-    test('layer boots on: checkbox checked, group visible, featured mirror agrees', async ({ page }) => {
+    test('layer is off at start; switched on, the group is visible and the menu agrees', async ({ page }) => {
         await boot(page);
-        await expect(page.locator('#lyr-cities')).toBeChecked();
+        await expect(page.locator('#lyr-cities')).not.toBeChecked();   // off at start since 2026-12-27
+        await page.evaluate(() => { const el = document.getElementById('lyr-cities'); el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); });
         expect(await page.evaluate(() => window.__cityMarkers.group.visible)).toBe(true);
         expect(await page.evaluate(() => window.__cityMarkers.cities.length)).toBeGreaterThanOrEqual(240);
-        await expect(page.locator('#feat-lyr-cities')).toBeChecked();
+        await expect(page.locator('[data-g="cities"]')).toHaveClass(/is-on/);
     });
 
     test('clicking a city dot selects it as my location', async ({ page }) => {
@@ -66,9 +68,11 @@ test.describe('major-city markers', () => {
         // the change event directly (same mechanism the featured-row
         // mirror uses) instead of a forced DOM click on a 0-size input.
         await page.evaluate(() => {
-            const el = document.getElementById('lyr-rotate');
-            el.checked = false;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
+            for (const [id, on] of [['lyr-rotate', false], ['lyr-cities', true]]) {
+                const el = document.getElementById(id);
+                el.checked = on;
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+            }
         });
         await page.waitForTimeout(600);
 

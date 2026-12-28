@@ -182,7 +182,7 @@ export const EARTH_OBS_LAYERS = [
         // BlueMarble ocean tint. Drop to 0.35 so the colour ramp reads
         // as a layer over the ocean rather than replacing it.
         opacity:     0.35,
-        defaultOn:   true,
+        defaultOn:   false,
     },
     {
         id:          'aod',

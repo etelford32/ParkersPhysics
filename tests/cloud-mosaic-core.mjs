@@ -8,7 +8,8 @@
  *
  * The regressions locked in here are exactly the ones that produced the
  * "vertical line of clouds" artifact on earth.html:
- *   1. Product decode: IR bright=cloud, GeoColor deserts NOT cloud,
+ *   1. Product decode: IR colour → kelvin → contrast with the ground
+ *      (js/ir-brightness.js; its own gate is ir-brightness.mjs), GeoColor deserts NOT cloud,
  *      COT-transparent = observed-clear (never "unobserved").
  *   2. Disc feather: full weight at nadir, smooth C0 fade, zero past 76°,
  *      antimeridian wrap for the Himawari disc.
@@ -29,7 +30,7 @@ const {
     isBlankFrame, blankFrameStats, BLANK_ALPHA_FLOOR, BLANK_MIN_OPAQUE_FRACTION,
 } = await import('../js/cloud-mosaic-core.js');
 const { encodeAgeCode } = await import('../js/cloud-time.js');
-const { decodePng, SYNTHETIC_IR, SYNTHETIC_COT } = await import('./helpers/cloud-source.mjs');
+const { decodePng, irPixel, SYNTHETIC_IR, SYNTHETIC_COT } = await import('./helpers/cloud-source.mjs');
 
 let pass = 0, fail = 0;
 function check(name, fn) {
@@ -39,24 +40,42 @@ function check(name, fn) {
 
 const px = [0, 0];
 
+// Tiny 36×18 globe (10°/px). Helper paints a full-frame product.
+const W = 36, H = 18;
+function flatImage(r, g, b, a) {
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i++) { d[i*4] = r; d[i*4+1] = g; d[i*4+2] = b; d[i*4+3] = a; }
+    return d;
+}
+const colOfLon = lon => Math.min(W - 1, Math.floor(((lon + 180) / 360) * W));
+const rowOfLat = lat => Math.min(H - 1, Math.floor(((90 - lat) / 180) * H));
+const alphaAt = (out, lon, lat) => out.data[(rowOfLat(lat) * W + colOfLon(lon)) * 4 + 3];
+const grayAt  = (out, lon, lat) => out.data[(rowOfLat(lat) * W + colOfLon(lon)) * 4];
+
+/** A flat infrared picture of one temperature, in band 13's own colours. */
+const ir = (k) => flatImage(...irPixel(k));
+/** Warm sea (298 K at 2 m) under everything. */
+const WARM = { surfaceK: () => 298 };
+const COLD = 215;
+
 // ── 1. Product classification ───────────────────────────────────────────────
 check('productKind classifies the live layer chains', () => {
     assert.equal(productKind('GOES-East_ABI_GeoColor'), 'geocolor');
-    assert.equal(productKind('GOES-East_ABI_Band13_Clean_Infrared_Brightness_Temperature'), 'ir');
-    assert.equal(productKind('Meteosat-11_IODC_Brightness_Temperature_Band_13_4'), 'ir');
+    assert.equal(productKind('GOES-East_ABI_Band13_Clean_Infrared'), 'ir');
+    assert.equal(productKind('VIIRS_NOAA20_Brightness_Temp_BandI5_Day'), 'viirs');
     assert.equal(productKind('MODIS_Terra_Cloud_Optical_Thickness'), 'cot');
     assert.equal(productKind('MODIS_Terra_CorrectedReflectance_TrueColor'), 'truecolor');
     assert.equal(productKind('Some_Future_Layer'), 'truecolor'); // conservative default
 });
 
 // ── 2. Per-pixel decode ──────────────────────────────────────────────────────
-check('IR: bright (cold) = cloud, dark (warm surface) = clear', () => {
-    cloudinessFromPixel(235, 235, 235, 255, 'ir', px);
-    assert.ok(px[0] > 0.9, `deep convection should read ~1, got ${px[0]}`);
-    assert.equal(px[1], 1, 'opaque IR pixel = full confidence');
-    cloudinessFromPixel(45, 45, 45, 255, 'ir', px);
-    assert.equal(px[0], 0, 'warm surface should read 0 cloud');
-    assert.equal(px[1], 1, 'clear-sky IR is still a confident observation');
+check('IR: cold top = cloud, ground at its own temperature = clear, both fully observed', () => {
+    const read = (k) => { const acc = new MosaicAccumulator(W, H); acc.addRegion(ir(k), 'ir', 0, 'primary');
+        const o = acc.finalize(null, WARM); return [grayAt(o, 0, 0), alphaAt(o, 0, 0)]; };
+    assert.ok(read(215)[0] > 245, `deep convection should read overcast, got ${read(215)[0]}`);
+    assert.ok(read(296)[0] < 12, `warm sea should read clear, got ${read(296)[0]}`);
+    assert.equal(read(215)[1], 255);
+    assert.equal(read(296)[1], 255, 'clear-sky IR is still a confident observation');
 });
 
 check('GeoColor: white cloud reads high, Sahara tan reads low', () => {
@@ -80,8 +99,10 @@ check('COT: transparent = observed CLEAR at reduced confidence (the wedge fix)',
 });
 
 check('non-COT transparent pixels are genuinely unobserved (conf 0)', () => {
-    cloudinessFromPixel(0, 0, 0, 0, 'ir', px);
-    assert.equal(px[1], 0);
+    const none = new MosaicAccumulator(W, H);
+    none.addRegion(flatImage(0, 0, 0, 0), 'ir', 0, 'primary');
+    none.addRegion(flatImage(0, 0, 0, 255), 'viirs', null, 'fill');   // VIIRS paints no-data black
+    assert.equal(alphaAt(none.finalize(null, WARM), 0, 0), 0);
     cloudinessFromPixel(0, 0, 0, 0, 'geocolor', px);
     assert.equal(px[1], 0);
 });
@@ -109,24 +130,12 @@ check('discWeight uses great-circle angle (latitude tightens the disc)', () => {
 });
 
 // ── 4. Compositor ───────────────────────────────────────────────────────────
-// Tiny 36×18 globe (10°/px). Helper paints a full-frame product.
-const W = 36, H = 18;
-function flatImage(r, g, b, a) {
-    const d = new Uint8ClampedArray(W * H * 4);
-    for (let i = 0; i < W * H; i++) { d[i*4] = r; d[i*4+1] = g; d[i*4+2] = b; d[i*4+3] = a; }
-    return d;
-}
-const colOfLon = lon => Math.min(W - 1, Math.floor(((lon + 180) / 360) * W));
-const rowOfLat = lat => Math.min(H - 1, Math.floor(((90 - lat) / 180) * H));
-const alphaAt = (out, lon, lat) => out.data[(rowOfLat(lat) * W + colOfLon(lon)) * 4 + 3];
-const grayAt  = (out, lon, lat) => out.data[(rowOfLat(lat) * W + colOfLon(lon)) * 4];
-
 check('two overlapping discs blend without a hard confidence step', () => {
     const acc = new MosaicAccumulator(W, H);
-    const img = flatImage(235, 235, 235, 255);          // overcast IR
+    const img = ir(COLD);          // overcast IR
     acc.addRegion(img, 'ir', -75, 'primary');
     acc.addRegion(img, 'ir', 0, 'primary');
-    const out = acc.finalize();
+    const out = acc.finalize(null, WARM);
     // Scan the equator row between the two sub-satellite points: alpha must
     // never jump more than the feather's per-10°-pixel slope allows. The old
     // source-over compositor jumped 255 → 0 in one pixel at the disc edge.
@@ -143,9 +152,9 @@ check('two overlapping discs blend without a hard confidence step', () => {
 
 check('fresh primary data is not diluted by stale fill (two-tier rule)', () => {
     const acc = new MosaicAccumulator(W, H);
-    acc.addRegion(flatImage(235, 235, 235, 255), 'ir', 0, 'primary');   // overcast disc
+    acc.addRegion(ir(COLD), 'ir', 0, 'primary');   // overcast disc
     acc.addRegion(flatImage(0, 0, 0, 0), 'cot', null, 'fill');          // MODIS says clear everywhere
-    const out = acc.finalize();
+    const out = acc.finalize(null, WARM);
     const atNadir = grayAt(out, 0, 0);
     assert.ok(atNadir > 230,
         `disc nadir must stay overcast despite clear fill underneath, got ${atNadir}/255`);
@@ -158,8 +167,8 @@ check('fresh primary data is not diluted by stale fill (two-tier rule)', () => {
 
 check('Himawari-style disc wraps the antimeridian', () => {
     const acc = new MosaicAccumulator(W, H);
-    acc.addRegion(flatImage(235, 235, 235, 255), 'ir', 140.7, 'primary');
-    const out = acc.finalize();
+    acc.addRegion(ir(COLD), 'ir', 140.7, 'primary');
+    const out = acc.finalize(null, WARM);
     assert.ok(alphaAt(out, -170, 0) > 200,
         'a 140.7°E disc must still be confident at 170°W (49° away through the antimeridian)');
     assert.equal(alphaAt(out, -40, 0), 0, 'the far side of the globe is unobserved');
@@ -169,9 +178,9 @@ check('coverage stats + gap finder locate an uncovered lune', () => {
     const acc = new MosaicAccumulator(W, H);
     // Discs at -137, -75 and 141 — the Meteosat sector (~0–60°E) left dark,
     // simulating the layer-ID-rot failure that painted the original wedge.
-    const img = flatImage(235, 235, 235, 255);
+    const img = ir(COLD);
     for (const subLon of [-137, -75, 141]) acc.addRegion(img, 'ir', subLon, 'primary');
-    const { stats } = acc.finalize();
+    const { stats } = acc.finalize(null, WARM);
     assert.ok(stats.coverage > 0.4 && stats.coverage < 0.98,
         `partial coverage expected, got ${stats.coverage}`);
     assert.ok(stats.gapMaxDeg >= 20, `should report a wide gap, got ${stats.gapMaxDeg}°`);
@@ -180,19 +189,20 @@ check('coverage stats + gap finder locate an uncovered lune', () => {
 });
 
 // ── 4b. Cloud-top height channel (Phase 2.3) ────────────────────────────────
+/** B's code for a temperature. */
+const CODE = (k) => 255 * (IR_BT_WARM_K - k) / (IR_BT_WARM_K - IR_BT_COLD_K);
 const blueAt = (out, lon, lat) => out.data[(rowOfLat(lat) * W + colOfLon(lon)) * 4 + 2];
 
 check('IR discs write top-coldness into B; non-IR products leave B at 0', () => {
     const acc = new MosaicAccumulator(W, H);
-    acc.addRegion(flatImage(235, 235, 235, 255), 'ir', 0, 'primary');       // cold tops
-    const out = acc.finalize();
-    // lum 235/255 ≈ 0.922 → coldness = (0.922 − 0.30)/(0.82 − 0.30) clamps to 1.
-    assert.equal(blueAt(out, 0, 0), 255, 'deep-cold IR top reads coldness 1');
+    acc.addRegion(ir(COLD), 'ir', 0, 'primary');       // cold tops
+    const out = acc.finalize(null, WARM);
+    assert.ok(Math.abs(blueAt(out, 0, 0) - CODE(COLD)) <= 2, `coldness of ${COLD} K, got ${blueAt(out, 0, 0)}`);
     assert.equal(blueAt(out, -110, 0), 0, 'outside the disc: no IR estimate');
 
     const geo = new MosaicAccumulator(W, H);
     geo.addRegion(flatImage(240, 242, 245, 255), 'geocolor', 0, 'primary'); // bright RGB cloud
-    const outGeo = geo.finalize();
+    const outGeo = geo.finalize(null, WARM);
     assert.equal(blueAt(outGeo, 0, 0), 0, 'GeoColor carries no BT signal');
     assert.ok(outGeo.data[(rowOfLat(0) * W + colOfLon(0)) * 4] > 200,
         'GeoColor cloudiness (R) still composites normally');
@@ -200,16 +210,14 @@ check('IR discs write top-coldness into B; non-IR products leave B at 0', () => 
 
 check('warm-top IR (low deck) reads low coldness; overlapping discs blend B', () => {
     const acc = new MosaicAccumulator(W, H);
-    // lum 120/255 ≈ 0.471 → coldness ≈ (0.471 − 0.30)/0.52 ≈ 0.328
-    acc.addRegion(flatImage(120, 120, 120, 255), 'ir', -75, 'primary');
-    acc.addRegion(flatImage(235, 235, 235, 255), 'ir', 0, 'primary');
-    const out = acc.finalize();
+    acc.addRegion(ir(280), 'ir', -75, 'primary');
+    acc.addRegion(ir(COLD), 'ir', 0, 'primary');
+    const out = acc.finalize(null, WARM);
     const warmOnly = blueAt(out, -110, 0);   // deep in the −75° disc only
     const coldOnly = blueAt(out, 35, 0);     // deep in the 0° disc only
     const mid      = blueAt(out, -37, 0);    // overlap → weighted between
-    assert.ok(Math.abs(warmOnly - Math.round(0.32845 * 255)) <= 2,
-        `warm top ≈ 84/255, got ${warmOnly}`);
-    assert.equal(coldOnly, 255);
+    assert.ok(Math.abs(warmOnly - CODE(280)) <= 2, `280 K top, got ${warmOnly}`);
+    assert.ok(Math.abs(coldOnly - CODE(COLD)) <= 2);
     assert.ok(mid > warmOnly && mid < coldOnly,
         `overlap must blend between the discs, got ${mid}`);
 });
@@ -234,11 +242,11 @@ const greenAt = (out, lon, lat) => out.data[(rowOfLat(lat) * W + colOfLon(lon)) 
 
 check('G carries each disc\'s age behind the newest; the newest disc and fill-only pixels read 0', () => {
     const acc = new MosaicAccumulator(W, H);
-    const img = flatImage(235, 235, 235, 255);
+    const img = ir(COLD);
     acc.addRegion(img, 'ir', -75, 'primary', 0);     // the newest disc
     acc.addRegion(img, 'ir', 140, 'primary', 30);    // 30 min behind
     acc.addRegion(flatImage(0, 0, 0, 0), 'cot', null, 'fill');
-    const out = acc.finalize();
+    const out = acc.finalize(null, WARM);
     assert.equal(greenAt(out, -75, 0), 0, 'newest disc: age 0');
     assert.equal(greenAt(out, 140, 0), encodeAgeCode(30), '30 min → code 15');
     assert.equal(greenAt(out, 30, 0), 0, 'fill-only pixel (no primary disc) carries no age');
@@ -246,22 +254,22 @@ check('G carries each disc\'s age behind the newest; the newest disc and fill-on
     assert.ok(grayAt(out, 140, 0) > 230);
     assert.notEqual(greenAt(out, 140, 0), grayAt(out, 140, 0));
     // The B (IR coldness) and A (confidence) channels are untouched by the age.
-    assert.equal(blueAt(out, 140, 0), 255);
+    assert.ok(Math.abs(blueAt(out, 140, 0) - CODE(COLD)) <= 2);
     assert.equal(alphaAt(out, 140, 0), 255);
 });
 
 check('overlapping discs of different ages blend the age by weight; a legacy call without ageMin is age 0', () => {
     const acc = new MosaicAccumulator(W, H);
-    const img = flatImage(235, 235, 235, 255);
+    const img = ir(COLD);
     acc.addRegion(img, 'ir', -75, 'primary', 0);
     acc.addRegion(img, 'ir', 0, 'primary', 60);
-    const out = acc.finalize();
+    const out = acc.finalize(null, WARM);
     const mid = greenAt(out, -37, 0);
     assert.ok(mid > 0 && mid < encodeAgeCode(60), `overlap blends between 0 and ${encodeAgeCode(60)}, got ${mid}`);
     assert.equal(greenAt(out, 35, 0), encodeAgeCode(60));
     const legacy = new MosaicAccumulator(W, H);
     legacy.addRegion(img, 'ir', 0, 'primary');
-    assert.equal(greenAt(legacy.finalize(), 0, 0), 0);
+    assert.equal(greenAt(legacy.finalize(null, WARM), 0, 0), 0);
 });
 
 // ── 4d. Blank-200 detector (Phase 0.7) ──────────────────────────────────────

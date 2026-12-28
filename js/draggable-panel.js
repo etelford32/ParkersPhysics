@@ -262,7 +262,19 @@ export function makePanelDraggable(panel, { id, persist = true, handle, raiseOnG
     }
 }
 
+// `left` / `top` are VIEWPORT pixels (what getBoundingClientRect gives and what
+// is stored). The style counts from the containing block, which on EarthView is
+// #app, 82 px down the page: written straight through, a panel jumped 82 px on
+// the first move of a drag and again on every reload.
 function applyAbsolutePosition(panel, left, top) {
+    const box = panel.offsetParent;
+    if (box) {
+        const r = box.getBoundingClientRect();
+        // <body> is the offsetParent of last resort; unpositioned, the style counts from the document.
+        const doc = box === document.body && getComputedStyle(box).position === 'static';
+        left -= doc ? -window.scrollX : r.left + box.clientLeft - box.scrollLeft;
+        top  -= doc ? -window.scrollY : r.top  + box.clientTop  - box.scrollTop;
+    }
     panel.style.left   = `${left}px`;
     panel.style.top    = `${top}px`;
     // Override the panel's CSS-default right/bottom anchors so the
