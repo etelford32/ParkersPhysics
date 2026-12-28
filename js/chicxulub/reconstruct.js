@@ -92,10 +92,12 @@ const RAD = Math.PI / 180;
 // ── §1 priors and likelihoods ───────────────────────────────────────────────
 /**
  * Impact-speed prior for ASTEROIDS at Earth: v∞ Rayleigh-distributed with
- * mode 13 km/s, giving a mean impact speed near 20 km/s. A stand-in for the
- * real distribution (Nesvorný et al. 2021 — in OPEN_DATA), recalled, not fitted.
+ * mode 13 km/s, giving a mean impact speed of 20.4 km/s and a median of 19.0.
+ * Written from memory; CHECKED 2026-12-27 against Nesvorný, Bottke & Marchi
+ * 2021 (read), whose large near-Earth asteroids strike Earth at a mean of 20.3
+ * and a median of 19.3 km/s (`published`). Its shape is still a stand-in.
  */
-export const SPEED_PRIOR = Object.freeze({ vInfModeKms: 13, verified: false });
+export const SPEED_PRIOR = Object.freeze({ vInfModeKms: 13, verified: true, published: Object.freeze({ meanKms: 20.3, medianKms: 19.3 }) });
 export function asteroidSpeedDensity(vKms) {
     const vesc = V_ESC / 1000;
     if (!(vKms > vesc)) return 0;
@@ -116,7 +118,7 @@ export const DEFAULTS = Object.freeze({
     // (140–170 km); the width covers that range and the law's own scatter.
     // WHICH RING IS THE RIM IS THE LARGEST SYSTEMATIC HERE: `craterKm: 190`
     // (the outer ring) is the stated alternative and the report prints both.
-    // MEASURED: the three published hydrocode impactors come out at 131–147 km
+    // MEASURED: the four published hydrocode impactors come out at 131–150 km
     // on this law — at the inner rim, well short of the outer ring.
     craterKm: 155, craterLogSigma: 0.12,
     angleLo: 45, angleHi: 60, angleSigma: 8,

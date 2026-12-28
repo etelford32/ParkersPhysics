@@ -60,6 +60,16 @@ on:
       - 'js/galaxy-outskirts-data.js'
       - 'tests/galaxy-outskirts.mjs'
       - 'scripts/build-galaxy-outskirts.py'
+      - 'js/galaxy-far.js'
+      - 'js/galaxy-exotic-sprites.js'
+      - 'js/cosmology.js'
+      - 'tests/galaxy-far.mjs'
+      - 'tests/fixtures/galactic-map/**'
+      - 'js/cosmic-web*.js'
+      - 'cosmic-web.html'
+      - 'data/cosmic-web/**'
+      - 'scripts/build-cosmic-web*'
+      - 'tests/cosmic-web.mjs'
       - 'js/orrery-planets.js'
       - 'tests/orrery-planets.mjs'
       - 'tests/horizons-params.mjs'
@@ -99,6 +109,10 @@ jobs:
         run: node tests/galaxy-arms.mjs
       - name: Galaxy outskirts (real globular clusters + Sagittarius track)
         run: node tests/galaxy-outskirts.mjs
+      - name: Galaxy Map far objects (positions vs OpenNGC and names, cosmology, records)
+        run: node tests/galaxy-far.mjs
+      - name: Cosmic Web (real DESI galaxies; published clusters and voids, scrambled sky as control)
+        run: node tests/cosmic-web.mjs
       - name: orrery planet placement (vs Astronomy Engine fixture)
         run: node tests/orrery-planets.mjs
       - name: Horizons query parameters (REF_PLANE, never REF_FRAME)

@@ -36,8 +36,8 @@
  *   tension       can two rows be satisfied together at all?
  *
  * `stiffness` and `fit` say nothing about whether the SCALING LAWS are right —
- * every row goes through the same recalled coefficients (SCALING.verified is
- * false). A good fit means the evidence is consistent under these laws.
+ * every row goes through the same coefficients (Collins et al. 2005, read in
+ * the paper). A good fit means the evidence is consistent under these laws.
  */
 
 import * as M from './impact-model.js';
@@ -61,7 +61,7 @@ export const paramToUnit = (key, x) => toU(PARAMS.find((p) => p.key === key), x)
 export const unitToParam = (key, u) => fromU(PARAMS.find((p) => p.key === key), u);
 
 const dist = (s) => M.greatCircle(O.CRATER.centre.latDeg, O.CRATER.centre.lonDeg, s.latDeg, s.lonDeg);
-const BELOC = O.EJECTA_SITES.find((s) => s.name.startsWith('Beloc'));
+const BELOC = O.EJECTA_SITES.find((s) => s.name.startsWith('Beloc')), TANIS = O.EJECTA_SITES.find((s) => s.name.startsWith('Tanis'));
 // Haiti sits on the Caribbean plate and has moved since: its distance from the
 // crater at 66 Ma is the plate model's (js/chicxulub/paleo-sites.js). The
 // other ejecta sites ride the same plate as the crater, so theirs are today's.
@@ -80,6 +80,7 @@ export function predict(v) {
         speedKms: v.speedKms, angleDeg: v.angleDeg, density: v.density,
         ejectaBeloc: M.ejectaThickness(Dtc, BELOC_DISTANCE_KM.at66 * 1000),
         ejectaBelocToday: M.ejectaThickness(Dtc, dist(BELOC)),
+        ejectaTanis: M.ejectaThickness(Dtc, PALEO_SITES.tanis.distance66Km * 1000),
     };
     EJECTA_FIT.forEach((e, i) => { out[`ejecta${i}`] = M.ejectaThickness(Dtc, e.distanceKm * 1000); });
     return out;
@@ -112,33 +113,36 @@ export const ROWS = Object.freeze([
       verified: O.EJECTA_SITES.find((s) => s.name === e.name).verified,
       basis: 'layer thickness; the blanket law goes as the transient crater to the fourth power' })),
     { id: 'iridium', group: 'fitted', label: 'Global iridium', unit: 'ng/cm²', log: true, get: (p) => p.iridium,
-      obs: O.IRIDIUM.fluenceNgCm2.value, sigma: irSigma, kind: 'measured', verified: 'search',
+      obs: O.IRIDIUM.fluenceNgCm2.value, sigma: irSigma, kind: 'measured', verified: O.IRIDIUM.fluenceNgCm2.verified,
       basis: '52 boundary sections; σ adds the uncertainty in a CM body\'s iridium content' },
     { id: 'angle', group: 'fitted', label: 'Angle to the ground', unit: '°', log: false, get: (p) => p.angleDeg,
-      obs: mid(O.TRAJECTORY.angleDeg), sigma: 8, kind: 'inferred', verified: 'search',
+      obs: mid(O.TRAJECTORY.angleDeg), sigma: 8, kind: 'inferred', verified: O.TRAJECTORY.angleDeg.verified,
       basis: 'crater asymmetry against 3-D simulations: 45–60°' },
     { id: 'speed', group: 'fitted', label: 'Speed typical of an asteroid', unit: 'km/s', log: false, get: (p) => p.speedKms,
       obs: null, sigma: null, z: (p) => speedZ(p.speedKms), kind: 'prior', verified: SPEED_PRIOR.verified,
       basis: 'main-belt bodies reach Earth at ~12–30 km/s; the isotopes say asteroid' },
     { id: 'density', group: 'fitted', label: 'Density of a CM-type body', unit: 'kg/m³', log: false, get: (p) => p.density,
-      obs: O.IMPACTOR_DENSITY.value, sigma: 400, kind: 'prior', verified: false,
+      obs: O.IMPACTOR_DENSITY.value, sigma: 400, kind: 'prior', verified: O.IMPACTOR_DENSITY.verified,
       basis: 'carbonaceous meteorites and asteroids: 1400–2700' },
     // ── held out ──
     { id: 'peakRing', group: 'held', label: 'Peak ring', unit: 'km', log: true, get: (p) => p.peakRingKm,
-      obs: O.CRATER.peakRingDiameterKm.value, sigma: 0.12, kind: 'measured', verified: 'search',
-      basis: 'measured 80–90 km, against "half the rim" (a recalled rule)' },
+      obs: O.CRATER.peakRingDiameterKm.value, sigma: 0.12, kind: 'measured', verified: O.PEAK_RING_RATIO.verified,
+      basis: 'measured 80–90 km, against "half the rim" (a rule of thumb)' },
     { id: 'outerRing', group: 'held', label: 'Outer ring, if IT were the rim', unit: 'km', log: true, get: (p) => p.finalKm,
-      obs: O.CRATER.rimDiameterKm.value, sigma: 0.10, kind: 'measured', verified: 'search',
+      obs: O.CRATER.rimDiameterKm.value, sigma: 0.10, kind: 'measured', verified: O.CRATER.rimDiameterKm.verified,
       basis: 'measured 180–200 km; tests which ring the scaling law describes' },
     { id: 'beloc', group: 'held', label: `Debris at Beloc (${Math.round(BELOC_DISTANCE_KM.at66)} km at 66 Ma; ${Math.round(BELOC_DISTANCE_KM.today)} today)`, unit: 'cm', scale: 100, log: true, get: (p) => p.ejectaBeloc,
-      obs: BELOC.thicknessM, sigma: Math.log(3), kind: 'measured', verified: 'search',
+      obs: BELOC.thicknessM, sigma: Math.log(3), kind: 'measured', verified: BELOC.verified,
       basis: 'distance at 66 Ma from a plate model (Müller et al. 2019); reworked deposit, so not fitted' },
+    { id: 'tanis', group: 'held', label: `Debris in south-west North Dakota (${Math.round(PALEO_SITES.tanis.distance66Km)} km)`, unit: 'cm', scale: 100, log: true, get: (p) => p.ejectaTanis,
+      obs: TANIS.thicknessM, sigma: Math.LN2, kind: 'measured', verified: TANIS.verified,
+      basis: 'the lower, spherule-bearing layer is 0.7–1.7 cm thick (DePalma et al. 2019); found after the fit was made' },
     { id: 'energy', group: 'held', label: 'Published energy', unit: 'J', log: true, get: (p) => p.energyJ,
-      obs: Math.sqrt(O.ENERGY.joules.lo * O.ENERGY.joules.hi), sigma: Math.log(O.ENERGY.joules.hi / O.ENERGY.joules.lo) / 2 + 0.2, kind: 'inferred', verified: 'search',
-      basis: 'other reconstructions: 1–4×10²³ J' },
+      obs: Math.sqrt(O.ENERGY.joules.lo * O.ENERGY.joules.hi), sigma: Math.log(O.ENERGY.joules.hi / O.ENERGY.joules.lo) / 2 + 0.2, kind: 'inferred', verified: O.ENERGY.joules.verified,
+      basis: `what the published impactors carry: ${(O.ENERGY.joules.lo / 1e23).toFixed(1)}–${(O.ENERGY.joules.hi / 1e23).toFixed(1)}×10²³ J` },
     { id: 'quake', group: 'held', label: 'Published earthquake magnitude', unit: '', log: false, get: (p) => p.seismicM,
-      obs: mid(O.ENERGY.seismicMw), sigma: 0.5, kind: 'inferred', verified: 'search',
-      basis: 'other estimates: magnitude 10–11' },
+      obs: mid(O.ENERGY.seismicMw), sigma: (O.ENERGY.seismicMw.hi - O.ENERGY.seismicMw.lo) / 2, kind: 'inferred', verified: O.ENERGY.seismicMw.verified,
+      basis: `other estimates: magnitude ${O.ENERGY.seismicMw.lo}–${O.ENERGY.seismicMw.hi}` },
 ].map(Object.freeze));
 export const FITTED = Object.freeze(ROWS.filter((r) => r.group === 'fitted'));
 export const HELD = Object.freeze(ROWS.filter((r) => r.group === 'held'));

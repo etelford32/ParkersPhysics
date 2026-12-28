@@ -3,7 +3,7 @@
  * ═══════════════════════════════════════════════════════════════════════════
  *   node tests/chicxulub.mjs
  *
- * The scaling coefficients are RECALLED (SCALING.verified === false), so this
+ * The scaling coefficients were read in their paper (SCALING.verified); this
  * gate checks what does not depend on trusting them:
  *   1. the evidence table — every row sourced and flagged, ranges ordered, the
  *      iridium bookkeeping against a published total;
@@ -76,25 +76,39 @@ section('1. evidence table');
     ok(rows.length >= 35, `at least 35 rows (${rows.length})`);
     for (const r of rows) {
         ok(typeof r.source === 'string' && r.source.length > 5, `${r.group}/${r.key}: has a source`);
-        ok(r.verified === 'search' || r.verified === false, `${r.group}/${r.key}: verified is 'search' or false`);
+        ok([true, 'quoted', 'search', false].includes(r.verified), `${r.group}/${r.key}: verified is one of the four rungs`);
+        const opened = r.verified === true || r.verified === 'quoted';
+        ok(opened ? !!O.PAPERS[r.readIn] && typeof r.says === 'string' && r.says.length > 10 : r.readIn === undefined && r.says === undefined,
+            `${r.group}/${r.key}: a row marked read names an opened paper and what it says; no other row does`);
         if (r.lo != null && r.hi != null) ok(r.lo < r.hi, `${r.group}/${r.key}: lo < hi`);
         if (r.lo != null && r.hi != null && typeof r.value === 'number') ok(r.value >= r.lo && r.value <= r.hi, `${r.group}/${r.key}: value inside its range`);
     }
-    const unverified = rows.filter((r) => r.verified === false).length;
-    console.log(`  ${rows.length} rows, ${rows.length - unverified} search-confirmed, ${unverified} recalled`);
-    ok(unverified > 0 && unverified < rows.length, 'both kinds present (nothing silently promoted)');
+    const n = (v) => rows.filter((r) => r.verified === v).length;
+    console.log(`  ${rows.length} rows: ${n(true)} read, ${n('quoted')} read as a quotation, ${n('search')} seen in a search result, ${n(false)} recalled`);
+    ok(rows.filter((r) => r.verified === false).map((r) => `${r.group}/${r.key}`).join() === 'target/crustDensity,iridium/abundanceNgG', 'what is still from memory is exactly the crust density and the iridium in chondrites (nothing silently promoted)');
+    ok(['Range', 'Bardeen', 'Senel', 'Brugger'].every((name) => rows.filter((r) => r.source.startsWith(name)).every((r) => r.verified === 'search')), 'the four papers that could not be opened are not marked as read');
+    const used = new Set([...rows, ...O.LIFE_RECORD, ...O.CORRECTIONS].map((r) => r.readIn).filter(Boolean));
+    ok(Object.keys(O.PAPERS).every((k) => used.has(k)) && Object.values(O.PAPERS).every((p) => /^https:\/\/(doi\.org\/10\.|arxiv\.org\/abs\/|impact\.ese\.ic\.ac\.uk\/)/.test(p.url)), `every one of the ${used.size} opened papers is used, and each has a link`);
+    ok(O.LIFE_RECORD.every((r) => [true, 'quoted', 'search', false].includes(r.verified) && ((r.verified === true || r.verified === 'quoted') === !!O.PAPERS[r.readIn])) && O.CORRECTIONS.every((c) => O.PAPERS[c.readIn]), 'the record of life and the list of corrections follow the same rule');
+    // the sulfur: a measurement and a simulation that disagree, both shown; the climate result carries the sulfur ITS model was given
+    const V8 = O.VOLATILES, so4 = O.CLIMATE_TARGETS.find((c) => c.id === 'sulfate');
+    ok(V8.sulfurGt.kind === 'measured' && V8.sulfurModelGt.kind === 'inferred' && V8.sulfurGt.value + V8.sulfurGt.sigma < V8.sulfurModelGt.value - V8.sulfurModelGt.sigma, 'the sulfur in the rock (67 ± 39) and in the simulation (325 ± 130) do not overlap, and neither is hidden');
+    ok(near(so4.massTg * 32 / 98 / 1000, 100, 1e-9), 'the −26 °C sulfate result is paired with the 100 Gt of sulfur its model was given (it stood beside 325)');
+    // the energy range is the published impactors' own ½mv², not a typed number
+    const own = O.PUBLISHED_IMPACTORS.map((p) => M.kineticEnergy(M.impactorMass(p.diameterKm * 1000, p.density), p.speedKms * 1000));
+    ok(rel(O.ENERGY.joules.lo, Math.min(...own)) < 1e-12 && O.ENERGY.joules.hi > Math.max(...own), `published energies ${(O.ENERGY.joules.lo / 1e23).toFixed(1)}–${(O.ENERGY.joules.hi / 1e23).toFixed(1)} × 10²³ J follow from the published bodies`);
     // 55 ng/cm² over the Earth is ~2.8e11 g of iridium (a published total: ~2.75e11 g)
     const irG = O.IRIDIUM.fluenceNgCm2.value * 1e-9 * O.EARTH_AREA_CM2;
     ok(rel(irG, 2.75e11) < 0.03, `global Ir mass ${irG.toExponential(3)} g ≈ 2.75e11 g`);
     ok(near(M.A_EARTH * 1e4, O.EARTH_AREA_CM2, 1e8), 'one Earth area in both modules');
-    ok(O.CRATER.transientCavityDiameterKm.verified === false && !('transientKm' in R.DEFAULTS), 'the unverified transient cavity is not a constraint');
+    ok(O.CRATER.transientCavityDiameterKm.kind === 'inferred' && !('transientKm' in R.DEFAULTS), 'the transient cavity is a model result and not a constraint');
     ok(O.CLIMATE_TARGETS.find((c) => c.id === 'dust').massTg === null, 'the unconfirmed dust mass is empty, not guessed');
 }
 
 // ── 2 ───────────────────────────────────────────────────────────────────────
 section('2. forward identities');
 {
-    ok(M.SCALING.verified === false, 'scaling coefficients are flagged as recalled');
+    ok(M.SCALING.verified === true && M.SCALING.recalled.join() === 'excavationRatio' && M.SCALING.recalled.every((k) => k in M.SCALING), 'the scaling coefficients were read in their paper, except the one it does not give');
     const base = { diameterM: 14e3, speed: 20e3, angleDeg: 60, density: 2200 };
     const D0 = M.transientDiameter(base);
     ok(rel(M.transientDiameter({ ...base, diameterM: 28e3 }) / D0, 2 ** 0.78) < 1e-12, 'D_tc ∝ L^0.78');
@@ -190,7 +204,12 @@ section('5. the impactor, backwards');
     ok(near(s, 1, 0.01), `speed prior integrates to 1 (${s.toFixed(3)})`);
     let mean = 0; for (let v = 11.2; v < 120; v += 0.01) mean += v * R.asteroidSpeedDensity(v) * 0.01;
     ok(mean > 17 && mean < 23, `mean asteroid impact speed ${mean.toFixed(1)} km/s`);
-    ok(R.SPEED_PRIOR.verified === false, 'the speed prior is flagged as recalled');
+    {   // the prior was written from memory; Nesvorný et al. 2021 give the mean and median it is now held to
+        let tot = 0, mean = 0, med = null; const dv = 0.01; for (let v = 11.2; v < 90; v += dv) { const p = R.asteroidSpeedDensity(v) * dv; tot += p; mean += p * v; }
+        for (let v = 11.2, c = 0; v < 90 && med === null; v += dv) { c += R.asteroidSpeedDensity(v) * dv; if (c >= tot / 2) med = v; }
+        const P = R.SPEED_PRIOR.published;
+        ok(R.SPEED_PRIOR.verified === true && Math.abs(mean / tot - P.meanKms) < 0.3 && Math.abs(med - P.medianKms) < 0.6, `the speed prior: mean ${(mean / tot).toFixed(1)}, median ${med.toFixed(1)} km/s, against the published ${P.meanKms} and ${P.medianKms}`);
+    }
 }
 
 // ── 6 ───────────────────────────────────────────────────────────────────────
@@ -323,7 +342,8 @@ section('9. the 3-D scene kernel');
     const dir = SM.travelDirection(tl);
     ok(near(Math.hypot(dir.east, dir.north, dir.up), 1, 1e-12) && dir.east < 0 && dir.north < 0 && dir.up < 0, 'travel direction is a unit vector pointing south-west and down');
     const touch = SM.impactorState(tl, 0);
-    ok(near(touch.up, tl.diameterKm / 2, 1e-12) && touch.east === 0 && touch.remaining === 1, 't = 0 is first contact, at the centre');
+    ok(near(touch.up, tl.diameterKm / 2, 1e-12) && touch.east === tl.touchdown.east && touch.north === tl.touchdown.north && touch.remaining === 1, 't = 0 is first contact, at the touchdown point (uprange of the final centre: tests/chicxulub-crater.mjs)');
+    const ts = SM.timeline(fwd, { fromAzimuthDeg: 45, crater: 'sketch' });       // the law before the published runs, kept as the control
     ok(SM.impactorState(tl, tl.contactS).remaining === 0 && SM.impactorState(tl, tl.contactS / 2).remaining === 0.5, 'consumed over the contact time');
     ok(!SM.impactorState(tl, -SM.APPROACH_S).inAtmosphere && SM.impactorState(tl, -tl.atmosphereS * 0.5).inAtmosphere, 'enters the air at 100 km');
     let lo = 9, hi = 0; for (let i = 0; i < 4000; i++) { const u = Math.cos(i * 2.399) , v = Math.sin(i * 2.399), z = 1 - 2 * (i + 0.5) / 4000, q = Math.sqrt(1 - z * z); const f = SM.lumpiness(q * u, q * v, z); lo = Math.min(lo, f); hi = Math.max(hi, f); }
@@ -332,8 +352,8 @@ section('9. the 3-D scene kernel');
 
     // the ground
     ok(SM.surfaceHeightKm(tl, 0, -5) === 0 && SM.craterRadiusKm(tl, -5) === 0, 'undisturbed before contact');
-    ok(near(SM.surfaceHeightKm(tl, 0, tl.formS - 1e-9), -tl.transientDepthKm, 1e-6), 'the bowl reaches the transient depth');
-    ok(near(SM.craterRadiusKm(tl, tl.formS), tl.transientRadiusKm, 1e-9) && near(SM.craterRadiusKm(tl, SM.END_S), tl.finalRadiusKm, 1e-9), 'radius: transient at formation, final at the end');
+    ok(near(SM.surfaceHeightKm(ts, 0, ts.formS - 1e-9), -ts.transientDepthKm, 1e-6), 'the sketch\'s bowl reaches the transient depth');
+    ok(near(SM.craterRadiusKm(ts, ts.formS), ts.transientRadiusKm, 1e-9) && near(SM.craterRadiusKm(tl, tl.formS), tl.transientRadiusKm, 0.3) && near(SM.craterRadiusKm(tl, SM.END_S), tl.finalRadiusKm, 1e-9), 'radius: transient at formation, final at the end');
     let mono = true, prev = 0; for (let t = 0.5; t <= SM.END_S; t += 0.5) { const r = SM.craterRadiusKm(tl, t); if (r < prev - 1e-12) mono = false; prev = r; }
     ok(mono, 'the hole never shrinks');
     // continuity in time at the two seams, everywhere
@@ -347,8 +367,8 @@ section('9. the 3-D scene kernel');
     ok(near(end(tl.finalRadiusKm), tl.finalRimKm, 1e-9) && end(0) < 0 && near(end(0), -tl.finalDepthKm, 0.01), `final: rim +${tl.finalRimKm.toFixed(2)} km at the final radius, floor −${tl.finalDepthKm.toFixed(2)} km`);
     ok(end(tl.peakRingRadiusKm) - end(tl.peakRingRadiusKm - 15) > 0.3 && end(tl.peakRingRadiusKm) - end(tl.peakRingRadiusKm + 15) > 0.2, 'a peak ring stands on the floor at the measured radius');
     ok(near(tl.peakRingRadiusKm * 2, O.CRATER.peakRingDiameterKm.value, 1e-9), 'peak ring diameter is the measured one');
-    const mid = (tl.formS + tl.collapseEndS) / 2;
-    ok(SM.surfaceHeightKm(tl, 0, mid) > 0 && SM.surfaceHeightKm(tl, 0, mid) < tl.transientDepthKm, `the centre rebounds above the surface mid-collapse (+${SM.surfaceHeightKm(tl, 0, mid).toFixed(1)} km) and falls back`);
+    const mid = tl.runs.peakS;
+    ok(SM.surfaceHeightKm(tl, 0, mid) > 2 && SM.surfaceHeightKm(tl, 0, mid) < tl.runs.peakKm + 1e-6 && SM.surfaceHeightKm(tl, 0, SM.END_S) < 0, `the centre rebounds above the surface mid-collapse (+${SM.surfaceHeightKm(tl, 0, mid).toFixed(1)} km at the final centre, ${tl.runs.peakKm.toFixed(1)} at the summit) and falls back`);
     ok(rel(SM.curvatureDropKm(100), 0.785) < 0.01, 'Earth curves 0.78 km in 100 km');
     // the final basin's structure (a sketch of the published seismic sections: terraces, a broken peak ring, outer ring faults)
     {
@@ -486,7 +506,12 @@ section('10. constraints: fit, tests, and the system of variables');
 
     // held-out rows are predictions, and they are reported as they fall
     const held = Object.fromEntries(f.rows.filter((r) => r.group === 'held').map((r) => [r.id, r.z]));
-    ok(Object.keys(held).length === 5, 'five held-out rows');
+    ok(Object.keys(held).length === 6, 'six held-out rows');
+    console.log(`MEASURE tanis_heldout_z ${held.tanis.toFixed(2)}`);
+    ok(Math.abs(held.tanis) < 1, `south-west North Dakota's spherule layer, read after the fit was made, is predicted within 1σ (${held.tanis.toFixed(1)}σ)`);
+    // control: the row can fail — the outer ring's body, thrown at the same place, lays down too much
+    const big = C.evaluate({ ...f.vars, diameterKm: f.vars.diameterKm * 1.6 }).rows.find((r) => r.id === 'tanis').z;
+    ok(big > 2, `control: a body 1.6× as wide would miss that layer by ${big.toFixed(1)}σ`);
     ok(held.outerRing < -2, `the outer ring as the rim is ${held.outerRing.toFixed(1)}σ off — the law describes the inner rim (pinned as measured)`);
     ok(Math.abs(held.peakRing) < 2 && Math.abs(held.quake) < 2 && Math.abs(held.energy) < 2, `peak ring ${held.peakRing.toFixed(1)}σ, quake ${held.quake.toFixed(1)}σ, energy ${held.energy.toFixed(1)}σ — predicted within 2σ`);
     console.log(`MEASURE beloc_heldout_z ${held.beloc.toFixed(2)}`);
@@ -684,7 +709,7 @@ section('15. the ejecta as fragments (scene-model.js ejectaFragments)');
 {
     const b = R.reconstructImpactor({ scenario: 'asteroid', craterKm: 155 });
     const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med, fDep: b.fDep.med });
-    const tl = SM.timeline(fwd), fr = SM.ejectaFragments(tl, { n: 4000 });
+    const tl = SM.timeline(fwd), fr = SM.ejectaFragments(tl, { n: 4000 }), many = SM.ejectaFragments(tl, { n: 40000 });
     ok(SM.EJECTA.verified === false && fr.length === 4000, 'the launch laws are flagged recalled');
     ok(JSON.stringify(SM.ejectaFragments(tl, { n: 50 })) === JSON.stringify(SM.ejectaFragments(tl, { n: 50 })), 'fragments are deterministic in their seed');
     // flight: lands where it says, launched no earlier than the bowl reaches it, the fast ones first
@@ -704,7 +729,7 @@ section('15. the ejecta as fragments (scene-model.js ejectaFragments)');
     ok(slope > 0.85 && slope < 1.15, `mass landing beyond d falls as d^−${slope.toFixed(2)} (the blanket law's r⁻³ thickness gives d^−1)`);
     // the curtain EMERGES: the foot of the falling fragments against the sketched curtain
     for (const t of [90, 150, 300]) {
-        const low = fr.map((f) => SM.fragmentAt(f, t)).filter((a) => a && a.h < 10 && !a.rising).map((a) => a.r).sort((x, y) => x - y);
+        const low = many.map((f) => SM.fragmentAt(f, t)).filter((a) => a && a.h < 10 && !a.rising).map((a) => a.r).sort((x, y) => x - y);
         const foot = low[low.length >> 1], c = SM.curtainState(tl, t);
         ok(low.length > 10 && rel(foot, c.baseKm) < 0.3, `at T+${t} s the fragments come down ${foot.toFixed(0)} km out; the sketched curtain stands at ${c.baseKm.toFixed(0)} km`);
     }
@@ -748,6 +773,9 @@ section('16. the returning sea (scene-model.js seaTimeline / seaField)');
     ok(sea.fullS - t0 > 0.5 * 3600 && sea.fullS - t0 < 12 * 3600, `the basin is 99 % full ${((sea.fullS - t0) / 3600).toFixed(1)} h after the sea comes over the rim — within the first day`);
     const ringTop = tl.peakRingReliefKm - tl.finalDepthKm, over = sea.table.ts.find((t, i) => sea.table.hs[i] > ringTop + 0.09) - t0;
     ok(over > 120 && over < 2 * 3600, `90 m of water over the peak ring ${(over / 60).toFixed(0)} min after it starts`);
+    // HELD OUT, and a miss recorded as one: Gulick et al. 2019 put the sea back over the ring 30–60 min after the impact
+    const covered = sea.table.ts.find((t, i) => sea.table.hs[i] > ringTop) / 60, GR = O.CRATER.resurgeMin;
+    ok(near(covered, 21, 1) && covered < GR.lo && GR.note.includes('about 21 minutes'), `the ring is covered ${covered.toFixed(0)} min after the impact — sooner than the published ${GR.lo}–${GR.hi}; the table says so`);
     // the rim on the slope: MEASURED — the NE half is drowned, the SW stands clear, and the breach is still the lowest crest
     ok(SM.SEA_LEVEL_KM < tl.finalRimKm, `the rim (${tl.finalRimKm.toFixed(2)} km) stands above the sea on a LEVEL floor — the slope is what drowns it`);
     ok(sea.overShare > 0.2 && sea.overShare < 0.8, `on the sloping floor ${Math.round(sea.overShare * 100)} % of the rim is under the sea`);

@@ -208,6 +208,11 @@ export function raySphere(p, d, rs) {
     const t = -b - s;
     return t >= 0 ? t : -1;
 }
+/** Where a ray leaves a sphere it starts in or ON (−1 when it misses): the far crossing, whatever rounding says about the start. */
+export function raySphereFar(p, d, rs) {
+    const b = dot(p, d), disc = b * b - (dot(p, p) - rs * rs);
+    return disc < 0 ? -1 : -b + Math.sqrt(disc);
+}
 
 /**
  * The in-scatter and transmittance along the view ray from the camera c
@@ -267,10 +272,8 @@ export function skyRadiance(c, d, L, n = K.skySteps) {
     // Both ends are measured from the CAMERA. Measured from the entry point,
     // which lies on the shell, rounding decides whether the ray starts inside
     // it: in float32 half the pixels of the limb came out black (2026-12-27).
-    const b = dot(c, d);
-    const tOut = -b + Math.sqrt(Math.max(b * b - dot(c, c) + rTop * rTop, 0));
     const tG = raySphere(c, d, K.R);
-    const tEnd = (tG > 0 ? tG : tOut) - tIn;
+    const tEnd = (tG > 0 ? tG : raySphereFar(c, d, rTop)) - tIn;
     return marchSegment(start, d, Math.max(tEnd, 0), L, n, tIn > 0 && tG <= 0);
 }
 
@@ -450,6 +453,13 @@ float esRaySphere(vec3 p, vec3 d, float rs) {
     float t = -b - s;
     return t >= 0.0 ? t : -1.0;
 }
+// Where the ray leaves a sphere it starts in OR ON. A ray that has just been brought to the top of the air stands on that sphere to
+// within rounding; asking for the next crossing then answered "here" for half of them, and those pixels had no sky at all.
+float esRaySphereFar(vec3 p, vec3 d, float rs) {
+    float b = dot(p, d);
+    float disc = b * b - (dot(p, p) - rs * rs);
+    return disc < 0.0 ? -1.0 : -b + sqrt(disc);
+}
 // The sky seen from c (km) along d; the ground blocks to black.
 vec3 esSky(vec3 c, vec3 d, vec3 L, int n) {
     float rTop = ES_R + ES_TOP;
@@ -462,10 +472,8 @@ vec3 esSky(vec3 c, vec3 d, vec3 L, int n) {
     }
     // Both ends from the CAMERA (see skyRadiance): the entry point lies on the
     // shell, and rounding must not decide whether the ray starts inside it.
-    float b = dot(c, d);
-    float tOut = -b + sqrt(max(b * b - dot(c, c) + rTop * rTop, 0.0));
     float tG = esRaySphere(c, d, ES_R);
-    float tEnd = (tG > 0.0 ? tG : tOut) - tIn;
+    float tEnd = (tG > 0.0 ? tG : esRaySphereFar(c, d, rTop)) - tIn;
     return esMarchG(start, d, max(tEnd, 0.0), L, n, tIn > 0.0 && tG <= 0.0);
 }
 // The haze in front of ground point P from camera c (km): returns the

@@ -1,17 +1,18 @@
 # Chicxulub reconstruction — status and next steps
 
-*Written 2026-11-23. Page: `chicxulub.html`. Kernels: `js/chicxulub/*`. Gates:
+*Written 2026-11-23, last section 2026-12-27 (§Z). Page: `chicxulub.html`. Kernels: `js/chicxulub/*`. Gates:
 `node tests/chicxulub.mjs` (360 checks), `node tests/paleo-rotations.mjs` (23) and `tests/chicxulub-page.spec.js` (8).*
 
 ## 1. Where it stands
 
 | Piece | State |
 |---|---|
-| Evidence table (49 rows, each flagged checked / from memory) | built |
+| Evidence table (59 rows, each saying how it was checked — §AC) | built |
 | Forward scaling: crater, ejecta, quake, fireball, blast, tsunami, iridium | built — coefficients from memory |
 | Backward: impactor posterior, escape hyperbola, orbit family by hour of day | built |
 | Constraint lab: 7 fitted rows, 5 held out, sensitivities, stiff/loose directions | built |
 | 3-D stage, one clock T−20 s → T+30 yr, planet view with four fronts | built — software-rendered only |
+| How the hole opens and falls in: the published iSALE-3D runs of Collins et al. 2020, read frame by frame, with the rock in section | built 2026-12-27 (§Z) — replaces the sketch |
 | Climate: one-reservoir box anchored on published darkness and peak cooling | built — cannot do the recovery |
 | Earthquake (`seismic.js`): PREM arrival times, surface-wave ground motion and dynamic stress, antipodal focus, ripple on the stage | built 2026-12-14 — order of magnitude, coefficients from memory |
 | Volcanism (`volcanism.js`): where the Deccan was, how hard it shook, the energy budget, three readings | built 2026-12-14 — interpretive; Deccan numbers from memory |
@@ -26,13 +27,13 @@ with 5–20 % of its iridium in the global layer.
 2. **The loosest direction is free by ×4.4** — size against speed against
    iridium share. Only the population speed prior holds it.
 3. **Which ring is the rim** moves the size by ~20 %. The ejecta favour the
-   inner rim (outer ring −2.5σ), resting on two sections, one recalled.
+   inner rim (outer ring −2.5σ), resting on two sections.
 4. **The trajectory uses today's geography**: site latitude, obliquity, and
    present-day distances to every ejecta site.
 5. **The climate box has one heat reservoir**: right depth of cold by
    construction, recovery far too slow, soot spread-up assumed.
-6. **The collapse is an interpolation**, the globe has no land or sea, and the
-   whole stage has never been seen on a GPU.
+6. The collapse is no longer a sketch (§Z), but it is one slice per angle at one
+   speed, and the whole stage has never been seen on a GPU.
 
 ## 3. Next steps
 
@@ -142,8 +143,8 @@ Each step names what it would change and how we would know it worked.
   (a Bingham slump with a known run-out, a viscous drop with a known decay
   rate, mass and grid convergence), then Chicxulub. Done when the ring's
   radius converges with the grid and does not track any one parameter.
-- **Honest alternative** (unchanged, needs step A): time the stage's sketch
-  from a published hydrocode's frames.
+- **Honest alternative** — **done 2026-12-27, §Z**: the stage now shows a published
+  hydrocode's own frames, so our own (r, z) code is needed only for impacts nobody has run.
 
 ### F. Visuals — *needs a GPU session*
 
@@ -264,6 +265,103 @@ hour" and "flooded within the first day". The stage draws the sea on the ground'
 stretching up the wall; the grid's winding makes "up" its BACK face, so the water's normal is −y (an up normal
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
+
+### AC. The evidence table, checked against the papers — *built 2026-12-27*
+
+Asked for by the owner (step 4, the last, of the 2026-12-27 review). `data/chicxulub/SOURCES.md` has the full list; in short:
+
+- **Four rungs** instead of two: read in the paper, read as a quotation, seen in a search result, from memory. A row is marked by its
+  weakest number. 26 of 59 rows are now read, each with a link and what the paper says; 2 are left from memory (it was 13 of 52).
+- **What changed**: sulfur 67 ± 39 Gt measured beside 325 ± 130 simulated; the −26 °C sulfate run paired with the 100 Gt it was given;
+  the iridium figure credited to Donaldson & Hildebrand 2001; energies computed from the published impactors; 2–4 impacts of over 10 km
+  per billion years. The page lists them ("What reading the papers changed").
+- **What did not**: nothing the asteroid is fitted to, so 16.5 km at 17.9 km/s stands. Raton's width in the fit was left alone
+  (a factor of 2 instead of 2.5 would give 16.1 km) — the owner's call if it should be tightened.
+- **Two held-out tests**: the spherule layer in south-west North Dakota, predicted 1.5 cm against 0.7–1.7 (+0.5σ); and the sea back over the
+  peak ring, 21 min here against a published 30–60 — a miss, recorded.
+- **Next, if wanted**: a climate run at 67 Gt of sulfur (the CESM plan's loads should use it); the tsunami and dust papers in full.
+
+### AB. The 3-D view first, both scales at once, and the text folded — *built 2026-12-27*
+
+Asked for by the owner (step 3 of the 2026-12-27 review, and "show that view zoomed out as well").
+
+- **First screen**: title, buttons, the 3-D view, the far view beside it with the numbers under it, the timeline, the slider and its
+  marks — all of it on one screen at 1440×900 and 1280×720 (gated). The introduction and the tiles come after. On anything narrower
+  than 1000 px the picture is first, the far view sits in its corner, then the slider, then the buttons.
+- **The far view** (`stage.js` `setOverview`): the SAME scene through a second camera, drawn into a corner of the stage's own canvas,
+  copied to a small 2-D canvas, then drawn over. One scene, one clock, one WebGL context. It shows the whole planet, north up; when
+  the large view is itself the planet it shows the crater instead. It turns under a drag; a press swaps the two. It also runs beside
+  "Stand there", where it marks the reader (`setYou`) and turns so that the reader and the impact are both on the side that shows.
+  Everything that depends on the camera is set by ONE function, `lookThrough(cam, distance, px)`, just before each draw. Labels are on
+  layer 1 (large view only), the two markers on layer 2.
+- **The planet preset** now frames the whole globe whatever the shape of the picture (`globePose`); it used to fill 27 % of the width
+  and run off the bottom. From far out the near plane stands well off the camera, which ended the depth speckle on the coastlines.
+- **Folds** (`.chx-more`, native `<details>`): 44 of them, 4 for "Stand there"; 13,500 words → about 3,500 in sight, 24 screens → 12 (56 → 18 on a phone). What must not be
+  hidden stays in sight as one line under the view: what is computed, what is borrowed (with the Collins et al. credit) and what is
+  sketched. A link to anything inside a fold opens it (`openTo`). Charts are drawn whether or not their fold is open.
+- **A bug found on the way, in the shared `js/earth-sky.js`**: with the camera above 100 km the sky march starts ON the top of the
+  air, and in 32-bit numbers "the next crossing" answered "here" for a good part of the pixels, which then had no sky: dotted lines
+  along the horizon on every device. `esRaySphereFar` asks for the far crossing (gated in `tests/earth-sky.mjs` §5b with the old rule
+  as the control). Views from inside the air are unchanged.
+- **Marks** (`js/chicxulub/marks.js`, PURE): both clocks place their labels by how wide the words are; one with no room keeps its tick.
+
+### AA. Stand there: the view from the ground — *built 2026-12-27*
+
+Asked for by the owner (step 2 of the 2026-12-27 review: no human viewpoint, no sound). One person, one place, one hour.
+
+- **Kernel** `js/chicxulub/witness.js` (PURE, gate `tests/chicxulub-witness.mjs`, ~8 s). Everything that TRAVELS to the place is
+  another kernel's (seismic.js, glow.js, impact-model.js, the tsunami bake, the page's dust model). What it adds: the horizon and the
+  Sun at a chosen hour, the rock overhead, the beads' fall through the air, light in lux, heat at the ground, and the ordered story.
+- **Places**: Tanis (3,019 km), the Gulf shore at 994 km (a ROW of `tsunami-66.json`, number for number), the Deccan (14,339 km).
+  Hours: morning, midday, evening (default), night. The season is known (spring, the fish of Tanis); the hour is not.
+- **The independent check**: DePalma et al. 2019 (read in full) worked out P / S / surface waves at 6 / 10 / 13 min and 30°–60° rock
+  at the top of the air from 13 to 25 min for Tanis. This page's kernels, made without them, give 5.7 / 10.4 / 13.6 and 12.9–24.8.
+- **THE ROCK OVERHEAD IS OUR OWN CALCULATION AND THE PAGE SAYS SO.** `glow.js` already assumes the worldwide 3 mm layer leaves at
+  30°–60° and lands evenly; `debrisCloud` follows the same rock on its Kepler ellipses. What comes out was not put in: at midday it
+  covers the Sun at Tanis 5.1 min after impact, before the first tremor; by day its near side is in shadow and nobody would see it
+  coming; near sunset it is a pale dome; at night it stands in sunlight above the Earth's shadow and lights the ground to ~1,300 lux.
+  **Its sensitivity is measured, not guessed**: a tenth of the rock hides the midday Sun 50 s later, a hundredth only halves it
+  (47 % left). The first draft claimed a hundredth would do; the gate caught it. Near sunset the depth in front of the Sun is only ~5,
+  so THAT time depends on the grain size (0.7 mm, assumed).
+- **Heat at the ground** is Goldin & Melosh 2009's 5–15 kW/m² (`'search'`), with glow.js's timing; glow.js's own ~100 kW/m² is what
+  arrives at the TOP of the air. **Light**: a 1,600 K layer gives 0.18 lm/W, so a sky that burns skin is ~1,500 lux of dull orange.
+- **The scene** `js/chicxulub/stage-ground.js` draws in the page's OWN renderer (`stage.setGuest(view)` lends the canvas; no second
+  WebGL context). Landscapes are INVENTED (river plain, palm shore, lava plateau). Display, all in `GROUND_DISPLAY` / `EYE`: the eye's
+  adaptation (light^0.27), a faint even light in total darkness, how far the picture shakes, the glow drawn at 0.62.
+- **Sound** `js/chicxulub/stage-sound.js`: synthesised, created only on a press. The kernel says how loud and WHEN; two silences are
+  physics (the impact until its blast arrives, the burning sky always). The blast plays once, when the clock passes its arrival.
+- **The controls** `js/chicxulub/stand.js` (imported on the first press; `?stand=tanis|gulf|deccan&hour=morning|midday|evening|night`).
+  `standClock` gives every event its share of the slider; "Real time" is one second per second. Near things always move at natural
+  speed. The camera turns to each event until the reader drags; reduced motion ⇒ no shaking and no eased turns.
+- **SKETCH, disclosed**: when and how long the river surges (height and number are the paper's), P and S strength beside the surface
+  waves, how long the blast wind blows, how fast the Gulf deepens.
+- **NOT modelled**: fires, animals, weather, the cloud running into itself, rock launched over more than an instant, shelter.
+- **Not checked**: a real GPU, a real phone, and how it sounds on real speakers (the mix was measured on an offline render only).
+
+### Z. The crater from published shock physics — *built 2026-12-27*
+
+- **Source**: Collins et al. 2020 (Nat. Commun. 11, 1480, CC BY 4.0), four iSALE-3D runs with movies (90/60/45/30°, 12 km/s)
+  and Table 1's eight sizes. Reachable from the build machine through PMC's open-access bucket
+  (`https://pmc-oa-opendata.s3.amazonaws.com/PMC7251121.1/…`). `scripts/build-chicxulub-crater-runs.py --src <dir>`
+  (sha256-pinned inputs, needs ffmpeg, pdftotext, numpy; `--check` reproduces the bytes) writes `js/chicxulub/crater-runs-data.js`
+  (the ground every 5 s) and `data/chicxulub/crater-section.*` (the 60° run's rock on a 0.25 km raster).
+- **Kernel** `js/chicxulub/crater-runs.js` (PURE; its header lists what is the runs' and what is ours). `scene-model.js timeline(fwd,
+  { crater: 'sketch' })` is the old law, kept as the A/B and the negative control.
+- **What was wrong before** (measured): the floor was deepest at 74 s, when the hole was widest; in the runs it is deepest at 20 s
+  (29 km) and already rising while the hole still widens to 72 s. There were no walls (at least 25 km high downrange, ~18 uprange at 60°),
+  the mountain came late, and the body touched down at the crater's centre instead of ~23 km uprange of it. The old WIDTH against time
+  was about right.
+- **Checks nobody fitted**: the 90° run is its own mirror image to 0.26 km rms; our own scaling law gives the eight runs' transient
+  craters to ×1.015 on average (1.15 at 90° falling to 0.89 at 30°, recorded) and the depth of our own hole to 1 %.
+- **Recorded, unexplained**: final hole widths read 4–7 % under Table 1's along-range diameters in every run. The runs' annular trough is
+  4–5 km deep against the 1.8 km of the measured basin; from the time the mountain is gone the surface passes to the measured basin.
+- **The cut** (`stage-section.js`, a renderer; button "Cut it open"): the run's rock laid on the stage's own ground. Before the impact it
+  shows the first frame, which marks the rock that will melt and the rock that will become the ring (5–14 km down).
+- **The view**: an iris (`glow.js irisGain`, display) closes while the fireball fills the picture, so the hole is no longer hidden behind a
+  white blob from 3 to 40 s; the curtain is a sheet on the fragments' own launch laws; the pushed-back sea goes round the hole itself.
+- **Not done**: the 20 km/s runs have no movies; nothing finer round the circle than downrange → uprange; the breach the sea returned
+  through is still our sketch, though in the 60° run the uprange (north-east) rim ends 0.7 km high against 2.6 km downrange, which is
+  the side the breach is thought to be on.
 
 ### V. The air and what glows — *built 2026-12-25*
 

@@ -13,6 +13,7 @@
 // and the hero's live scene is framed in the dark window.
 
 import { test, expect } from '@playwright/test';
+import { SECTION_IDS } from '../js/site-sections.js';
 
 async function offline(page) {
     await page.route('**/services.swpc.noaa.gov/**', (r) => r.abort());
@@ -47,7 +48,7 @@ test.describe('home simulation showcase', () => {
             await expect(card).toHaveAttribute('data-funnel-cta', `showcase_${id}`);
             await expect(card).toHaveAttribute('href', /\.html/);
             const section = await card.getAttribute('data-section');
-            expect(['space-weather', 'earth-orbit', 'local-space', 'deep-space', 'research']).toContain(section);
+            expect(SECTION_IDS).toContain(section);
             await expect(card.locator('.hs-title')).not.toBeEmpty();
             await expect(card.locator('.hs-does')).not.toBeEmpty();
             await expect(card.locator('.hs-tier')).toBeAttached();

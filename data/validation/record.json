@@ -1,29 +1,29 @@
 {
  "schema": 1,
  "what": "The Parkers Physics validation record: every number on validation.html, measured by running the tests that pin it. Written by scripts/build-validation.mjs --measure — never hand-edit.",
- "measuredAt": "2026-12-21T15:31:03.425Z",
- "commit": "7de3b38",
- "node": "22.23.5",
+ "measuredAt": "2026-12-27T18:14:27.910Z",
+ "commit": "2195ca3",
+ "node": "22.24.0",
  "dirty": false,
- "totalSeconds": 120,
+ "totalSeconds": 117,
  "suite": {
-  "nodeTests": 381,
-  "browserSpecs": 172,
-  "workflows": 40,
+  "nodeTests": 426,
+  "browserSpecs": 196,
+  "workflows": 41,
   "kernels": 11
  },
  "gates": {
   "orbit-precision-ladder": {
    "ok": true,
-   "seconds": 2.6
+   "seconds": 2.8
   },
   "orbit-precision-earth": {
    "ok": true,
-   "seconds": 2.2
+   "seconds": 1.8
   },
   "de440-moon": {
    "ok": true,
-   "seconds": 0.8
+   "seconds": 0.6
   },
   "sgp4-vallado": {
    "ok": true,
@@ -35,23 +35,23 @@
   },
   "paleo-rotations": {
    "ok": true,
-   "seconds": 2
+   "seconds": 1.5
   },
   "earth-interior-plates": {
    "ok": true,
-   "seconds": 0.3
+   "seconds": 0.2
   },
   "earth-interior-seafloor-age": {
    "ok": true,
-   "seconds": 0.3
+   "seconds": 0.2
   },
   "seafloor-kernels": {
    "ok": true,
-   "seconds": 48
+   "seconds": 47.3
   },
   "glacier-catalog": {
    "ok": true,
-   "seconds": 3
+   "seconds": 1.6
   },
   "moon-interior-model": {
    "ok": true,
@@ -59,15 +59,15 @@
   },
   "volcano-engine": {
    "ok": true,
-   "seconds": 0.9
+   "seconds": 0.8
   },
   "exoplanet-ebm": {
    "ok": true,
-   "seconds": 9.8
+   "seconds": 8.3
   },
   "chicxulub": {
    "ok": true,
-   "seconds": 15.1
+   "seconds": 82.6
   },
   "flux-rope-kernel-smoke": {
    "ok": true,
@@ -79,11 +79,11 @@
   },
   "fleet-drag-outlook-fit": {
    "ok": true,
-   "seconds": 0.3
+   "seconds": 0.2
   },
   "ovation-power": {
    "ok": true,
-   "seconds": 0.1
+   "seconds": 0
   },
   "precip-outlook": {
    "ok": true,
@@ -91,7 +91,7 @@
   },
   "bootes-reconstruct": {
    "ok": true,
-   "seconds": 112.3
+   "seconds": 111.1
   },
   "bz-hindcast": {
    "ok": true,
@@ -99,7 +99,7 @@
   },
   "geomag-osse": {
    "ok": true,
-   "seconds": 9.1
+   "seconds": 11.1
   },
   "orrery-planets": {
    "ok": true,
@@ -228,9 +228,9 @@
   "chicxulub-impactors": {
    "gate": "chicxulub",
    "values": {
-    "published_impactors_n": 3,
+    "published_impactors_n": 4,
     "published_impactors_crater_min_km": 131,
-    "published_impactors_crater_max_km": 147,
+    "published_impactors_crater_max_km": 150,
     "crater_rim_km": 155
    }
   },
@@ -238,6 +238,12 @@
    "gate": "chicxulub",
    "values": {
     "beloc_heldout_z": -0.29
+   }
+  },
+  "tanis-layer": {
+   "gate": "chicxulub",
+   "values": {
+    "tanis_heldout_z": 0.48
    }
   },
   "outer-ring": {

@@ -21,7 +21,9 @@ import { PALEO_SITES, PALEO_BEARING_SHIFT_DEG } from './chicxulub/paleo-sites.js
 import * as TS from './chicxulub/tsunami.js';
 import { azimuthal } from './chicxulub/paleo-map.js';
 import * as SA from './chicxulub/sea-air.js';
+import * as CR from './chicxulub/crater-runs.js';
 import * as RU from './chicxulub/run-up.js';
+import { markRows } from './chicxulub/marks.js';
 
 const $ = (id) => document.getElementById(id);
 const INK = '#f3f5ff', INK2 = '#aab3cb', MUTED = '#8a93ad', GRID = 'rgba(255,255,255,.08)', SURFACE = '#0a0e1e';
@@ -175,7 +177,7 @@ $('chx-post').addEventListener('pointermove', (e) => {
     const inside = px >= geo.m.l && px <= geo.m.l + geo.pw && py >= geo.m.t && py <= geo.m.t + geo.ph;
     if (hit) {
         const q = hit.q, w = M.forward({ diameterKm: q.diameterKm, speedKms: q.speedKms, angleDeg: q.angleDeg, density: q.density });
-        showTip(`${q.label}\n${q.diameterKm} km at ${q.speedKms} km/s, ${q.angleDeg}°\nthrough these scaling laws: ${fx(w.finalKm, 0)} km crater\n${q.verified ? 'inputs checked' : 'inputs from memory'}`, e.clientX, e.clientY);
+        showTip(`${q.label}\n${q.diameterKm} km at ${q.speedKms} km/s, ${q.angleDeg}°\nthrough these scaling laws: ${fx(w.finalKm, 0)} km crater\n${`inputs: ${CHECKED.get(q.verified)[1]}`}`, e.clientX, e.clientY);
         postHover = null;
     } else if (inside) {
         const L = geo.Ls[0] * (geo.Ls[geo.Ls.length - 1] / geo.Ls[0]) ** ((px - geo.m.l) / geo.pw);
@@ -316,7 +318,7 @@ function drawEjecta(rSel) {
         const whisk = s.hiM ? `<line x1="${x(s.rKm)}" x2="${x(s.rKm)}" y1="${y(s.hiM)}" y2="${y(Math.max(s.loM || s.thicknessM, 0.002))}" stroke="${INK2}" stroke-width="1.5"/>` : '';
         return `${whisk}<circle cx="${x(s.rKm)}" cy="${y(s.thicknessM)}" r="6.5" fill="${SURFACE}"/><circle cx="${x(s.rKm)}" cy="${y(s.thicknessM)}" r="4.5" fill="${INK}"/>
           <circle cx="${x(s.rKm)}" cy="${y(s.thicknessM)}" r="14" fill="transparent" data-tip="${esc(txt)}"/>
-          <text x="${x(s.rKm) + 9}" y="${y(s.thicknessM) - 8}" fill="${INK2}" font-size="11">${esc(s.name.split(',')[0])}</text>`;
+          <text x="${x(s.rKm) + (s.fit ? -9 : 9)}" y="${y(s.thicknessM) + (s.fit ? 17 : -8)}" fill="${INK2}" font-size="11" text-anchor="${s.fit ? 'end' : 'start'}">${esc(s.name.split(',')[0])}</text>`;      // each fitted site has a held-out one just beyond it: one label below left, one above right
     }).join('');
     const yd = y(O.DISTAL_LAYER.thicknessMm / 1000);
     $('chx-ejecta').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Thickness of the debris layer against distance from the crater">
@@ -1047,20 +1049,28 @@ function renderQuake() {
     const e = a.energy;
     $('chx-volc-note').textContent = `The heat the Deccan's lava carried — ${sci(e.deccanHeatJ)} J for about a million cubic kilometres — is ${fx(e.heatOverImpact, 0)}× the impact's whole energy and ${sci(e.heatOverIntercepted)}× what the surface waves delivered to a ${e.regionKm.toLocaleString('en-US')} km stretch of India. An impact cannot make a flood basalt; that heat came from a mantle plume. At most the shaking could have released magma the plume had already made. The crater did make its own lava: about ${Math.round(a.melt.craterKm3 / 100) * 100} km³ of melt in minutes, ${(a.melt.share * 100).toFixed(1)} % of the Deccan's volume.`;
 }
+/** How a number was checked (observations.js header), strongest first. */
+const CHECKED = new Map([
+    [true, ['ok', 'read', 'read in the paper that reports it']],
+    ['quoted', ['ok', 'read, quoted', 'read in a paper that quotes the original']],
+    ['search', ['mid', 'search', 'seen in a search result quoting the source; the paper itself was not read']],
+    [false, ['no', 'from memory', 'written from memory, not checked']],
+]);
+const badge = (v) => { const [cls, text, title] = CHECKED.get(v); return `<span class="chx-badge ${cls}" title="${title}">${text}</span>`; };
+const paperLink = (id) => { const p = O.PAPERS[id]; return `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.cite)}</a>`; };
+const countBy = (rows, v) => rows.filter((r) => r.verified === v).length;
 function renderLife() {
-    const badge = (v) => v === 'search' ? '<span class="chx-badge ok" title="confirmed in a search result quoting the source; the paper itself was not read">checked · search</span>' : '<span class="chx-badge no" title="written from memory">unchecked</span>';
     const soot = O.CLIMATE_TARGETS.find((r) => r.id === 'soot'), heat = GL.reentryPulse(5000);
     const bears = {
         dark: `Step 4: sunlight under 1 % for about ${soot.darkYears} years and ${soot.peakCoolingK} °C of cooling in the published soot run. Photosynthesis stops; whatever eats green plants or plankton starves first.`,
         heat: `The stage's re-entry pulse: up to about ${Math.round(heat.peakWm2 / 1000)} kW/m² at the top of the air 5,000 km away for ${Math.round(heat.durationS / 60)} minutes (an upper bound). Shelter underground or under water is what that selects for.`,
     };
     $('chx-life-record').querySelector('tbody').innerHTML = O.LIFE_RECORD.map((r) =>
-        `<tr data-row="${r.id}"><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${badge(r.verified)}</td><td class="chx-fine">${r.bearsOn ? bears[r.bearsOn] : 'Nothing computed here: recovery over hundreds of thousands of years is beyond this page.'}</td><td class="chx-fine">${esc(r.evidence)}</td></tr>`).join('');
-    const n = O.LIFE_RECORD.filter((r) => r.verified === 'search').length;
-    $('chx-life-note').textContent = `${n} of ${O.LIFE_RECORD.length} lines were confirmed in a search result; the rest are from memory and say so. The links in the fourth column are our reading of which physical effect matters for which loss, not a model of it: nothing here computes who dies. The sea got a second blow this page does not model at all: acid from the sulfur and the carbon dioxide thrown into the air.`;
+        `<tr data-row="${r.id}"><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${badge(r.verified)}</td><td class="chx-fine">${r.bearsOn ? bears[r.bearsOn] : 'Nothing computed here: recovery over hundreds of thousands of years is beyond this page.'}</td><td class="chx-fine">${esc(r.evidence)}${r.readIn ? ` ${paperLink(r.readIn)}.` : ''}</td></tr>`).join('');
+    const L = O.LIFE_RECORD, mem = countBy(L, false);
+    $('chx-life-note').textContent = `${countBy(L, true) + countBy(L, 'quoted')} of ${L.length} lines were read in a paper and ${countBy(L, 'search')} were seen in search results${mem ? `; ${mem} are from memory` : ''}. The links in the fourth column are our reading of which physical effect matters for which loss, not a model of it: nothing here computes who dies. The sea got a second blow this page does not model at all: acid from the sulfur and the carbon dioxide thrown into the air.`;
 }
 function renderRecord() {
-    const badge = (v) => v === 'search' ? '<span class="chx-badge ok" title="confirmed in a search result quoting the source; the paper itself was not read">checked · search</span>' : '<span class="chx-badge no" title="written from memory">unchecked</span>';
     $('chx-deccan-record').querySelector('tbody').innerHTML = V.DECCAN_RECORD.map((r) =>
         `<tr data-row="${r.id}"><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${badge(r.verified)}</td><td class="chx-fine">${esc(r.evidence)}</td></tr>`).join('');
     // the dust and vortex models' recalled numbers, one row each (dust-column.js COLUMN_RECORD + dust-zonal.js ZONAL_RECORD)
@@ -1159,7 +1169,7 @@ function renderClimate() {
       ${hover}</svg>`;
     $('chx-climate-legend').innerHTML = `<span><i class="line" style="background:${INK}"></i>sunlight</span><span><i class="line" style="background:${ORANGE}"></i>temperature, 60 m ocean layer</span><span><i class="line" style="background:${BLUE}"></i>temperature, ${fx(dep.oceanDepthM, 0)} m ocean layer</span>`;
     const co2 = M.co2Forcing(O.VOLATILES.co2Gt.value), re = M.reentryHeating();
-    $('chx-climate-note').textContent = `${soot.massTg.toLocaleString('en-US')} million tonnes of soot spread evenly is an optical depth of ${fx(tau0, 0)}: no direct sunlight at all. The darkness lasts the ${soot.darkYears} years the published climate model found (that is an input here). A box with a 60 m ocean layer then cools by ${fx(shallow.peakCoolingK, 0)} °C — four times the model's ${soot.peakCoolingK} °C. Matching the model takes the heat of about ${fx(dep.oceanDepthM, 0)} m of ocean: the cold surface water sinks and the deep ocean keeps the planet from freezing. Not shown: the first hours, when re-entering debris heated the upper air by up to ${fx(re.fluxWm2 / 1000, 0)} kW/m² (an upper bound); the ${O.VOLATILES.sulfurGt.value} billion tonnes of sulfur, which add to the cooling; and the ${O.VOLATILES.co2Gt.value} billion tonnes of CO₂, worth about +${fx(co2.forcingWm2 / 1.2, 1)} °C once the sky cleared.`;
+    $('chx-climate-note').textContent = `${soot.massTg.toLocaleString('en-US')} million tonnes of soot spread evenly is an optical depth of ${fx(tau0, 0)}: no direct sunlight at all. The darkness lasts the ${soot.darkYears} years the published climate model found (that is an input here). A box with a 60 m ocean layer then cools by ${fx(shallow.peakCoolingK, 0)} °C — four times the model's ${soot.peakCoolingK} °C. Matching the model takes the heat of about ${fx(dep.oceanDepthM, 0)} m of ocean: the cold surface water sinks and the deep ocean keeps the planet from freezing. Not shown: the first hours, when re-entering debris heated the upper air by up to ${fx(re.fluxWm2 / 1000, 0)} kW/m² (an upper bound); the sulfur, which adds to the cooling (${O.VOLATILES.sulfurGt.value} billion tonnes going by the rocks, ${O.VOLATILES.sulfurModelGt.value} in the simulation that climate models have used); and the ${O.VOLATILES.co2Gt.value} billion tonnes of CO₂, worth about +${fx(co2.forcingWm2 / 1.2, 1)} °C once the sky cleared.`;
 }
 
 // ── the 3-D stage ───────────────────────────────────────────────────────────
@@ -1173,14 +1183,15 @@ const EVENTS = SM.timelineEvents(TL).concat([
     { t: Q.arrivalS('R', 180), id: 'antipode', label: 'waves meet at the antipode' },
 ].map((e) => ({ ...e, slider: SM.timeToSlider(e.t) }))).sort((a, b) => a.t - b.t);
 const kmRound = (km) => (km >= 1000 ? `${(Math.round(km / 100) * 100).toLocaleString('en-US')} km` : `${Math.round(km / 10) * 10} km`);
+/** One button per event on the slider's own axis; a mark with no room for its words keeps its tick (marks.js). */
+function layMarks() {
+    const el = $('chx-clock-marks'), wide = el.clientWidth || 1200;
+    const at = markRows(EVENTS.map((e) => ({ id: e.id, label: e.label, x: e.slider * wide })), wide, ['contact', 'crater', 'dark', 'light', 'debris', 'tsunami', 'bowl', 'antipode']);
+    el.innerHTML = EVENTS.map((e) => { const row = at.get(e.id), show = row >= 0; return `<button type="button" data-ev="${e.id}" data-t="${e.t}" data-row="${show ? row : 0}"${show ? '' : ` data-bare="1" aria-label="${esc(e.label)}"`} title="${esc(e.label)}, ${esc(SM.formatClock(e.t))}" style="left:${(e.slider * 100).toFixed(2)}%" data-past="${e.t <= W.t ? 1 : 0}">${show ? esc(e.label) : ''}</button>`; }).join('');
+}
 function buildClock() {
-    // marks: one button per event, on the slider's own axis; alternate rows so labels do not collide
-    const lastX = [-1, -1, -1];
-    $('chx-clock-marks').innerHTML = EVENTS.map((e) => {
-        let row = lastX.findIndex((x) => e.slider - x > 0.1); if (row < 0) row = 2; lastX[row] = e.slider;
-        const minor = ['bowl', 'blast', 'coldest', 'antipode'].includes(e.id) ? 1 : 0;
-        return `<button type="button" data-ev="${e.id}" data-t="${e.t}" data-row="${row}" data-minor="${minor}" style="left:${(e.slider * 100).toFixed(2)}%">${esc(e.label)}</button>`;
-    }).join('');
+    layMarks(); let wide = $('chx-clock-marks').clientWidth;
+    new ResizeObserver(() => { const w = $('chx-clock-marks').clientWidth; if (w && w !== wide) { wide = w; layMarks(); } }).observe($('chx-clock-marks'));
     $('chx-clock-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.t)); });
     // the strip: sunlight and temperature on the slider's axis (two small rows, one x axis, no second y scale)
     const Wd = 1000, hL = 26, hT = 30, gap = 6, H = hL + gap + hT, n = 400, c = SM.climateTrack();
@@ -1215,12 +1226,13 @@ function renderRain() {
     el.textContent = ` For this impact: ${(r.rainKg / 1e12).toFixed(2)} km³ of rain in all (${(r.steamKg / 1e12).toFixed(2)} km³ of steam and ${(r.entrainedKg / 1e12).toFixed(3)} km³ wrung out of the air mixed in), falling from about ${Math.round(r.startS / 60)} minutes to ${(r.endS / 3600).toFixed(1)} hours after impact under a cloud that grows to ${Math.round(r.endRadiusKm)} km in radius. Spread over that footprint it is ${meanMm.toFixed(0)} mm; ${Math.round(r.depthAt(50) * 1000)} mm falls 50 km out, and far more under the column itself, where the cloud is still narrow (up to ${Math.round(r.peak.rateMmH).toLocaleString('en-US')} mm an hour by this even-spread rule, a rough number). The rain arrives ${Math.round(r.peak.delayS / 60)} minutes after the steam that made it left the floor. Integrated, the plume equations put the top at ${col.topCoeff.toFixed(2)} F^¼ N^-¾ for an entrainment rate of ${SA.RAIN.alpha}, against the recalled law's 5.0.`;
 }
 function renderStageText() {
+    if (STAND) return;                         // the ground view writes its own words (chicxulub/stand.js)
     const ph = SM.phaseAt(TL, W.t), st = SM.impactorState(TL, W.t), fr = SM.frontsAt(W.t), sky = SM.skyAt(W.t), local = W.t <= SM.END_S;
     $('chx-stage-clock').textContent = SM.formatClock(W.t);
     $('chx-stage-phase').querySelector('b').textContent = ph.title;
     $('chx-stage-phase').querySelector('span').textContent = ph.text;
     const st0 = W.stage?.state;
-    $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : '', st0?.sea && st0.filled > 0 && st0.filled < 0.999 ? `crater ${Math.round(st0.filled * 100)} % flooded` : ''].filter(Boolean).join(' · ');
+    $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : '', TL.runs && W.t > 0 && W.t < TL.collapseEndS ? 'crater: Collins et al. 2020 (CC BY 4.0)' : '', st0?.sea && st0.filled > 0 && st0.filled < 0.999 ? `crater ${Math.round(st0.filled * 100)} % flooded` : ''].filter(Boolean).join(' · ');
     if ($('chx-air-rung')) $('chx-air-rung').textContent = !st0 ? '' : !st0.air ? 'The air is switched off in this view (?air=0): black sky, and the fireball as flat sprites.' : st0.airQuality === 'low' ? 'This browser is drawing without a graphics card, so the fireball and plume are marched in fewer steps and look grainier than they should.' : '';
     const s = SM.timeToSlider(W.t);
     $('chx-clock-head')?.setAttribute('x1', s * 1000); $('chx-clock-head')?.setAttribute('x2', s * 1000);
@@ -1247,25 +1259,79 @@ function renderStageText() {
     if (!local) rows.push(['Sky', `${sky.light < 0.001 ? 'less than 0.1' : sky.light < 0.1 ? (sky.light * 100).toFixed(1) : Math.round(sky.light * 100)} % of normal sunlight · ${sky.tempK > -0.05 ? 'no cooling yet' : `${Math.abs(sky.tempK).toFixed(1)} °C colder`}`]);
     if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km (veil drawn ×${DC.VEIL_HEIGHT_X} higher) · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
     if (!local) rows.push(['Continents', !st0?.land ? 'hidden' : W.landState === 'loaded' ? 'where the plate model puts them 66 million years ago — continental crust, much of it under shallow sea; pale lines are today\'s coastlines carried back' : W.landState === 'failed' ? 'the 66 Ma map did not load — plain globe' : 'loading the 66 Ma map…']);
-    $('chx-stage-kv').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    $('chx-stage-kv').innerHTML = rows.filter(([, v]) => v !== '—').map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    renderFarKey();
     drawProfile();
     drawLatSlice();
+}
+/** The key of the small view: what it shows, and the rings that are on the planet at this moment, in the stage's own colours. */
+const FAR_WORDS = { P: 'first seismic waves', S: 'second waves', R: 'surface waves', debris: 'falling rock', blast: 'air blast', tsunami: 'tsunami' };
+function renderFarKey() {
+    const st = W.stage; if (!st) return;
+    const planet = st.overview.shows === 'planet', t = W.t, fr = t > 0 ? { ...SM.frontsAt(t), ...Q.wavefrontsAt(t) } : null;
+    const live = planet && fr ? st.fronts.filter((f) => (f.key === 'R' ? fr.R.orbit <= 3 : !fr[f.key].done)) : [];
+    const html = (planet ? `<span class="dot" style="--c:#ff8a4c">impact</span>${STAND ? '<span class="dot" style="--c:#ffffff">you</span>' : ''}` : '') + live.map((f) => `<span style="--c:${f.color}">${FAR_WORDS[f.key]}</span>`).join('');
+    if (html === W.farHtml) return; W.farHtml = html;
+    $('chx-over-key').innerHTML = html; $('chx-over-title').textContent = planet ? 'The whole planet' : 'Close in, at the crater';
+    $('chx-overview').setAttribute('aria-label', planet ? 'The same moment seen from far away: the whole planet, with the impact marked' : 'The same moment close in, at the crater');
 }
 function setView(v, { instant = false } = {}) {
     W.view = v;
     for (const x of $('chx-view').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.v === v));
     W.stage?.fly(v, { instant });
 }
-function setFollow(on) { W.follow = on; $('chx-follow').setAttribute('aria-pressed', String(on)); if (on) followStory({ instant: false }); }
+// the cut along the asteroid's path: the published run's rock (data/chicxulub/crater-section.*), fetched on the first press
+async function loadSection() {
+    if (W.section) return W.section;
+    const [head, bin] = await Promise.all([fetch('data/chicxulub/crater-section.json').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+        fetch('data/chicxulub/crater-section.bin.gz').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })]);
+    let bytes = new Uint8Array(bin);
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());   // (a host may already have unpacked it)
+    return (W.section = CR.decodeSection(bytes, head));
+}
+/** What the colours on the cut face are; shown only while it is on. */
+function renderCutKey() {
+    const el = $('chx-cutkey'), sw = (k, text) => `<span><i style="background:${W.stage.sectionColours[k]}"></i>${text}</span>`;
+    el.hidden = !W.cut || !W.stage;
+    if (el.hidden) return;
+    el.innerHTML = sw('sediment', 'sea-floor rock (3 km thick)') + sw('crust', 'crust') + sw('mantle', 'mantle (from 33 km down)') + sw('melt', 'melted rock (before the impact: the rock that will melt)')
+        + sw('ring', 'rock that ends up as the ring of peaks; it starts 5–14 km down') + '<span>Black grid: drawn straight before the impact, so its bends show how the rock moved</span>';
+}
+async function setCut(on) {
+    const b = $('chx-cut');
+    W.cut = on; b.setAttribute('aria-pressed', String(on));
+    if (on && W.stage && !W.section) {
+        b.textContent = 'Loading the rock…'; b.disabled = true;
+        try { W.stage.setSection(await loadSection()); } catch { W.cut = false; b.setAttribute('aria-pressed', 'false'); W.cutFailed = true; }
+        b.disabled = false; b.textContent = W.cutFailed && !W.section ? 'The rock did not load' : 'Cut it open';
+    }
+    W.stage?.setCut(W.cut);
+    renderCutKey();
+    if (W.follow) followStory({ instant: false });
+    else if (W.cut && W.t <= SM.END_S) setView('section');
+    renderStageText();
+}
+function setFollow(on) { W.follow = on; $('chx-follow').setAttribute('aria-pressed', String(on)); if (STAND) STAND.setFollow(on); else if (on) followStory({ instant: false }); }
 /** With "Camera follows" on, the story picks the scale: approach → crater → planet. One-shot flights only. */
 function followStory({ instant = false } = {}) {
-    if (!W.follow || !W.stage) return;
-    const want = SM.chapterAt(W.t);
+    if (STAND || !W.follow || !W.stage) return;
+    const chapter = SM.chapterAt(W.t), want = W.cut && chapter !== 'planet' ? 'section' : chapter;
     if (want !== W.view) setView(want, { instant });
 }
+// the page's own clock, and the one that takes its place while the reader stands on the ground (chicxulub/stand.js)
+const MAIN_CLOCK = { toTime: SM.sliderToTime, toSlider: SM.timeToSlider, startS: -SM.APPROACH_S, endS: SM.LONG_END_S, loopS: W.loopS, real: false };
+let STAND = null, standKit = null;
+const clockNow = () => STAND?.clock ?? MAIN_CLOCK;
 function setStageTime(t, { fromSlider = false } = {}) {
-    W.t = Math.max(-SM.APPROACH_S, Math.min(SM.LONG_END_S, t));
-    if (!fromSlider) $('chx-time').value = SM.timeToSlider(W.t);
+    const K = clockNow();
+    W.t = Math.max(K.startS, Math.min(K.endS, t));
+    if (!fromSlider) $('chx-time').value = K.toSlider(W.t);
+    if (STAND) {
+        STAND.setTime(W.t, { playing: W.playing });
+        // the far view beside the ground runs on the same clock; what it shows moves slowly, so a few times a second is enough
+        const now = performance.now(); if (!W.playing || now - (W.farAt ?? 0) > 200) { W.farAt = now; W.stage.setTime(W.t); renderFarKey(); }
+        return;
+    }
     W.stage?.setTime(W.t);
     followStory();
     renderStageText();
@@ -1273,22 +1339,76 @@ function setStageTime(t, { fromSlider = false } = {}) {
 function setPlaying(on) {
     W.playing = on; W.last = 0;
     $('chx-play').textContent = on ? 'Pause' : 'Play'; $('chx-play').setAttribute('aria-pressed', String(on));
+    STAND?.play(on);
     if (on) requestAnimationFrame(playTick);
 }
 function playTick(now) {
     if (!W.playing) return;
-    const dt = W.last ? Math.min(0.1, (now - W.last) / 1000) : 0; W.last = now;
-    const s = Number($('chx-time').value) + dt / W.loopS;      // the slider's own (stretched) clock
-    if (s >= 1) { setStageTime(SM.LONG_END_S); setPlaying(false); return; }
-    $('chx-time').value = s; setStageTime(SM.sliderToTime(s), { fromSlider: true });
+    const K = clockNow(), dt = W.last ? Math.min(0.1, (now - W.last) / 1000) : 0; W.last = now;
+    if (K.real) { setStageTime(W.t + dt); if (W.t >= K.endS) setPlaying(false); else requestAnimationFrame(playTick); return; }
+    const s = Number($('chx-time').value) + dt / K.loopS;      // the slider's own (stretched) clock
+    if (s >= 1) { setStageTime(K.endS); setPlaying(false); return; }
+    $('chx-time').value = s; setStageTime(K.toTime(s), { fromSlider: true });
     requestAnimationFrame(playTick);
 }
-$('chx-time').addEventListener('input', (e) => { if (W.playing) setPlaying(false); setStageTime(SM.sliderToTime(Number(e.target.value)), { fromSlider: true }); });
+$('chx-time').addEventListener('input', (e) => { if (W.playing) setPlaying(false); setStageTime(clockNow().toTime(Number(e.target.value)), { fromSlider: true }); });
 $('chx-play').addEventListener('click', () => {
-    if (!W.playing && Number($('chx-time').value) >= 0.999) setStageTime(-SM.APPROACH_S);
+    if (!W.playing && Number($('chx-time').value) >= 0.999) setStageTime(clockNow().startS);
     setPlaying(!W.playing);
 });
+// ── stand there: the view from the ground at a real place ──
+/** `ask`: show the card with the two Play buttons first. `place` / `hour`: keys of witness.js PLACES / HOURS. */
+async function setStand(on, { place, hour, ask = true } = {}) {
+    const b = $('chx-stand'); if (!W.stage || b.disabled || !!STAND === on) return;
+    if (W.playing) setPlaying(false);
+    if (!on) {
+        const kit = STAND; STAND = null; delete $('chx-watch').dataset.stand; kit.leave(); W.stage.setYou(null); b.textContent = 'Stand there'; b.setAttribute('aria-pressed', 'false');
+        setStageTime(W.mainT ?? -SM.APPROACH_S); if (W.mainFollow === false) setFollow(false); return;
+    }
+    b.disabled = true; b.textContent = 'Working out what you would see…';
+    try {
+        const { createStand } = await import('./chicxulub/stand.js');
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));        // (so the button's words are on the screen first)
+        W.mainT = W.t; W.mainFollow = W.follow;
+        standKit ??= createStand({ stage: W.stage, canvas: $('chx-stage'), tl: TL, quake: quakeBundle().q, dust: () => COL.run ?? DUST0, low: W.stage.state.airQuality === 'low',
+            hooks: { onLook: () => { if (W.follow) setFollow(false); }, onPlace: (p) => { if (W.playing) setPlaying(false); W.t = -Infinity; $('chx-time').value = 0; W.stage.setYou(p); } } });
+        $('chx-watch').dataset.stand = '1'; STAND = standKit; window.__chicxulub.stand = standKit;
+        if (!W.follow) setFollow(true);
+        standKit.enter({ place, hour, ask }); setStageTime(standKit.clock.startS);
+        b.textContent = 'Leave the ground'; b.setAttribute('aria-pressed', 'true');
+        if ($('chx-clock').getBoundingClientRect().bottom > innerHeight) $('chx-theatre').scrollIntoView({ block: 'start' });
+    } catch (err) {
+        console.warn('[chicxulub] the ground view did not start:', err?.message ?? err);
+        STAND = null; W.stage.setGuest(null); W.stage.setYou(null); delete $('chx-watch').dataset.stand; b.textContent = 'The ground view did not start';
+        setStageTime(W.mainT ?? W.t);
+    }
+    b.disabled = false;
+}
+$('chx-stand').addEventListener('click', () => setStand(!STAND));
+$('chx-stand-loud').addEventListener('click', async () => { await STAND?.setSound(true); setPlaying(true); });
+$('chx-stand-mute').addEventListener('click', () => { STAND?.setSound(false); setPlaying(true); });
+$('chx-stand-sound').addEventListener('click', () => STAND?.setSound(!STAND.state.sound.on));
+$('chx-stand-next').addEventListener('click', () => { if (STAND) setStageTime(STAND.next()); });
+$('chx-stand-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.t)); });
+$('chx-stand-place').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ place: b.dataset.v }); setStageTime(STAND.clock.startS); });
+$('chx-stand-hour').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ hour: b.dataset.v }); setStageTime(STAND.clock.startS); });
+segmented('chx-stand-pace', (v) => STAND?.setPace(v));
+if (document.fullscreenEnabled) {
+    $('chx-full').hidden = false;
+    $('chx-full').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else $('chx-theatre').requestFullscreen().catch(() => {}); });
+    document.addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; $('chx-full').textContent = on ? 'Leave full screen' : 'Full screen'; $('chx-full').setAttribute('aria-pressed', String(on)); });
+}
+// the layers menu closes when the reader presses elsewhere, or Escape
+document.addEventListener('pointerdown', (e) => { const m = $('chx-layers'); if (m.open && !m.contains(e.target)) m.open = false; });
+$('chx-layers').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('chx-layers').open = false; $('chx-layers').querySelector('summary').focus(); } });
+/** Swap the two views: what is small becomes the large one. */
+const swapViews = () => { if (STAND || !W.stage) return; setFollow(false); setView(W.stage.overview.shows === 'planet' ? 'planet' : 'crater'); };
+$('chx-over-swap').addEventListener('click', swapViews);
+// a link to something inside a fold opens the fold
+const openTo = () => { const el = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null; if (!el) return; for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; el.scrollIntoView(); };
+addEventListener('hashchange', openTo);
 $('chx-follow').addEventListener('click', () => setFollow(!W.follow));
+$('chx-cut').addEventListener('click', () => setCut(!W.cut));
 $('chx-land').addEventListener('click', () => { const on = $('chx-land').getAttribute('aria-pressed') !== 'true'; $('chx-land').setAttribute('aria-pressed', String(on)); W.stage?.setLand(on); renderStageText(); });
 $('chx-sea').addEventListener('click', () => { const on = $('chx-sea').getAttribute('aria-pressed') !== 'true'; $('chx-sea').setAttribute('aria-pressed', String(on)); W.stage?.setSea(on); renderStageText(); });
 $('chx-shake').addEventListener('click', () => { const on = $('chx-shake').getAttribute('aria-pressed') !== 'true'; $('chx-shake').setAttribute('aria-pressed', String(on)); W.stage?.setShake(on); renderStageText(); });
@@ -1304,6 +1424,7 @@ async function bootStage() {
         W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); }, quake: q, air: qp.get('air') !== '0', quality: airq === 'high' || airq === 'low' ? airq : null,
             sites: places.filter((p) => p.key === 'deccan' || p.key === 'tanis').map((p) => ({ key: p.key, label: p.key === 'deccan' ? 'Deccan Traps' : 'Tanis', rKm: p.rKm, bearingDeg: p.bearingDeg })) });
         if (COL.run) W.stage.setDust(COL.run);
+        W.stage.setOverview($('chx-overview'), { onChange: renderFarKey, onPress: swapViews });
         W.stage.setTime(W.t);
         // the 66 Ma continents (plate model, baked): a failed load leaves the plain ocean-blue globe and says so
         W.landState = 'loading';
@@ -1321,10 +1442,12 @@ async function bootStage() {
         });
     } catch (err) {
         console.warn('[chicxulub] 3-D stage unavailable:', err?.message ?? err);
-        $('chx-stage').hidden = true; $('chx-stage').style.display = 'none'; $('chx-stage-fail').hidden = false;
+        $('chx-stage').hidden = true; $('chx-stage').style.display = 'none'; $('chx-stage-fail').hidden = false; $('chx-over').hidden = true;
     }
     renderStageText();
     window.__chicxulub.stage = W.stage; window.__chicxulub.stageReady = true;
+    const stand = new URLSearchParams(location.search).get('stand');       // ?stand=tanis&hour=night
+    if (stand && W.stage) { await setStand(true, { place: ['tanis', 'gulf', 'deccan'].includes(stand) ? stand : 'tanis', hour: ['morning', 'midday', 'evening', 'night'].find((h) => h === new URLSearchParams(location.search).get('hour')) ?? 'evening' }); $('chx-theatre').scrollIntoView({ block: 'start' }); }
 }
 
 // ── the constraint lab ──────────────────────────────────────────────────────
@@ -1449,8 +1572,8 @@ $('chx-pair').addEventListener('pointerleave', () => { tip.hidden = true; });
 
 // ── evidence ────────────────────────────────────────────────────────────────
 const GROUPS = { crater: 'The crater', age: 'When', target: 'What it hit', iridium: 'The iridium layer', density: 'The body', type: 'What kind of body', trajectory: 'Trajectory', published: 'Published impactors', energy: 'Energy', ejecta: 'Debris', tsunami: 'The sea', volatiles: 'Into the air', climate: 'Climate-model results', extinction: 'Life' };
-const LABEL = { ringWidthKm: 'Tsunami ring width at 10 min', gulfOneHourM: 'Tsunami in the Gulf after 1 h', coastFlowMs: 'Tsunami flow near far coasts', centre: 'Crater centre', rimDiameterKm: 'Outer rim', innerRimDiameterKm: 'Inner (topographic) rim', peakRingDiameterKm: 'Peak ring', transientCavityDiameterKm: 'Transient cavity', mohoUpliftKm: 'Mantle uplift', burialDepthKm: 'Buried under', ma: 'Age', season: 'Season', sedimentThicknessKm: 'Sediment cover', lithology: 'Rock', crustDensity: 'Crust density', waterDepthKm: 'Water depth', fluenceNgCm2: 'Global iridium', fluenceLowNgCm2: 'Global iridium (lower estimate)', nearCraterNgCm2: 'Iridium near the crater', abundanceNgG: 'Iridium in chondrites', density: 'Bulk density', angleDeg: 'Angle to the ground', fromAzimuthDeg: 'Came from', evidence: 'Asymmetry', joules: 'Impact energy', seismicMw: 'Earthquake magnitude', distal: 'Global layer', earlyWave: 'First wave', ringWave: 'Ring wave', gulfOpenOceanM: 'Gulf of Mexico', farCoastsM: 'Distant coasts', energyVs2004: 'Tsunami energy vs 2004', sulfurGt: 'Sulfur', co2Gt: 'Carbon dioxide', sootTg: 'Soot', fineDustTg: 'Fine dust', extinction: 'Species lost' };
-const UNIT = { rimDiameterKm: 'km', innerRimDiameterKm: 'km', peakRingDiameterKm: 'km', transientCavityDiameterKm: 'km', mohoUpliftKm: 'km', burialDepthKm: 'km', sedimentThicknessKm: 'km', waterDepthKm: 'km', crustDensity: 'kg/m³', fluenceNgCm2: 'ng/cm²', fluenceLowNgCm2: 'ng/cm²', nearCraterNgCm2: 'ng/cm²', density: 'kg/m³', angleDeg: '°', fromAzimuthDeg: '° bearing', joules: 'J', sulfurGt: 'Gt', co2Gt: 'Gt', sootTg: 'Tg', gulfOpenOceanM: 'm', farCoastsM: 'm', energyVs2004: '×' };
+const LABEL = { ringWidthKm: 'Tsunami ring width at 10 min', gulfOneHourM: 'Tsunami in the Gulf after 1 h', coastFlowMs: 'Tsunami flow near far coasts', centre: 'Crater centre', rimDiameterKm: 'Outer rim', innerRimDiameterKm: 'Inner (topographic) rim', peakRingDiameterKm: 'Peak ring', transientCavityDiameterKm: 'Transient cavity', mohoUpliftKm: 'Mantle uplift', burialDepthKm: 'Buried under', ma: 'Age', season: 'Season', sedimentThicknessKm: 'Sediment cover', lithology: 'Rock', crustDensity: 'Crust density', waterDepthKm: 'Water depth', fluenceNgCm2: 'Global iridium', fluenceLowNgCm2: 'Global iridium (lower estimate)', nearCraterNgCm2: 'Iridium near the crater', abundanceNgG: 'Iridium in chondrites', density: 'Bulk density', angleDeg: 'Angle to the ground', fromAzimuthDeg: 'Came from', evidence: 'Asymmetry', joules: 'Impact energy', seismicMw: 'Earthquake magnitude', distal: 'Global layer', earlyWave: 'First wave', ringWave: 'Ring wave', gulfOpenOceanM: 'Gulf of Mexico', farCoastsM: 'Distant coasts', energyVs2004: 'Tsunami energy vs 2004', sulfurGt: 'Sulfur, measured in the rock', sulfurModelGt: 'Sulfur, simulated', sootLowTg: 'Soot, lower estimate', firstDayM: 'Laid down on the first day', resurgeMin: 'Sea back over the peak ring', peakRingOffsetKm: 'Peak ring\'s centre', mantleOffsetKm: 'Mantle uplift\'s centre', co2Gt: 'Carbon dioxide', sootTg: 'Soot', fineDustTg: 'Fine dust', extinction: 'Species lost' };
+const UNIT = { rimDiameterKm: 'km', innerRimDiameterKm: 'km', peakRingDiameterKm: 'km', transientCavityDiameterKm: 'km', mohoUpliftKm: 'km', burialDepthKm: 'km', sedimentThicknessKm: 'km', waterDepthKm: 'km', crustDensity: 'kg/m³', fluenceNgCm2: 'ng/cm²', fluenceLowNgCm2: 'ng/cm²', nearCraterNgCm2: 'ng/cm²', density: 'kg/m³', angleDeg: '°', fromAzimuthDeg: '° bearing', joules: 'J', sulfurGt: 'Gt', sulfurModelGt: 'Gt', co2Gt: 'Gt', sootTg: 'Tg', sootLowTg: 'Tg', fineDustTg: 'Tg', firstDayM: 'm', resurgeMin: 'min', peakRingOffsetKm: 'km off', mantleOffsetKm: 'km off', gulfOpenOceanM: 'm', farCoastsM: 'm', ringWidthKm: 'km', gulfOneHourM: 'm', coastFlowMs: 'm/s', ma: 'million years', energyVs2004: '×' };
 function valueOf(r, key) {
     const u = UNIT[key] ? ` ${UNIT[key]}` : '', big = (n) => (Math.abs(n) >= 1e5 ? sci(n) : String(n));
     if (r.latDeg != null && r.thicknessM === undefined) return `${fx(r.latDeg, 2)}°N ${fx(-r.lonDeg, 2)}°W`;
@@ -1473,10 +1596,15 @@ function renderEvidence() {
     for (const r of rows) {
         if (r.group !== last) { html += `<tr class="grp"><td colspan="5">${GROUPS[r.group] ?? r.group}</td></tr>`; last = r.group; }
         const kind = r.kind === 'inferred' || r.group === 'published' || r.group === 'climate' ? '<span class="chx-badge model">model result</span>' : 'measured';
-        html += `<tr><td>${esc(LABEL[r.key] ?? r.key)}${r.note ? `<div class="chx-fine" style="margin-top:2px">${esc(r.note)}</div>` : ''}</td><td class="num">${esc(valueOf(r, r.key))}</td><td>${kind}</td><td>${esc(r.source)}</td><td>${r.verified ? '<span class="chx-badge ok">✓ checked</span>' : '<span class="chx-badge no">from memory</span>'}</td></tr>`;
+        html += `<tr data-row="${esc(`${r.group}/${r.key}`)}"><td>${esc(LABEL[r.key] ?? r.key)}${r.note ? `<div class="chx-fine" style="margin-top:2px">${esc(r.note)}</div>` : ''}</td><td class="num">${esc(valueOf(r, r.key))}</td><td>${kind}</td><td>${esc(r.source)}</td><td>${badge(r.verified)}${r.readIn ? `<div class="chx-fine" style="margin-top:2px">${paperLink(r.readIn)}: ${esc(r.says)}</div>` : ''}</td></tr>`;
     }
     $('chx-evidence').querySelector('tbody').innerHTML = html;
-    $('chx-open').innerHTML = `<li style="list-style:none;margin-left:0;color:#f3f5ff;font-weight:700;margin-top:12px">Still missing</li>` + O.OPEN_DATA.map((t) => `<li>${esc(t)}</li>`).join('');
+    const mem = countBy(rows, false), read = countBy(rows, true) + countBy(rows, 'quoted');
+    $('chx-evidence-sum').innerHTML = `<b>${rows.length} rows.</b> ${read} were read in a published paper, ${countBy(rows, 'search')} were seen in search results that quote one, and ${mem} ${mem === 1 ? 'was' : 'were'} written from memory. Nothing the asteroid is fitted to had to change, so its size and speed did not either.`;
+    const tanis = O.EJECTA_SITES.find((q) => q.name.startsWith('Tanis')), cm = M.ejectaThickness(FWD.transientKm * 1000, R.siteDistanceKm(tanis) * 1000) * 100;
+    $('chx-corrections').innerHTML = `<li data-id="tanis"><b>A test it had never seen.</b> In south-western North Dakota the layer of thrown-out rock is ${fx(tanis.loM * 100, 1)} to ${fx(tanis.hiM * 100, 1)} cm thick. The reconstruction, made without it, says ${fx(cm, 1)} cm. (${paperLink(tanis.readIn)})</li>`
+        + O.CORRECTIONS.map((c) => `<li data-id="${c.id}">${esc(c.text)} (${paperLink(c.readIn)})</li>`).join('');
+    $('chx-open').innerHTML = `` + O.OPEN_DATA.map((t) => `<li>${esc(t)}</li>`).join('');
 }
 
 // ── boot ────────────────────────────────────────────────────────────────────
@@ -1491,7 +1619,7 @@ T.v = Math.round(base.speedKms.med * 2) / 2; $('chx-v').value = T.v;
     T.hr = HOURS.bestHour; $('chx-hr').value = T.hr;
 }
 renderTrajectory();
-window.__chicxulub = { RU, O, M, R, SM, Q, V, AT, GL, DC, DZ, SA, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
+window.__chicxulub = { CR, RU, O, M, R, SM, Q, V, AT, GL, DC, DZ, SA, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, setPlaying, setStand, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
 buildClock();
 setStageTime(-SM.APPROACH_S);
 bootStage();
@@ -1503,3 +1631,4 @@ setTimeout(renderTsunami, 0);      // (the local wave costs ~0.8 s to run: after
 renderAir();
 renderColumn();
 renderZonal();
+openTo();

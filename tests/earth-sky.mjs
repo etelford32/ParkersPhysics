@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
     EARTH_SKY, BETA_R, BETA_A, TAU_COLUMN, erfcx, chapmanUp, columnToInfinity, segmentColumn,
-    tauSegment, sunTransmittance, marchSegment, skyRadiance, raySphere, groundHaze, insideWeight, EARTH_SKY_GLSL,
+    raySphere, raySphereFar, tauSegment, sunTransmittance, marchSegment, skyRadiance, groundHaze, insideWeight, EARTH_SKY_GLSL,
 } from '../js/earth-sky.js';
 import { SURFACE_LIGHT, airMass, beamRel, pathRadiance } from '../js/earth-surface-light.js';
 
@@ -182,9 +182,26 @@ near(insideWeight(100), 0, 0, 'none at 100 km');
     ok(/tIn > 0\.0 && tG <= 0\.0/.test(EARTH_SKY_GLSL), 'the GLSL takes the same grid');
 }
 
+// ── 5c. a ray brought to the top of the air still has all of the air ahead of it, in 32-bit numbers ──
+{
+    const f = Math.fround, fdot = (a, b) => f(f(f(a[0] * b[0]) + f(a[1] * b[1])) + f(a[2] * b[2])), R = EARTH_SKY.R, top = f(R + EARTH_SKY.top);
+    // the two rules as a graphics card would work them out
+    const next = (p, d) => { const b = fdot(p, d), c = f(fdot(p, p) - f(top * top)), q = f(f(b * b) - c); if (q < 0) return -1; const s = f(Math.sqrt(q)); if (c < 0) return f(-b + s); const t = f(-b - s); return t >= 0 ? t : -1; };
+    const far = (p, d) => { const b = fdot(p, d), q = f(f(b * b) - f(fdot(p, p) - f(top * top))); return q < 0 ? -1 : f(-b + f(Math.sqrt(q))); };
+    let n = 0, lost = 0, lostNow = 0, worst = 0;
+    for (let k = 0; k < 4000; k++) {
+        const el = -(6 + 4 * k / 4000) * Math.PI / 180, az = k * 0.7, cam = [0, 0, f(R + 150)], d = [f(Math.cos(el) * Math.cos(az)), f(Math.cos(el) * Math.sin(az)), f(Math.sin(el))];      // from 150 km up, at the horizon
+        const tIn = raySphere(cam, d, top); if (tIn < 0) continue;
+        const start = cam.map((c, i) => f(c + f(d[i] * f(tIn)))), want = raySphereFar(cam, d, R + EARTH_SKY.top) - tIn; if (want < 50) continue;
+        n++; if (next(start, d) < 0.5 * want) lost++; const got = far(start, d); if (got < 0.5 * want) lostNow++; worst = Math.max(worst, Math.abs(got - want) / want);
+    }
+    ok(n > 2000 && lostNow === 0 && worst < 0.01, `from above the air every ray crosses all of it (${n} rays, worst ${(100 * worst).toFixed(2)} % short)`);
+    ok(lost > 0.2 * n, `negative control: asking for the next crossing lost the sky in ${Math.round(100 * lost / n)} % of them (dotted lines along the horizon)`);
+}
+
 // ── 6. the GLSL is a transliteration of the JS (constants + every function) ──
 const src = EARTH_SKY_GLSL;
-for (const fn of ['esErfcx', 'esChapmanUp', 'esColumnInf', 'esSegColumn', 'esTauSegment', 'esSunTrans', 'esMarch', 'esSky', 'esGroundHaze'])
+for (const fn of ['esErfcx', 'esChapmanUp', 'esColumnInf', 'esSegColumn', 'esTauSegment', 'esSunTrans', 'esMarch', 'esRaySphereFar', 'esSky', 'esGroundHaze'])
     ok(new RegExp(`\\b${fn}\\(`).test(src), `GLSL defines ${fn}`);
 ok(!/`/.test(src), 'no backtick inside the GLSL');
 ok(src.includes(`const float ES_HR     = ${EARTH_SKY.HR.toFixed(8)}`), 'GLSL scale height is the kernel\'s');
