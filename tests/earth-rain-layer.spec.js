@@ -68,6 +68,13 @@ test.describe('EarthView rain odds layer', () => {
         await expect(page.locator('#rain-note')).toBeHidden();
         await enable(page);
         await page.waitForFunction(() => !!window.__rainLayer.calls, null, { timeout: 60_000 });
+        // Its key is beside its switch: the menu's Forecast tab, "Show on the globe".
+        await page.evaluate(() => {
+            const p = document.getElementById('layer-panel');
+            if (p.classList.contains('panel-minimized')) document.querySelector('[data-minimize-btn="layer-panel"]').click();
+            window.__evMenu.showTab('forecast');
+            document.getElementById('evm-tools').open = true;
+        });
         await expect(page.locator('#rain-note')).toBeVisible();
 
         const s = await page.evaluate(async () => {
@@ -139,7 +146,7 @@ test.describe('EarthView rain odds layer', () => {
         });
         expect(i, 'a called gauge').toBeGreaterThanOrEqual(0);
         // the floating panels cover the middle of a 1280×720 globe; this test is about the dots
-        await page.addStyleTag({ content: '#ev-verdict-card, #storm-watch-panel, #feed-error-banner, #layer-panel, #wx-panel { display:none !important; }' });
+        await page.addStyleTag({ content: '#storm-watch-panel, #feed-error-banner, #layer-panel, #wx-panel { display:none !important; }' });
         await page.waitForFunction((k) => (window.__rainAtIndex(k)?.facing ?? 0) > 0.99, i, { timeout: 60_000 });
         for (let k = 0; k < 40; k++) {
             const a = await page.evaluate((j) => window.__rainAtIndex(j), i);

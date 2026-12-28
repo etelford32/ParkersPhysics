@@ -227,7 +227,13 @@ test('from inside the atmosphere: a blue sky, haze that grows with distance, Map
     const skyA = band(A.day, 0.02, 0.25), skyB = band(B.day, 0.02, 0.25);
     console.log(`MEASURE sky_day rgb ${[skyA.r, skyA.g, skyA.b].map((v) => v.toFixed(0))} control ${[skyB.r, skyB.g, skyB.b].map((v) => v.toFixed(0))}`);
     expect(skyA.b, 'the day sky is blue').toBeGreaterThan(skyA.r + 15);
-    expect(skyA.lum, 'the day sky is lit').toBeGreaterThan(skyB.lum + 25);
+    // Lit against the SAME page with the Sun down, not against ?sky=0: that page's
+    // painted 40-sided shell stands still while the camera turns with the Earth, so
+    // its brightness follows the time of day (mean green 34 … 67 within half an hour,
+    // measured 2026-12-28) and this check failed on some runs and not others.
+    const skyN = band(A.night, 0.02, 0.25);
+    console.log(`MEASURE sky_lum day ${skyA.lum.toFixed(1)} night ${skyN.lum.toFixed(1)}`);
+    expect(skyA.lum, 'the day sky is lit').toBeGreaterThan(skyN.lum + 25);
     const nsA = stars(A.day, 0.02, 0.25), nsB = stars(B.day, 0.02, 0.25), nsN = stars(A.night, 0.02, 0.25);
     console.log(`MEASURE stars_by_day ${nsA} control ${nsB} night ${nsN}`);
     expect(nsB, 'control: stars on a black day sky').toBeGreaterThan(10);

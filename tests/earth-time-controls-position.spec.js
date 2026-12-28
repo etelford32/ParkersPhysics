@@ -38,6 +38,10 @@
  *     because bottom:10px + ~72px tall overlaps a bottom:0 / 24px strip.
  *     That one the move simply fixes.
  *
+ * 2026-12-27: the bar moved to the UPPER RIGHT and opens FOLDED to a clock
+ * (#tc-toggle); #layer-panel moved to the left column. Each width is checked
+ * folded and then open. The panel collisions listed above are the history.
+ *
  * Every offset above derives from the bar's MEASURED height, published by
  * one ResizeObserver in earth.html next to the scrub wiring as
  * --ev-timebar-h (for the chrome inside #app) and --ev-timebar-bottom
@@ -84,7 +88,7 @@ async function railProbe(page) {
             };
         };
         const ids = ['time-controls', 'layer-panel', 'hud', 'sw-bar',
-                     'mobile-toolbar', 'ev-verdict-card',
+                     'mobile-toolbar', 'evm-pill',
                      // Both home in the 110–130px band the bar now
                      // reaches into when it wraps; #loc-panel only renders
                      // on the ?verdict=0 path.
@@ -128,12 +132,16 @@ test.describe('EarthView time bar — top rail', () => {
         test(`desktop ${vp.width}×${vp.height}: docked at the top, clear of every neighbour`, async ({ page }) => {
             await page.setViewportSize(vp);
             await gotoEarth(page);
-            // The verdict card mounts on window.load; give it its beat so
-            // the overlap check actually sees the card.
-            await page.waitForSelector('#ev-verdict-card', { timeout: 30_000 });
+            await page.waitForFunction(() => window.__evMenu, null, { timeout: 60_000 });
 
+            const shut = await railProbe(page);
+            expect(shut.overlaps, 'the folded clock overlaps chrome').toEqual([]);
+            expect(shut.app.r - shut.boxes['time-controls'].r, 'the clock sits at the right').toBeLessThanOrEqual(20);
+            await page.locator('#tc-toggle').click();
+            await expect.poll(async () => { const q = await railProbe(page); return Math.abs(parseFloat(q.barVar) - q.boxes['time-controls'].h); }).toBeLessThanOrEqual(1);
             const p = await railProbe(page);
             const bar = p.boxes['time-controls'];
+            expect(bar.h, 'it opened').toBeGreaterThan(shut.boxes['time-controls'].h + 20);
 
             expect(bar, 'bar present').not.toBeNull();
             // Top rail: the bar starts within 20px of #app's top edge and
@@ -147,6 +155,11 @@ test.describe('EarthView time bar — top rail', () => {
             // Nothing on the rail overlaps anything else.
             expect(p.overlaps, 'bar overlaps chrome').toEqual([]);
 
+            // Nor with the 316 px menu open beside it.
+            await page.locator('[data-minimize-btn="layer-panel"]').click();
+            await expect.poll(async () => (await railProbe(page)).boxes['layer-panel'].h).toBeGreaterThan(300);
+            await expect.poll(async () => (await railProbe(page)).overlaps).toEqual([]);
+
             // The bar fits its band — never clipped by #app's overflow.
             expect(bar.x, 'bar left inside #app').toBeGreaterThanOrEqual(p.app.x);
             expect(bar.r, 'bar right inside #app').toBeLessThanOrEqual(p.app.r);
@@ -157,22 +170,23 @@ test.describe('EarthView time bar — top rail', () => {
         });
     }
 
-    test('phone: bar fits the viewport and the verdict card starts below it', async ({ page }) => {
+    test('phone: bar fits the viewport and the EarthView pill starts below it', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await gotoEarth(page);
-        await page.waitForSelector('#ev-verdict-card', { timeout: 30_000 });
+        await page.waitForSelector('#evm-pill', { state: 'visible', timeout: 60_000 });
 
+        await page.locator('#tc-toggle').click();
+        await expect.poll(async () => { const q = await railProbe(page); return Math.abs(parseFloat(q.barVar) - q.boxes['time-controls'].h); }).toBeLessThanOrEqual(1);
         const p = await railProbe(page);
         const bar = p.boxes['time-controls'];
-        const card = p.boxes['ev-verdict-card'];
+        const card = p.boxes['evm-pill'];
 
         // The pre-move bug: 487px of bar inside a 390px viewport.
         expect(bar.x).toBeGreaterThanOrEqual(p.app.x);
         expect(bar.r).toBeLessThanOrEqual(p.app.r);
         expect(bar.w).toBeLessThanOrEqual(390);
 
-        // The card is the page's default dashboard and is full-width on a
-        // phone — it must start below the bar, not on top of it.
+        // The verdict's one line stands under the clock on a phone, not on it.
         expect(card).not.toBeNull();
         expect(card.y).toBeGreaterThanOrEqual(bar.b);
         expect(p.overlaps).toEqual([]);
@@ -184,6 +198,8 @@ test.describe('EarthView time bar — top rail', () => {
         // bar wraps to 114px and reaches the 110px-home panels below.
         await page.setViewportSize({ width: 900, height: 800 });
         await gotoEarth(page, '?verdict=0');
+        await page.locator('#tc-toggle').click();
+        await expect.poll(async () => { const q = await railProbe(page); return Math.abs(parseFloat(q.barVar) - q.boxes['time-controls'].h); }).toBeLessThanOrEqual(1);
         const p = await railProbe(page);
         expect(p.boxes['hud'], 'hud renders on the opt-out path').not.toBeNull();
         expect(p.overlaps).toEqual([]);
@@ -194,6 +210,8 @@ test.describe('EarthView time bar — top rail', () => {
     test('?verdict=0 phone: the full-width #hud moves below the bar', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await gotoEarth(page, '?verdict=0');
+        await page.locator('#tc-toggle').click();
+        await expect.poll(async () => { const q = await railProbe(page); return Math.abs(parseFloat(q.barVar) - q.boxes['time-controls'].h); }).toBeLessThanOrEqual(1);
         const p = await railProbe(page);
         expect(p.boxes['hud']).not.toBeNull();
         expect(p.boxes['hud'].y)

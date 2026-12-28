@@ -261,14 +261,14 @@ const CSS = `
 .ev-verdict-rph b{color:#c2d4ee;font-weight:600}
 .ev-verdict-rph i{font-style:normal;color:#5f7597}
 .ev-verdict-rnote{margin-top:8px;font-size:.6rem;line-height:1.45;color:#5f7597}
-html.theme-light .ev-verdict-rday{background:#fff;border-color:rgba(0,90,150,.16)}
-html.theme-light .ev-verdict-rp,html.theme-light .ev-verdict-rweek,html.theme-light .ev-verdict-rph b{color:#1d2b3a}
-html.theme-light .ev-verdict-rbar{background:rgba(31,111,208,.10)}
-html.theme-light .ev-verdict-rbar span{background:#1f6fd0}
-html.theme-light .ev-verdict-rbar i{background:#1d2b3a}
-html.theme-light .ev-verdict-rtri span[data-t="above"]{background:#1f6fd0}
-html.theme-light .ev-verdict-rtri span[data-t="below"]{background:#c47f12}
-html.theme-light .ev-verdict-rph,html.theme-light .ev-verdict-rnote,html.theme-light .ev-verdict-rwk,html.theme-light .ev-verdict-rdn{color:#4a5d72}
+html.theme-light:not(.evm-dark) .ev-verdict-rday{background:#fff;border-color:rgba(0,90,150,.16)}
+html.theme-light:not(.evm-dark) .ev-verdict-rp,html.theme-light:not(.evm-dark) .ev-verdict-rweek,html.theme-light:not(.evm-dark) .ev-verdict-rph b{color:#1d2b3a}
+html.theme-light:not(.evm-dark) .ev-verdict-rbar{background:rgba(31,111,208,.10)}
+html.theme-light:not(.evm-dark) .ev-verdict-rbar span{background:#1f6fd0}
+html.theme-light:not(.evm-dark) .ev-verdict-rbar i{background:#1d2b3a}
+html.theme-light:not(.evm-dark) .ev-verdict-rtri span[data-t="above"]{background:#1f6fd0}
+html.theme-light:not(.evm-dark) .ev-verdict-rtri span[data-t="below"]{background:#c47f12}
+html.theme-light:not(.evm-dark) .ev-verdict-rph,html.theme-light:not(.evm-dark) .ev-verdict-rnote,html.theme-light:not(.evm-dark) .ev-verdict-rwk,html.theme-light:not(.evm-dark) .ev-verdict-rdn{color:#4a5d72}
 
 /* moon strip */
 .ev-verdict-moonseq{display:flex;justify-content:space-between;align-items:center;padding:9px 26px 0;opacity:.85}
@@ -336,8 +336,70 @@ html.theme-light .ev-verdict-rph,html.theme-light .ev-verdict-rnote,html.theme-l
 .ev-verdict-card.ev-collapsed .ev-verdict-scroll{display:none}
 .ev-verdict-card.ev-collapsed .ev-verdict-pill{display:inline-flex;cursor:grab}
 
+/* Embedded: the Forecast tab of EarthView's menu (js/ev-menu.js). The menu is the
+   frame, 316 px wide; the card is its content. */
+.ev-verdict-card.ev-embedded{position:static;width:auto;max-height:none;background:none;border:0;border-radius:0;
+  box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible}
+.ev-embedded::before,.ev-embedded .ev-verdict-logo,.ev-embedded .ev-verdict-locline{display:none}
+.ev-embedded .ev-verdict-scroll{overflow:visible}
+.ev-embedded .ev-verdict-head{padding:2px 0 0;cursor:default;user-select:auto;-webkit-user-select:auto}
+.ev-embedded .ev-verdict-loc{font-family:inherit;font-size:.82rem;letter-spacing:0;text-transform:none}
+.ev-embedded .ev-verdict-loc small{font-family:inherit;font-size:.66rem;letter-spacing:0;color:#93a9bd;margin-top:1px}
+.ev-embedded .ev-verdict-time{color:#93a9bd;margin-top:0}
+.ev-embedded .ev-verdict-locrow{padding:0}
+.ev-embedded .ev-verdict-locbtns{margin-top:6px}
+.ev-embedded .ev-verdict-locbtn{flex:0 1 auto;min-height:28px;padding:4px 10px;border-color:rgba(150,200,235,.28);background:none;color:#c3d5e4;font-weight:500;letter-spacing:0}
+.ev-embedded .ev-verdict-locbtn.danger{border-color:rgba(150,200,235,.28);background:none;color:#a9c3d8}
+.ev-embedded .ev-verdict-verdict{padding:12px 0 2px}
+.ev-embedded .ev-verdict-vrow{gap:10px}
+.ev-embedded .ev-verdict-lamp{width:36px;height:36px;font-size:1.05rem}
+.ev-embedded .ev-verdict-word{font-family:inherit;font-size:1.18rem;font-weight:700;letter-spacing:0;text-transform:none;text-shadow:none}
+.ev-embedded .ev-verdict-sub{font-size:.74rem;color:#a9c3d8}
+.ev-embedded .ev-verdict-sentence{margin:9px 0 2px;font-size:.84rem;line-height:1.45}
+.ev-embedded .ev-verdict-sentence strong{text-shadow:none}
+.ev-embedded .ev-verdict-factors{grid-template-columns:repeat(3,1fr);gap:6px;padding:8px 0 0}
+.ev-embedded .ev-verdict-factor{display:grid;grid-template-columns:auto 1fr;column-gap:7px;min-height:44px;padding:5px 7px;text-align:left;align-items:center;
+  background:rgba(150,200,235,.08);border-color:rgba(150,200,235,.14)}
+.ev-embedded .ev-verdict-ficon{grid-row:1/4;margin:0}
+.ev-embedded .ev-verdict-fname,.ev-embedded .ev-verdict-fcat{font-family:inherit;font-size:.6rem;letter-spacing:0;text-transform:none;color:#a9c3d8;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-embedded .ev-verdict-fval{font-family:inherit;font-size:.74rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-embedded .ev-verdict-detail{margin:8px 0 0}
+.ev-embedded .ev-verdict-mini{font-family:inherit;font-size:.72rem;font-weight:600;letter-spacing:0;text-transform:none;color:#dbe9f4;text-shadow:none}
+.ev-embedded .ev-verdict-whint{letter-spacing:0;color:#93a9bd;font-weight:400}
+.ev-embedded :is(.ev-verdict-tgraph,.ev-verdict-week,.ev-verdict-rain,.ev-verdict-sky,.ev-verdict-stats){padding:10px 0 0}
+.ev-embedded .ev-verdict-tgraph svg{height:76px}
+.ev-embedded .ev-verdict-thead{flex-wrap:wrap}
+.ev-embedded .ev-verdict-divider{margin:12px 0 0;border-top-color:rgba(150,200,235,.18)}
+.ev-embedded .ev-verdict-wgrid{gap:3px}
+.ev-embedded .ev-verdict-dname{font-family:inherit;font-size:.62rem;letter-spacing:0;text-transform:none;color:#a9c3d8}
+.ev-embedded .ev-verdict-day{padding:6px 0;border-radius:8px}
+.ev-embedded .ev-verdict-dtemp small{color:#93a9bd}
+.ev-embedded .ev-verdict-moonseq{padding:7px 4px 0}
+.ev-embedded .ev-verdict-mday,.ev-embedded .ev-verdict-prov{color:#93a9bd}
+.ev-embedded :is(.ev-verdict-trange,.ev-verdict-rnote,.ev-verdict-rph,.ev-verdict-rph i,.ev-verdict-rwk,.ev-verdict-rdn,.ev-verdict-skydesc,.ev-verdict-stathdr small,.ev-verdict-statrow .k){color:#a9c3d8}
+.ev-embedded .ev-verdict-tgaxis{fill:#8fa5ba}
+.ev-embedded .ev-verdict-skyrow{padding:7px 9px;gap:9px}
+.ev-embedded .ev-verdict-statgrid{grid-template-columns:1fr}
+.ev-embedded .ev-verdict-setloc{margin:10px 0 2px}
+.ev-embedded .ev-verdict-actions{padding:12px 0 8px;gap:6px}
+.ev-embedded .ev-verdict-cta{min-height:36px;padding:7px 10px;font-family:inherit;font-size:.74rem;font-weight:700;letter-spacing:0;text-transform:none;box-shadow:none}
+.ev-embedded .ev-verdict-explore{min-height:36px;padding:7px 12px}
+.ev-embedded .ev-verdict-prov{padding:0 0 8px;font-family:inherit;font-size:.62rem}
+.ev-verdict-fold{border-top:1px solid rgba(150,200,235,.18);margin-top:10px;padding:0}
+.ev-verdict-fold+.ev-verdict-fold{margin-top:0}
+.ev-verdict-fold>summary{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer;font-size:.8rem;font-weight:600;color:#dbe9f4;list-style:none}
+.ev-verdict-fold>summary::-webkit-details-marker{display:none}
+.ev-verdict-fold>summary small{margin-left:auto;font-weight:400;font-size:.7rem;color:#a9c3d8}
+.ev-verdict-fold>summary::after{content:'▸';font-size:.6rem;color:#a9c3d8}
+.ev-verdict-fold[open]>summary::after{content:'▾'}
+.ev-verdict-fold[open]{padding-bottom:10px}
+.ev-verdict-fold>:is(.ev-verdict-rain,.ev-verdict-sky,.ev-verdict-stats){padding-top:0!important}
+.ev-verdict-fold>*>.ev-verdict-mini:first-child{display:none}
+html.theme-light:not(.evm-dark) .ev-verdict-fold>summary,html.theme-light:not(.evm-dark) .ev-embedded .ev-verdict-mini{color:#0d1b2e}
+html.theme-light:not(.evm-dark) .ev-embedded :is(small,.ev-verdict-time,.ev-verdict-sub,.ev-verdict-fname,.ev-verdict-fcat,.ev-verdict-dname,.ev-verdict-mday,.ev-verdict-prov,.ev-verdict-whint,.ev-verdict-trange,.ev-verdict-rnote,.ev-verdict-rph,.ev-verdict-rph i,.ev-verdict-rwk,.ev-verdict-rdn,.ev-verdict-skydesc,.ev-verdict-statrow .k,.ev-verdict-locbtn){color:#43566e}
+
 @media(max-width:640px){
-  .ev-verdict-card{top:64px;left:10px;right:10px;width:auto;max-height:calc(100dvh - 120px)}
+  .ev-verdict-card:not(.ev-embedded){top:64px;left:10px;right:10px;width:auto;max-height:calc(100dvh - 120px)}
   .ev-verdict-factors{grid-template-columns:repeat(3,1fr)}
   .ev-verdict-factor{min-height:70px;padding:10px 4px}
 }
@@ -345,155 +407,155 @@ html.theme-light .ev-verdict-rph,html.theme-light .ev-verdict-rnote,html.theme-l
   .ev-verdict-card *{animation:none!important;transition:none!important}
 }
 
-/* ── Light theme (html.theme-light — the site's daylight theme) ──────────
+/* ── Light theme (html.theme-light:not(.evm-dark) — the site's daylight theme) ──────────
    EarthView's light chrome is the --c-* palette in design-tokens.css plus
    earth.html's light rule overrides (frosted near-white panels, navy text,
    deep-cyan accents — the Layers and Storm Watch panels are the reference).
    COLOURS / BORDERS / SHADOWS ONLY: no geometry moves, so the drag wiring,
    the top-clearance (--ev-timebar-h) and the dark card are untouched.
-   Every state variant is restated because the html.theme-light prefix
+   Every state variant is restated because the html.theme-light:not(.evm-dark) prefix
    (0,2,1) outranks the dark variants' (0,2,0). The neon brights of the dark
    card (#2eff9e / #ffd23f / #ff3050 / #4ddbff / #8ff0ff) are under 2:1 on
    white, so each keeps its HUE but drops to a ≥4.5:1 shade; the glows that
    made them read on navy become hairline shadows. */
-html.theme-light .ev-verdict-card{
+html.theme-light:not(.evm-dark) .ev-verdict-card{
   background:linear-gradient(180deg,rgba(252,254,255,.96),rgba(234,241,250,.97));
   border-color:rgba(0,110,170,.24);color:#1f3047;
   box-shadow:0 10px 32px rgba(20,40,80,.16),inset 0 1px 0 rgba(255,255,255,.7)}
-html.theme-light .ev-verdict-logo{border-color:rgba(0,110,170,.28);box-shadow:0 2px 8px rgba(20,40,80,.18)}
-html.theme-light .ev-verdict-loc{color:#0d1b2e}
-html.theme-light .ev-verdict-loc small,
-html.theme-light .ev-verdict-time{color:#4d627e}
-html.theme-light .ev-verdict-min,
-html.theme-light .ev-verdict-dclose{border-color:rgba(0,110,170,.28);background:rgba(255,255,255,.85);color:#3e5573}
-html.theme-light .ev-verdict-min:hover,
-html.theme-light .ev-verdict-dclose:hover{border-color:rgba(0,110,170,.6);color:#0d1b2e}
+html.theme-light:not(.evm-dark) .ev-verdict-logo{border-color:rgba(0,110,170,.28);box-shadow:0 2px 8px rgba(20,40,80,.18)}
+html.theme-light:not(.evm-dark) .ev-verdict-loc{color:#0d1b2e}
+html.theme-light:not(.evm-dark) .ev-verdict-loc small,
+html.theme-light:not(.evm-dark) .ev-verdict-time{color:#4d627e}
+html.theme-light:not(.evm-dark) .ev-verdict-min,
+html.theme-light:not(.evm-dark) .ev-verdict-dclose{border-color:rgba(0,110,170,.28);background:rgba(255,255,255,.85);color:#3e5573}
+html.theme-light:not(.evm-dark) .ev-verdict-min:hover,
+html.theme-light:not(.evm-dark) .ev-verdict-dclose:hover{border-color:rgba(0,110,170,.6);color:#0d1b2e}
 
-html.theme-light .ev-verdict-locinput{border-color:rgba(0,110,170,.3);background:#fff;color:#0d1b2e}
-html.theme-light .ev-verdict-locinput::placeholder{color:#5b6d85}
-html.theme-light .ev-verdict-locinput:focus{border-color:rgba(0,110,170,.7);box-shadow:0 0 0 3px rgba(0,133,176,.14)}
-html.theme-light .ev-verdict-locgo{border-color:rgba(0,110,170,.35);background:rgba(0,133,176,.10);color:#006a91}
-html.theme-light .ev-verdict-locgo:hover{border-color:rgba(0,110,170,.7);color:#0d1b2e}
-html.theme-light .ev-verdict-locbtn{border-color:rgba(0,128,84,.38);background:rgba(0,146,106,.08);color:#00704a}
-html.theme-light .ev-verdict-locbtn:hover{filter:none;background:rgba(0,146,106,.15)}
-html.theme-light .ev-verdict-locbtn.danger{border-color:rgba(192,23,47,.35);background:rgba(192,23,47,.06);color:#b4233c}
-html.theme-light .ev-verdict-locbtn.danger:hover{background:rgba(192,23,47,.12)}
-html.theme-light .ev-verdict-locerr{color:#a81d33;background:rgba(192,23,47,.07);border-color:rgba(192,23,47,.3)}
+html.theme-light:not(.evm-dark) .ev-verdict-locinput{border-color:rgba(0,110,170,.3);background:#fff;color:#0d1b2e}
+html.theme-light:not(.evm-dark) .ev-verdict-locinput::placeholder{color:#5b6d85}
+html.theme-light:not(.evm-dark) .ev-verdict-locinput:focus{border-color:rgba(0,110,170,.7);box-shadow:0 0 0 3px rgba(0,133,176,.14)}
+html.theme-light:not(.evm-dark) .ev-verdict-locgo{border-color:rgba(0,110,170,.35);background:rgba(0,133,176,.10);color:#006a91}
+html.theme-light:not(.evm-dark) .ev-verdict-locgo:hover{border-color:rgba(0,110,170,.7);color:#0d1b2e}
+html.theme-light:not(.evm-dark) .ev-verdict-locbtn{border-color:rgba(0,128,84,.38);background:rgba(0,146,106,.08);color:#00704a}
+html.theme-light:not(.evm-dark) .ev-verdict-locbtn:hover{filter:none;background:rgba(0,146,106,.15)}
+html.theme-light:not(.evm-dark) .ev-verdict-locbtn.danger{border-color:rgba(192,23,47,.35);background:rgba(192,23,47,.06);color:#b4233c}
+html.theme-light:not(.evm-dark) .ev-verdict-locbtn.danger:hover{background:rgba(192,23,47,.12)}
+html.theme-light:not(.evm-dark) .ev-verdict-locerr{color:#a81d33;background:rgba(192,23,47,.07);border-color:rgba(192,23,47,.3)}
 
-html.theme-light .ev-verdict-statcard,
-html.theme-light .ev-verdict-factor,
-html.theme-light .ev-verdict-day,
-html.theme-light .ev-verdict-skyrow{background:rgba(255,255,255,.8);border-color:rgba(0,90,150,.14)}
-html.theme-light .ev-verdict-stathdr,
-html.theme-light .ev-verdict-skytitle,
-html.theme-light .ev-verdict-fval,
-html.theme-light .ev-verdict-pollutant b,
-html.theme-light .ev-verdict-trange b{color:#0d1b2e}
-html.theme-light .ev-verdict-stathdr small,
-html.theme-light .ev-verdict-statrow .k,
-html.theme-light .ev-verdict-fname,
-html.theme-light .ev-verdict-fcat,
-html.theme-light .ev-verdict-trange,
-html.theme-light .ev-verdict-dname,
-html.theme-light .ev-verdict-whint,
-html.theme-light .ev-verdict-skydesc,
-html.theme-light .ev-verdict-dempty,
-html.theme-light .ev-verdict-pollutant span{color:#4d627e}
-html.theme-light .ev-verdict-statrow .v,
-html.theme-light .ev-verdict-dtemp,
-html.theme-light .ev-verdict-best{color:#1f3047}
-html.theme-light .ev-verdict-dtemp small,
-html.theme-light .ev-verdict-mday,
-html.theme-light .ev-verdict-prov{color:#51657f}
-html.theme-light .ev-verdict-statclocks{background:rgba(255,255,255,.7);border-color:rgba(0,90,150,.12);color:#3e5573}
-html.theme-light .ev-verdict-statclocks b{color:#0d1b2e}
+html.theme-light:not(.evm-dark) .ev-verdict-statcard,
+html.theme-light:not(.evm-dark) .ev-verdict-factor,
+html.theme-light:not(.evm-dark) .ev-verdict-day,
+html.theme-light:not(.evm-dark) .ev-verdict-skyrow{background:rgba(255,255,255,.8);border-color:rgba(0,90,150,.14)}
+html.theme-light:not(.evm-dark) .ev-verdict-stathdr,
+html.theme-light:not(.evm-dark) .ev-verdict-skytitle,
+html.theme-light:not(.evm-dark) .ev-verdict-fval,
+html.theme-light:not(.evm-dark) .ev-verdict-pollutant b,
+html.theme-light:not(.evm-dark) .ev-verdict-trange b{color:#0d1b2e}
+html.theme-light:not(.evm-dark) .ev-verdict-stathdr small,
+html.theme-light:not(.evm-dark) .ev-verdict-statrow .k,
+html.theme-light:not(.evm-dark) .ev-verdict-fname,
+html.theme-light:not(.evm-dark) .ev-verdict-fcat,
+html.theme-light:not(.evm-dark) .ev-verdict-trange,
+html.theme-light:not(.evm-dark) .ev-verdict-dname,
+html.theme-light:not(.evm-dark) .ev-verdict-whint,
+html.theme-light:not(.evm-dark) .ev-verdict-skydesc,
+html.theme-light:not(.evm-dark) .ev-verdict-dempty,
+html.theme-light:not(.evm-dark) .ev-verdict-pollutant span{color:#4d627e}
+html.theme-light:not(.evm-dark) .ev-verdict-statrow .v,
+html.theme-light:not(.evm-dark) .ev-verdict-dtemp,
+html.theme-light:not(.evm-dark) .ev-verdict-best{color:#1f3047}
+html.theme-light:not(.evm-dark) .ev-verdict-dtemp small,
+html.theme-light:not(.evm-dark) .ev-verdict-mday,
+html.theme-light:not(.evm-dark) .ev-verdict-prov{color:#51657f}
+html.theme-light:not(.evm-dark) .ev-verdict-statclocks{background:rgba(255,255,255,.7);border-color:rgba(0,90,150,.12);color:#3e5573}
+html.theme-light:not(.evm-dark) .ev-verdict-statclocks b{color:#0d1b2e}
 
-html.theme-light .ev-verdict-lamp{border-color:rgba(0,128,84,.5);background:rgba(0,146,106,.10);
+html.theme-light:not(.evm-dark) .ev-verdict-lamp{border-color:rgba(0,128,84,.5);background:rgba(0,146,106,.10);
   box-shadow:0 0 0 4px rgba(0,146,106,.07),0 4px 14px rgba(0,128,84,.18)}
-html.theme-light .ev-verdict-lamp.warn{border-color:rgba(160,112,0,.55);background:rgba(220,160,0,.12);
+html.theme-light:not(.evm-dark) .ev-verdict-lamp.warn{border-color:rgba(160,112,0,.55);background:rgba(220,160,0,.12);
   box-shadow:0 0 0 4px rgba(220,160,0,.08),0 4px 14px rgba(160,112,0,.18)}
-html.theme-light .ev-verdict-lamp.danger{border-color:rgba(192,23,47,.5);background:rgba(192,23,47,.08);
+html.theme-light:not(.evm-dark) .ev-verdict-lamp.danger{border-color:rgba(192,23,47,.5);background:rgba(192,23,47,.08);
   box-shadow:0 0 0 4px rgba(192,23,47,.06),0 4px 14px rgba(192,23,47,.18)}
-html.theme-light .ev-verdict-word{color:#00704a;text-shadow:none}
-html.theme-light .ev-verdict-word.warn{color:#7d5800;text-shadow:none}
-html.theme-light .ev-verdict-word.danger{color:#b8152d;text-shadow:none}
-html.theme-light .ev-verdict-sub{color:#3e5573}
-html.theme-light .ev-verdict-sentence{color:#0d1b2e}
-html.theme-light .ev-verdict-sentence strong{color:#006a91;text-shadow:none}
+html.theme-light:not(.evm-dark) .ev-verdict-word{color:#00704a;text-shadow:none}
+html.theme-light:not(.evm-dark) .ev-verdict-word.warn{color:#7d5800;text-shadow:none}
+html.theme-light:not(.evm-dark) .ev-verdict-word.danger{color:#b8152d;text-shadow:none}
+html.theme-light:not(.evm-dark) .ev-verdict-sub{color:#3e5573}
+html.theme-light:not(.evm-dark) .ev-verdict-sentence{color:#0d1b2e}
+html.theme-light:not(.evm-dark) .ev-verdict-sentence strong{color:#006a91;text-shadow:none}
 
-html.theme-light .ev-verdict-factor.help{border-color:rgba(0,128,84,.42)}
-html.theme-light .ev-verdict-factor.watch{border-color:rgba(176,100,0,.45)}
-html.theme-light .ev-verdict-factor.block{border-color:rgba(192,23,47,.45)}
-html.theme-light .ev-verdict-factor.help .ev-verdict-fval{color:#00704a}
-html.theme-light .ev-verdict-factor.watch .ev-verdict-fval{color:#8f4c00}
-html.theme-light .ev-verdict-factor.block .ev-verdict-fval{color:#b8152d}
-html.theme-light .ev-verdict-factor.sel{border-color:rgba(0,110,170,.65);background:rgba(0,133,176,.10);
+html.theme-light:not(.evm-dark) .ev-verdict-factor.help{border-color:rgba(0,128,84,.42)}
+html.theme-light:not(.evm-dark) .ev-verdict-factor.watch{border-color:rgba(176,100,0,.45)}
+html.theme-light:not(.evm-dark) .ev-verdict-factor.block{border-color:rgba(192,23,47,.45)}
+html.theme-light:not(.evm-dark) .ev-verdict-factor.help .ev-verdict-fval{color:#00704a}
+html.theme-light:not(.evm-dark) .ev-verdict-factor.watch .ev-verdict-fval{color:#8f4c00}
+html.theme-light:not(.evm-dark) .ev-verdict-factor.block .ev-verdict-fval{color:#b8152d}
+html.theme-light:not(.evm-dark) .ev-verdict-factor.sel{border-color:rgba(0,110,170,.65);background:rgba(0,133,176,.10);
   box-shadow:0 0 0 3px rgba(0,133,176,.10)}
 
-html.theme-light .ev-verdict-detail{border-color:rgba(0,110,170,.22);background:rgba(255,255,255,.75)}
-html.theme-light .ev-verdict-dsum{color:#3e5573}
-html.theme-light .ev-verdict-pollution{border-top-color:rgba(0,90,150,.14)}
-html.theme-light .ev-verdict-pollutant{background:rgba(0,133,176,.06);border-color:rgba(0,90,150,.12)}
-html.theme-light .ev-verdict-pollution-note{color:#8f4c00}
+html.theme-light:not(.evm-dark) .ev-verdict-detail{border-color:rgba(0,110,170,.22);background:rgba(255,255,255,.75)}
+html.theme-light:not(.evm-dark) .ev-verdict-dsum{color:#3e5573}
+html.theme-light:not(.evm-dark) .ev-verdict-pollution{border-top-color:rgba(0,90,150,.14)}
+html.theme-light:not(.evm-dark) .ev-verdict-pollutant{background:rgba(0,133,176,.06);border-color:rgba(0,90,150,.12)}
+html.theme-light:not(.evm-dark) .ev-verdict-pollution-note{color:#8f4c00}
 
-html.theme-light .ev-verdict-mini{color:#006a91;text-shadow:none}
-html.theme-light .ev-verdict-whint{text-shadow:none}
-html.theme-light .ev-verdict-tgaxis{fill:#51657f}
-html.theme-light .ev-verdict-tglab{fill:#1f3047}
-html.theme-light .ev-verdict-divider{border-top-color:rgba(0,90,150,.15)}
+html.theme-light:not(.evm-dark) .ev-verdict-mini{color:#006a91;text-shadow:none}
+html.theme-light:not(.evm-dark) .ev-verdict-whint{text-shadow:none}
+html.theme-light:not(.evm-dark) .ev-verdict-tgaxis{fill:#51657f}
+html.theme-light:not(.evm-dark) .ev-verdict-tglab{fill:#1f3047}
+html.theme-light:not(.evm-dark) .ev-verdict-divider{border-top-color:rgba(0,90,150,.15)}
 /* The charts' SVG carries presentation attributes (fill=/stroke=/stop-color=),
    which any CSS rule outranks — re-ink the dark-tuned ones by value. */
-html.theme-light .ev-verdict-card svg rect[fill^="rgba(3,10,26"]{fill:rgba(40,70,120,.08)}
-html.theme-light .ev-verdict-card svg line[stroke^="rgba(77,219,255"]{stroke:rgba(0,90,150,.14)}
-html.theme-light .ev-verdict-card svg line[stroke^="rgba(143,240,255"]{stroke:rgba(0,106,145,.45)}
-html.theme-light .ev-verdict-card svg circle[fill="#8ff0ff"]{fill:#0088b8;filter:none}
-html.theme-light .ev-verdict-card svg circle[fill="#2eff9e"]{fill:#009a63}
-html.theme-light #ev-verdict-tline stop:nth-of-type(1),
-html.theme-light #ev-verdict-dline stop:nth-of-type(1){stop-color:#0088b8}
-html.theme-light #ev-verdict-tline stop:nth-of-type(2),
-html.theme-light #ev-verdict-dline stop:nth-of-type(2){stop-color:#1f6fd0}
-html.theme-light #ev-verdict-tline stop:nth-of-type(3),
-html.theme-light #ev-verdict-dline stop:nth-of-type(3){stop-color:#009a63}
-html.theme-light #ev-verdict-tfill stop:nth-of-type(2),
-html.theme-light #ev-verdict-dfill stop:nth-of-type(2){stop-color:#009a63}
+html.theme-light:not(.evm-dark) .ev-verdict-card svg rect[fill^="rgba(3,10,26"]{fill:rgba(40,70,120,.08)}
+html.theme-light:not(.evm-dark) .ev-verdict-card svg line[stroke^="rgba(77,219,255"]{stroke:rgba(0,90,150,.14)}
+html.theme-light:not(.evm-dark) .ev-verdict-card svg line[stroke^="rgba(143,240,255"]{stroke:rgba(0,106,145,.45)}
+html.theme-light:not(.evm-dark) .ev-verdict-card svg circle[fill="#8ff0ff"]{fill:#0088b8;filter:none}
+html.theme-light:not(.evm-dark) .ev-verdict-card svg circle[fill="#2eff9e"]{fill:#009a63}
+html.theme-light:not(.evm-dark) #ev-verdict-tline stop:nth-of-type(1),
+html.theme-light:not(.evm-dark) #ev-verdict-dline stop:nth-of-type(1){stop-color:#0088b8}
+html.theme-light:not(.evm-dark) #ev-verdict-tline stop:nth-of-type(2),
+html.theme-light:not(.evm-dark) #ev-verdict-dline stop:nth-of-type(2){stop-color:#1f6fd0}
+html.theme-light:not(.evm-dark) #ev-verdict-tline stop:nth-of-type(3),
+html.theme-light:not(.evm-dark) #ev-verdict-dline stop:nth-of-type(3){stop-color:#009a63}
+html.theme-light:not(.evm-dark) #ev-verdict-tfill stop:nth-of-type(2),
+html.theme-light:not(.evm-dark) #ev-verdict-dfill stop:nth-of-type(2){stop-color:#009a63}
 
-html.theme-light .ev-verdict-day:hover{border-color:rgba(0,110,170,.5)}
-html.theme-light .ev-verdict-day.best{border-color:rgba(0,128,84,.5);box-shadow:0 0 0 3px rgba(0,146,106,.10)}
-html.theme-light .ev-verdict-pip.on{background:#1f6fd0;box-shadow:none}
-html.theme-light .ev-verdict-pip.hot{background:#009a63;box-shadow:none}
-html.theme-light .ev-verdict-pip.off{background:#8898a8}
-html.theme-light .ev-verdict-best{background:rgba(0,146,106,.07);border-color:rgba(0,128,84,.3)}
-html.theme-light .ev-verdict-best strong{color:#00704a}
+html.theme-light:not(.evm-dark) .ev-verdict-day:hover{border-color:rgba(0,110,170,.5)}
+html.theme-light:not(.evm-dark) .ev-verdict-day.best{border-color:rgba(0,128,84,.5);box-shadow:0 0 0 3px rgba(0,146,106,.10)}
+html.theme-light:not(.evm-dark) .ev-verdict-pip.on{background:#1f6fd0;box-shadow:none}
+html.theme-light:not(.evm-dark) .ev-verdict-pip.hot{background:#009a63;box-shadow:none}
+html.theme-light:not(.evm-dark) .ev-verdict-pip.off{background:#8898a8}
+html.theme-light:not(.evm-dark) .ev-verdict-best{background:rgba(0,146,106,.07);border-color:rgba(0,128,84,.3)}
+html.theme-light:not(.evm-dark) .ev-verdict-best strong{color:#00704a}
 
-html.theme-light .ev-verdict-moonseq{opacity:1}
-html.theme-light .ev-verdict-mglyph{filter:grayscale(.2) drop-shadow(0 0 1px rgba(20,40,80,.35))}
-html.theme-light .ev-verdict-moon.today .ev-verdict-mglyph{filter:drop-shadow(0 0 3px rgba(0,106,145,.6))}
-html.theme-light .ev-verdict-moon.today .ev-verdict-mday{color:#006a91}
-html.theme-light .ev-verdict-moon.mark .ev-verdict-mday{color:#3e5573}
+html.theme-light:not(.evm-dark) .ev-verdict-moonseq{opacity:1}
+html.theme-light:not(.evm-dark) .ev-verdict-mglyph{filter:grayscale(.2) drop-shadow(0 0 1px rgba(20,40,80,.35))}
+html.theme-light:not(.evm-dark) .ev-verdict-moon.today .ev-verdict-mglyph{filter:drop-shadow(0 0 3px rgba(0,106,145,.6))}
+html.theme-light:not(.evm-dark) .ev-verdict-moon.today .ev-verdict-mday{color:#006a91}
+html.theme-light:not(.evm-dark) .ev-verdict-moon.mark .ev-verdict-mday{color:#3e5573}
 
-html.theme-light .ev-verdict-dot{background:#8898a8}
-html.theme-light .ev-verdict-dot.go{background:#00a36a;box-shadow:0 0 0 3px rgba(0,163,106,.18)}
-html.theme-light .ev-verdict-dot.maybe{background:#d9a300;box-shadow:0 0 0 3px rgba(217,163,0,.2)}
-html.theme-light .ev-verdict-skywhen{color:#006a91}
+html.theme-light:not(.evm-dark) .ev-verdict-dot{background:#8898a8}
+html.theme-light:not(.evm-dark) .ev-verdict-dot.go{background:#00a36a;box-shadow:0 0 0 3px rgba(0,163,106,.18)}
+html.theme-light:not(.evm-dark) .ev-verdict-dot.maybe{background:#d9a300;box-shadow:0 0 0 3px rgba(217,163,0,.2)}
+html.theme-light:not(.evm-dark) .ev-verdict-skywhen{color:#006a91}
 
-html.theme-light .ev-verdict-cta{box-shadow:0 4px 14px rgba(31,111,208,.28)}
-html.theme-light .ev-verdict-explore{background:#fff;border-color:rgba(10,40,80,.2);color:#1f3047}
-html.theme-light .ev-verdict-explore:hover{background:rgba(0,133,176,.08)}
-html.theme-light .ev-verdict-live{background:#00a36a;box-shadow:none}
-html.theme-light .ev-verdict-live.stale{background:#d98a00;box-shadow:none}
+html.theme-light:not(.evm-dark) .ev-verdict-cta{box-shadow:0 4px 14px rgba(31,111,208,.28)}
+html.theme-light:not(.evm-dark) .ev-verdict-explore{background:#fff;border-color:rgba(10,40,80,.2);color:#1f3047}
+html.theme-light:not(.evm-dark) .ev-verdict-explore:hover{background:rgba(0,133,176,.08)}
+html.theme-light:not(.evm-dark) .ev-verdict-live{background:#00a36a;box-shadow:none}
+html.theme-light:not(.evm-dark) .ev-verdict-live.stale{background:#d98a00;box-shadow:none}
 
-html.theme-light .ev-verdict-setloc{border-color:rgba(0,110,170,.4);background:rgba(0,133,176,.06);color:#1f3047}
-html.theme-light .ev-verdict-setloc button{border-color:rgba(0,110,170,.45);background:#fff;color:#006a91}
+html.theme-light:not(.evm-dark) .ev-verdict-setloc{border-color:rgba(0,110,170,.4);background:rgba(0,133,176,.06);color:#1f3047}
+html.theme-light:not(.evm-dark) .ev-verdict-setloc button{border-color:rgba(0,110,170,.45);background:#fff;color:#006a91}
 
-html.theme-light .ev-verdict-pill{border-color:rgba(0,110,170,.32);
+html.theme-light:not(.evm-dark) .ev-verdict-pill{border-color:rgba(0,110,170,.32);
   background:linear-gradient(180deg,rgba(252,254,255,.97),rgba(234,241,250,.98));color:#1f3047;
   box-shadow:0 6px 20px rgba(20,40,80,.18)}
-html.theme-light .ev-verdict-pill-logo{border-color:rgba(0,110,170,.32);box-shadow:0 2px 6px rgba(20,40,80,.2)}
-html.theme-light .ev-verdict-pill b{
+html.theme-light:not(.evm-dark) .ev-verdict-pill-logo{border-color:rgba(0,110,170,.32);box-shadow:0 2px 6px rgba(20,40,80,.2)}
+html.theme-light:not(.evm-dark) .ev-verdict-pill b{
   background:linear-gradient(100deg,#0078a8 0%,#1f5fc0 40%,#007a8a 65%,#00704a 100%);
   -webkit-background-clip:text;background-clip:text}
 /* Collapsed: the container goes chrome-less exactly as in dark mode. */
-html.theme-light .ev-verdict-card.ev-collapsed{background:none;border:none;box-shadow:none}`;
+html.theme-light:not(.evm-dark) .ev-verdict-card.ev-collapsed{background:none;border:none;box-shadow:none}`;
 
 function ensureStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -556,6 +618,11 @@ export class VerdictCard {
      *                                       auto-rotation on arrival
      * @param {Function} [deps.getSavedLocations] () => [{city, lat, lon, …}]
      * @param {string}   [deps.flagSource]   'query' | 'ls' | 'default' (telemetry)
+     * @param {boolean}  [deps.embedded]     the card is the Forecast tab of EarthView's menu
+     *                                       (js/ev-menu.js): no frame, no drag, no pill — the menu
+     *                                       has the header, the search box and the folding
+     * @param {Function} [deps.onStatus]     (text, 'ok'|'warn'|'danger') => void — the one-line verdict
+     * @param {Function} [deps.onExplore]    () => void — "Explore ›" (embedded: fold the menu)
      */
     constructor(hostEl, deps = {}) {
         this._host = hostEl;
@@ -570,10 +637,13 @@ export class VerdictCard {
         this._iss = { key: null, at: 0, passes: null };
         this._listeners = [];
         this._detailChip = null;     // open chip-detail graph id (session-only)
-        this._collapsed = false;
+        this._collapsed = true;      // opens as the pill; the reader's own choice is remembered
         this._dayView = null;        // full-screen day forecast (lazy)
         this._rain = null;           // RainOutlook (js/verdict-rain.js), imported after first paint
-        try { this._collapsed = localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { /* default open */ }
+        this._embedded = !!deps.embedded;
+        this._folds = new Set();     // embedded: which of the longer sections are open (this visit)
+        if (this._embedded) this._collapsed = false;
+        else try { this._collapsed = localStorage.getItem(COLLAPSE_KEY) !== '0'; } catch { /* default: pill */ }
 
         ensureStyles();
         this._mount();
@@ -639,6 +709,17 @@ export class VerdictCard {
         this._host.appendChild(card);
         this._card = card;
         this._body = card.querySelector('[data-ev="body"]');
+        if (this._embedded) {
+            card.classList.add('ev-embedded');
+            card.querySelector('.ev-verdict-head').classList.remove('panel-header');   // the menu's header drags and folds, not this
+            card.querySelector('[data-ev="pill"]').remove();
+            card.querySelector('[data-ev="collapse"]').remove();
+            // The body is rebuilt on every refresh; what the reader opened stays open.
+            this._body.addEventListener('toggle', (e) => {
+                const id = e.target.dataset?.evFold;
+                if (id) this._folds[e.target.open ? 'add' : 'delete'](id);
+            }, true);
+        }
 
         // Drag: same machinery as every other panel (pointer events → touch
         // included; position persisted under earth-panel-pos-ev-verdict-card).
@@ -650,13 +731,15 @@ export class VerdictCard {
         // above storm-watch/loc-panel by default (z70), but once a user
         // raises one of THOSE, grabbing the card must be able to take the
         // top spot back.
-        makePanelDraggable(card, { raiseOnGrab: true });
-        makePanelDraggable(card, { handle: card.querySelector('[data-ev="pill"]'), raiseOnGrab: true });
-        const head = card.querySelector('.ev-verdict-head');
-        head.addEventListener('dblclick', (ev) => {
-            if (ev.target.closest('.panel-btn')) return;
-            resetPanelPosition(card);
-        });
+        if (!this._embedded) {
+            makePanelDraggable(card, { raiseOnGrab: true });
+            makePanelDraggable(card, { handle: card.querySelector('[data-ev="pill"]'), raiseOnGrab: true });
+            const head = card.querySelector('.ev-verdict-head');
+            head.addEventListener('dblclick', (ev) => {
+                if (ev.target.closest('.panel-btn')) return;
+                resetPanelPosition(card);
+            });
+        }
 
         // Track pointer activity so a data refresh never replaces DOM
         // mid-gesture (would break pointer capture / scrolling).
@@ -668,8 +751,8 @@ export class VerdictCard {
         card.addEventListener('pointerup', release);
         card.addEventListener('pointercancel', release);
 
-        card.querySelector('[data-ev="collapse"]').addEventListener('click', () => this._setCollapsed(true, 'collapse_btn'));
-        card.querySelector('[data-ev="pill"]').addEventListener('click', () => this._setCollapsed(false, 'pill'));
+        card.querySelector('[data-ev="collapse"]')?.addEventListener('click', () => this._setCollapsed(true, 'collapse_btn'));
+        card.querySelector('[data-ev="pill"]')?.addEventListener('click', () => this._setCollapsed(false, 'pill'));
 
         // Location editor (stable row — lives outside the re-rendered body
         // so a data refresh never eats a half-typed query).
@@ -711,6 +794,24 @@ export class VerdictCard {
     }
 
     // ── Location editor ─────────────────────────────────────────────────────
+
+    /**
+     * The menu's search box hands a place over: text goes to the geocoder, a
+     * place already known is used as it is. Same path as the card's own box.
+     * @throws when the lookup fails — the caller says so
+     */
+    async searchPlace(place) {
+        let loc = place, source = 'known';
+        if (typeof place === 'string') {
+            const hit = this._savedMatch(place);
+            loc = hit ? { lat: hit.lat, lon: hit.lon, city: hit.city || hit.name, displayName: hit.displayName || hit.city || hit.name } : await this._deps.searchLocation?.(place);
+            source = hit ? 'saved' : 'search';
+            if (loc && hit) this._deps.setLocation?.(loc);
+        } else this._deps.setLocation?.(loc);
+        if (!loc) throw new Error('No place by that name');
+        this._deps.flyTo?.(loc);
+        record('loc_set', { source });
+    }
 
     /** Exact-name match against the saved-locations list (datalist pick). */
     _savedMatch(q) {
@@ -971,8 +1072,9 @@ export class VerdictCard {
             ? `${fmtCoord(inputs.loc.lat, 'N', 'S')} · ${fmtCoord(inputs.loc.lon, 'E', 'W')} · saved location`
             : 'set a location to personalise';
         this._syncLocRow(safe(() => this._deps.getLocation?.()) || null);
-        card.querySelector('[data-ev="pill-word"]').textContent =
-            this._pillWord(model, inputs);
+        const word = card.querySelector('[data-ev="pill-word"]');
+        if (word) word.textContent = this._pillWord(model, inputs);
+        this._deps.onStatus?.(this._pillWord(model, inputs), model.lamp);
 
         const strong = model.sentence.match(/^\*\*(.+?)\*\*(.*)$/s);
         const sentenceHtml = strong
@@ -1028,14 +1130,15 @@ export class VerdictCard {
             parts.push(this._renderWeek(model, tz));
         }
 
+        // Embedded in the menu the longer sections fold to one line each.
+        const section = (id, title, hint, html) => {
+            if (this._embedded) parts.push(`<details class="ev-verdict-fold" data-ev-fold="${id}"${this._folds.has(id) ? ' open' : ''}><summary>${title}<small>${hint}</small></summary>${html}</details>`);
+            else parts.push('<hr class="ev-verdict-divider">', html);
+        };
         const rain = this._renderRain(inputs);
-        if (rain) {
-            parts.push('<hr class="ev-verdict-divider">');
-            parts.push(rain);
-        }
+        if (rain) section('rain', 'Rain odds', '10 days, 4 weeks', rain);
 
-        parts.push('<hr class="ev-verdict-divider">');
-        parts.push(`
+        section('sky', 'Tonight’s sky', model.skyEvents.some((e) => e.state === 'go') ? 'something to see' : 'aurora, ISS', `
         <div class="ev-verdict-sky">
             <div class="ev-verdict-mini">Tonight's sky</div>
             <div class="ev-verdict-skyrows">
@@ -1052,10 +1155,7 @@ export class VerdictCard {
         </div>`);
 
         const stats = this._renderStats(inputs);
-        if (stats) {
-            parts.push('<hr class="ev-verdict-divider">');
-            parts.push(stats);
-        }
+        if (stats) section('stats', 'Sun, ISS and clocks', 'here', stats);
 
         const ctaContext = model.skyEvents[0].state !== 'no' ? 'aurora'
             : model.skyEvents[1].state === 'go' ? 'iss' : 'aurora';
@@ -1649,9 +1749,11 @@ export class VerdictCard {
                 break;
             }
             case 'explore':
-                this._setCollapsed(true, 'explore');
+                if (this._embedded) { record('explore', { source: 'explore' }); this._deps.onExplore?.(); }
+                else this._setCollapsed(true, 'explore');
                 break;
             case 'setloc': {
+                if (this._deps.onSetLocation) { this._deps.onSetLocation(); record('set_location_prompt'); break; }
                 // The card owns the location editor now — jump to its own
                 // input instead of the retired standalone #loc-panel.
                 this._locInput?.focus();

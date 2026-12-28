@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-    planRegionalDetail, ladderSpanDeg, discCoversBounds, boundsNeedPolarFill,
+    planRegionalDetail, ladderSpanDeg, discCoversBounds, discOwnsBounds,
     MosaicAccumulator, GLOBAL_BOUNDS, REGIONAL_DETAIL, SAT_DETAIL_GLSL, discWeight,
 } from '../js/cloud-mosaic-core.js';
 import { GEO_GLSL } from '../js/geo/coords.glsl.js';
@@ -108,9 +108,10 @@ for (const [lat, lon, sLat, sLon] of [[38, -98, 13, 29], [-33, 151, 8, 11], [62,
     const kansas = planRegionalDetail(fp(38, -98, 13, 29)).bounds;
     ok(discCoversBounds(kansas, -75.2) && discCoversBounds(kansas, -137.2), 'GOES-East and -West both see Kansas');
     ok(!discCoversBounds(kansas, 140.7), 'Himawari cannot see Kansas — not fetched');
-    ok(!boundsNeedPolarFill(kansas), 'no polar fill for mid-latitudes');
+    ok(discOwnsBounds(kansas, -75.2), 'GOES-East fills Kansas alone: no polar pass fetched');
     const norway = planRegionalDetail(fp(66, 10, 20, 50)).bounds;
-    ok(boundsNeedPolarFill(norway), 'the polar fill joins poleward of 55°');
+    ok(![-75.2, -137.2, 140.7].some((l) => discOwnsBounds(norway, l)), 'no disc owns Norway: the polar passes join');
+    ok(!discOwnsBounds(kansas, null), 'a source with no disc owns nothing');
     ok(discCoversBounds(kansas, null), 'a source with no disc (fill) always qualifies');
 }
 

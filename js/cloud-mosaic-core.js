@@ -35,7 +35,8 @@
  * channel IS cloud fraction (linear, no sRGB) and alpha IS confidence.
  *
  * Exports:
- *   productKind(layerId)                  → 'ir' | 'geocolor' | 'cot' | 'truecolor'
+ *   productKind(layerId)                  → 'ir' | 'viirs' | 'geocolor' | 'cot' | 'truecolor'
+ *                                           (infrared decodes in js/ir-brightness.js)
  *   cloudinessFromPixel(r,g,b,a,kind,out) → writes [cloudiness, confidence] into out
  *   discWeight(cosLat, dLonDeg)           → feathered geostationary view weight
  *   MosaicAccumulator                     → two-tier (primary/fill) weighted compositor
@@ -49,6 +50,7 @@
  */
 
 import { encodeAgeCode } from './cloud-time.js';
+import { decodeRow, mendRow, clearSkyAt, clearSkyGrid, cloudinessFromContrast, irPaletteOf } from './ir-brightness.js';
 
 // ── Product classification ───────────────────────────────────────────────────
 // Layer IDs are the only reliable signal for how to decode a snapshot's
@@ -57,7 +59,8 @@ import { encodeAgeCode } from './cloud-time.js';
 export function productKind(layerId) {
     const id = String(layerId || '');
     if (/GeoColor/i.test(id))                     return 'geocolor';
-    if (/Brightness_Temperature|Infrared/i.test(id)) return 'ir';
+    const ir = irPaletteOf(id);
+    if (ir) return ir === 'viirs' ? 'viirs' : 'ir';
     if (/Cloud_Optical_Thickness/i.test(id))      return 'cot';
     return 'truecolor';
 }
@@ -65,12 +68,8 @@ export function productKind(layerId) {
 // Decode calibration, per product family. Grouped here so a recalibration
 // (e.g. GIBS changes an IR palette) is a one-line diff verified by tests.
 export const PRODUCT_PARAMS = {
-    // IR brightness temperature, classic display convention: cold = bright.
-    // Surface (280–320 K) sits in the dark half of the ramp, opaque deep
-    // convection near the top. Works identically day and night — which is
-    // why IR is preferred over GeoColor for every region (no baked-in
-    // day/night terminator edge inside the imagery).
-    ir:        { lumClear: 0.30, lumOvercast: 0.82, confScale: 1.00 },
+    // Infrared has no entry here: its colours are turned back into kelvin
+    // (js/ir-brightness.js) and compared with the ground in finalize().
     // GeoColor: true-colour by day, blue-tinted IR + city lights by night.
     // Clouds are bright AND unsaturated; deserts/snowfields are bright but
     // saturated, so saturation gates the luminance signal. This is an
@@ -192,6 +191,8 @@ export function discWeight(cosLat, dLonDeg) {
 // with a smooth crossfade, so a stale daily pixel can never dilute a fresh
 // disc pixel (a straight weighted mean would have pulled every disc value
 // toward yesterday's MODIS by ~30%).
+const IR_FILL_CONF = 0.92;          // a VIIRS look is a measurement, up to ~half a day old
+const isInfrared = (kind) => kind === 'ir' || kind === 'viirs';
 const PRIMARY_SATURATION = 0.6;   // primary weight at which fill is fully masked
 
 /** The whole-globe grid every mosaic used before regional detail existed. */
@@ -219,12 +220,12 @@ export class MosaicAccumulator {
         this._pw  = new Float32Array(n);   // primary Σw
         this._fcw = new Float32Array(n);   // fill Σ(cloudiness·w)
         this._fw  = new Float32Array(n);   // fill Σw
-        // IR top-coldness accumulation (Phase 2.3) — only 'ir' products
-        // contribute, tier-agnostic (a weighted mean across every IR disc
-        // that saw the pixel). Feeds the output's B channel as the
-        // cloud-top-height proxy; see IR_BT_WARM_K / cloudTopHeightKm.
-        this._bcw = new Float32Array(n);   // Σ(coldness·w), IR only
-        this._bw  = new Float32Array(n);   // Σw, IR only
+        // Infrared: kelvin, not cloudiness (see _addInfraredRows). The blended
+        // temperature also fills the output's B channel (cloud-top height).
+        this._pkw   = new Float32Array(n);   // primary Σ(K·w)
+        this._pirw  = new Float32Array(n);   // primary Σw, infrared only
+        this._fkw   = new Float32Array(n);   // fill Σ(K·w)
+        this._firw  = new Float32Array(n);   // fill Σw, infrared only
         // Disc AGE accumulation (Phase 0.6): Σ(ageMin·w) over PRIMARY discs,
         // normalised by the primary weight sum at finalize and written to G
         // so the shaders can advect each disc by its own lead
@@ -260,18 +261,14 @@ export class MosaicAccumulator {
      *                                   the NEWEST primary disc (Phase 0.6);
      *                                   accumulated for the primary tier only
      */
-    addRegionRows(rgba, kind, subLonDeg, tier, rowStart, rowEnd, ageMin = 0) {
+    addRegionRows(rgba, kind, subLonDeg, tier, rowStart, rowEnd, ageMin = 0, lookW = null) {
         const { width } = this;
         const primary = tier === 'primary';
         const cw = primary ? this._pcw : this._fcw;
         const w  = primary ? this._pw  : this._fw;
         const acw = this._acw;
         const age = primary && Number.isFinite(ageMin) && ageMin > 0 ? ageMin : 0;
-        // IR luminance IS a brightness-temperature axis, so the decoded
-        // cloudiness doubles as the top-coldness sample (see the CTH block
-        // in the constructor). Other product families carry no BT signal.
-        const isIR = kind === 'ir';
-        const bcw = this._bcw, bw = this._bw;
+        if (isInfrared(kind)) return this._addInfraredRows(rgba, kind, subLonDeg, primary, rowStart, rowEnd, age, lookW);
         const px = [0, 0];
         for (let j = rowStart; j < rowEnd; j++) {
             const cosLat = this._cosLat[j];
@@ -290,17 +287,91 @@ export class MosaicAccumulator {
                 cw[idx] += px[0] * weight;
                 w[idx]  += weight;
                 if (age > 0) acw[idx] += age * weight;
-                if (isIR) {
-                    bcw[idx] += px[0] * weight;
-                    bw[idx]  += weight;
+            }
+        }
+    }
+
+    // Infrared keeps TEMPERATURE, not cloudiness: whether a pixel is cloud
+    // depends on the ground, which is only known once every source is in.
+    // Primary discs average by weight. Fill passes are ~12 h apart, so they are
+    // weighted by `lookW(lon)` (lookWeight: the newest one dominates) — a plain
+    // mean of a storm and where it was half a day earlier is two half-storms.
+    _addInfraredRows(rgba, kind, subLonDeg, primary, rowStart, rowEnd, age, lookW) {
+        const { width } = this;
+        const palette = kind === 'viirs' ? 'viirs' : 'abi';
+        const disc = subLonDeg !== null && subLonDeg !== undefined;
+        const row = () => new Float32Array(width), mended = row();
+        let up = null, cur = null, down = null;
+        const read = (j, out) => (j < 0 || j >= this.height ? null : decodeRow(palette, rgba, width, j, out));
+        const look = primary ? null : Float32Array.from(this._lon, (lon) => lookW ? lookW(lon) : 1);
+        for (let j = rowStart; j < rowEnd; j++) {
+            const cosLat = this._cosLat[j];
+            let idx = j * width;
+            const edge = primary ? null : this._edgeFade(rgba, j, palette);
+            if (cur === null) { up = read(j - 1, row()); cur = read(j, row()); down = read(j + 1, row()); }
+            else { const spare = up ?? row(); up = cur; cur = down; down = read(j + 1, spare); }
+            mendRow(up, cur, down, mended);
+            for (let i = 0; i < width; i++, idx++) {
+                const k = mended[i];
+                if (k === 0) continue;
+                if (primary) {
+                    let weight = rgba[idx * 4 + 3] / 255;
+                    if (disc) {
+                        const dLon = ((this._lon[i] - subLonDeg + 540) % 360) - 180;
+                        weight *= discWeight(cosLat, dLon);
+                        if (weight <= 0) continue;
+                    }
+                    this._pkw[idx] += k * weight;
+                    this._pirw[idx] += weight;
+                    if (age > 0) this._acw[idx] += age * weight;
+                } else {
+                    const w = look[i] * edge[i];
+                    this._fkw[idx] += k * w;
+                    this._firw[idx] += w;
                 }
             }
         }
     }
 
+    // A pass ends where the orbit had got to, in a straight line. Fading its
+    // last ~4° of the row lets the older look underneath take over smoothly;
+    // where there is no older look the weights cancel and nothing changes.
+    _edgeFade(rgba, j, palette) {
+        const { width } = this, reach = Math.max(1, Math.round((4 * width) / this.bounds.lonSpan));
+        const wrap = this.bounds.lonSpan >= 360;
+        const f = (this._edge ??= new Float32Array(width)).fill(1);
+        const gap = (i) => { const o = (j * width + i) * 4; return rgba[o + 3] < 8 || (palette === 'viirs' && rgba[o] + rgba[o + 1] + rgba[o + 2] < 6); };
+        for (const dir of [1, -1]) {
+            let run = reach;
+            for (let n = wrap ? -reach : 0; n < width; n++) {
+                const i = ((dir > 0 ? n : width - 1 - n) % width + width) % width;
+                run = gap(i) ? 0 : run + 1;
+                if (run <= reach) f[i] = Math.min(f[i], (run / reach) ** 3 + 1e-4);
+            }
+        }
+        return f;
+    }
+
+    /** The warm end of what this mosaic saw, per block (js/ir-brightness.js). */
+    clearSky(opts) {
+        const { width, height } = this;
+        const latMax = this.bounds.latMin + this.bounds.latSpan;
+        const step = Math.max(1, Math.round(width / 1024));
+        return clearSkyGrid((visit) => {
+            for (let j = 0; j < height; j += step) {
+                const lat = latMax - ((j + 0.5) * this.bounds.latSpan) / height;
+                for (let i = 0, idx = j * width; i < width; i += step, idx += step) {
+                    const w = this._pirw[idx];
+                    if (w > 0.2) visit(lat, this._lon[i], this._pkw[idx] / w);
+                    else if (this._firw[idx] > 0) visit(lat, this._lon[i], this._fkw[idx] / this._firw[idx]);
+                }
+            }
+        }, opts);
+    }
+
     /** Convenience for tests / single-shot callers. */
-    addRegion(rgba, kind, subLonDeg, tier, ageMin = 0) {
-        this.addRegionRows(rgba, kind, subLonDeg, tier, 0, this.height, ageMin);
+    addRegion(rgba, kind, subLonDeg, tier, ageMin = 0, lookW = null) {
+        this.addRegionRows(rgba, kind, subLonDeg, tier, 0, this.height, ageMin, lookW);
     }
 
     /**
@@ -326,8 +397,10 @@ export class MosaicAccumulator {
      *                 names the exact lon span the user sees as fake cloud)
      *   gapCenterLon  centre longitude of that arc
      */
-    finalize(existing) {
+    finalize(existing, { clearSky = null, surfaceK = null, whenMs = Date.now() } = {}) {
         const { width, height } = this;
+        const ref = clearSky ?? this.clearSky({ surfaceK, whenMs });
+        const latMax = this.bounds.latMin + this.bounds.latSpan;
         const n = width * height;
         const data = existing || new Uint8ClampedArray(n * 4);
 
@@ -339,20 +412,29 @@ export class MosaicAccumulator {
 
         let covered = 0, cwSum = 0, wSum = 0;
         for (let idx = 0, o = 0; idx < n; idx++, o += 4) {
-            const pw = this._pw[idx];
-            const fw = this._fw[idx];
-            let c = 0, conf = 0;
+            const irw = this._pirw[idx], fk = this._firw[idx] > 0 ? this._fkw[idx] / this._firw[idx] : 0;
+            // A saturation-gated colour picture is a guess, infrared a
+            // measurement: colour only counts where no infrared looked.
+            const colourOnly = irw < this._pw[idx];
+            const pw = colourOnly ? this._pw[idx] : irw;
+            const fw = fk > 0 ? IR_FILL_CONF : this._fw[idx];
+            let c = 0, conf = 0, bt = 0;
             if (pw > 0 || fw > 0) {
                 const t  = pw >= PRIMARY_SATURATION ? 1 : pw / PRIMARY_SATURATION;
-                const cp = pw > 0 ? this._pcw[idx] / pw : 0;
-                const cf = fw > 0 ? this._fcw[idx] / fw : 0;
+                let refK = 0;
+                if (irw > 0 || fk > 0) {
+                    const j = (idx / width) | 0;
+                    refK = clearSkyAt(ref, latMax - ((j + 0.5) * this.bounds.latSpan) / height, this._lon[idx - j * width]);
+                }
+                const pk = !colourOnly && irw > 0 ? this._pkw[idx] / irw : 0;
+                const cp = pk > 0 ? cloudinessFromContrast(refK, pk) : pw > 0 ? this._pcw[idx] / pw : 0;
+                const cf = fk > 0 ? cloudinessFromContrast(refK, fk) : fw > 0 ? this._fcw[idx] / fw : 0;
                 c    = t * cp + (1 - t) * (fw > 0 ? cf : cp);
                 conf = Math.min(1, pw + fw * (1 - t));
+                const k = pk > 0 ? (fk > 0 ? t * pk + (1 - t) * fk : pk) : (t < 1 ? fk : 0);
+                if (k > 0) bt = clamp01((IR_BT_WARM_K - k) / (IR_BT_WARM_K - IR_BT_COLD_K));
             }
-            const v = Math.round(c * 255);
-            const bwSum = this._bw[idx];
-            const bt = bwSum > 0 ? this._bcw[idx] / bwSum : 0;
-            data[o] = v;
+            data[o] = Math.round(c * 255);
             data[o + 1] = pw > 0 ? encodeAgeCode(this._acw[idx] / pw) : 0;
             data[o + 2] = Math.round(bt * 255);
             data[o + 3] = Math.round(conf * 255);
@@ -377,7 +459,9 @@ export class MosaicAccumulator {
 
         return {
             data,
+            clearSky: ref,
             stats: {
+                clearSkyBasis:  ref.basis,
                 coverage:       covered / n,
                 meanCloudiness: wSum > 0 ? cwSum / wSum : 0,
                 bandCoverage,
@@ -498,9 +582,17 @@ export function discCoversBounds(bounds, subLonDeg, n = 9) {
     return false;
 }
 
-/** True when any part of the box lies poleward of the geostationary reach. */
-export function boundsNeedPolarFill(bounds, poleLat = 55) {
-    return bounds.latMin + bounds.latSpan > poleLat || bounds.latMin < -poleLat;
+/** True when this one disc masks the fill everywhere in the box, so no fill pass is needed there. */
+export function discOwnsBounds(bounds, subLonDeg, n = 9) {
+    if (!Number.isFinite(subLonDeg)) return false;
+    for (let a = 0; a < n; a++) {
+        const cosLat = Math.cos((bounds.latMin + (bounds.latSpan * a) / (n - 1)) * Math.PI / 180);
+        for (let b = 0; b < n; b++) {
+            const dLon = ((bounds.lonMin + (bounds.lonSpan * b) / (n - 1) - subLonDeg + 540) % 360) - 180;
+            if (discWeight(cosLat, dLon) < PRIMARY_SATURATION) return false;
+        }
+    }
+    return true;
 }
 
 // GLSL: ONE copy of how a shader reads the cloud mosaic — the global frame
@@ -514,8 +606,15 @@ export const SAT_DETAIL_GLSL = /* glsl */`
 uniform sampler2D u_sat_detail;           // Tier-B window, same RGBA encoding as u_satellite
 uniform highp vec4 u_sat_detail_bounds;   // lonMin, latMin, lonSpan, latSpan (degrees)
 uniform float u_sat_detail_on;
+// SAT_TAP: a surface shader lets the GPU choose the mip. A RAY MARCH must not:
+// it defines SAT_TAP with an explicit level first, because neighbouring pixels
+// of a jittered march stand at different depths, their "derivative" is noise,
+// and the frame came back a few hundred km blurred (2026-12-27).
+#ifndef SAT_TAP
+#define SAT_TAP(tex, n) texture2D(tex, normalToUVMip(n))
+#endif
 vec4 sampleSat(vec3 n) {
-    vec4 s = texture2D(u_satellite, normalToUVMip(n));
+    vec4 s = SAT_TAP(u_satellite, n);
     if (u_sat_detail_on > 0.5) {
         vec2  uvP = insetUV(normalToUV(n), u_sat_detail_bounds);
         float w   = insetWeight(uvP);

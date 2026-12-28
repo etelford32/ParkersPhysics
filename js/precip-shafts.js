@@ -106,6 +106,7 @@ const float R_EARTH_M_C  = ${R_EARTH_M.toFixed(1)};
 
 ${PRECIP_SHAFT_GLSL}
 ${INSET_GLSL_HELPERS}
+#define SAT_TAP(tex, n) texture2DLodEXT(tex, normalToUV(n), 0.0)
 ${SAT_DETAIL_GLSL}
 ${SAT_CONSTS_GLSL}
 ${ADVECT_DIR_GLSL}
@@ -273,6 +274,13 @@ function satDefault(k) {
 /** Build the layer. `shared` holds the page's live uniform entries
  *  (u_cloud_layers, u_weather, u_wind, u_wind_max, u_sun_dir) — shared by
  *  reference so the shafts read the same frame as the clouds. */
+/** Shaft opacity by camera distance from the Earth's centre (Earth radii): whole below 1.06 (380 km up), gone at 1.15.
+ *  From 1 150 km up they were a grey dotted film over half an ocean, ending on the 5° weather grid's own contour (2026-12-27). */
+export function shaftRangeFade(dist) {
+    const t = Math.min(1, Math.max(0, (1.15 - dist) / 0.09));
+    return t * t * (3 - 2 * t);
+}
+
 export class PrecipShafts {
     constructor(renderer, shared, { scale = 0.5, steps = 20, satSource = null } = {}) {
         this.shared = shared;
@@ -327,8 +335,16 @@ export class PrecipShafts {
     }
 
     /** Per-frame state. exag from atmo-scale; earthRot the planet spin. */
-    update({ exag, earthRot, simSec, decalMode = -1, decalBend = 1 }) {
+    /**
+     * `fade`: 1 close in, 0 from orbit (`shaftRangeFade`). Rain hangs 1–4 km
+     * under a cloud; from 13 000 km it is a sub-pixel, and what showed was the
+     * weather grid's 5° cells as pale dotted discs over clear ocean.
+     */
+    update({ exag, earthRot, simSec, decalMode = -1, decalBend = 1, fade = 1 }) {
         const u = this.u;
+        u.u_gain.value = fade;
+        this.fade = fade;
+        this.compositor.quad.visible = this.visible && fade > 0;
         u.u_exag.value = exag;
         u.u_earth_rot.value = earthRot;
         u.u_sim_time.value = simSec;
@@ -343,7 +359,7 @@ export class PrecipShafts {
     }
 
     render(renderer, camera) {
-        if (this.visible) this.compositor.render(renderer, camera);
+        if (this.visible && this.fade !== 0) this.compositor.render(renderer, camera);
     }
 
     /**

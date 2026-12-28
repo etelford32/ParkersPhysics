@@ -63,63 +63,59 @@
 
 import {
     productKind, MosaicAccumulator, gibsTimeCandidates, toUtcDate, isBlankFrame,
-    discCoversBounds, boundsNeedPolarFill,
+    discCoversBounds, discOwnsBounds,
 } from './cloud-mosaic-core.js';
 import { discAges } from './cloud-time.js';
+import { lookWeight, passTimeMs } from './ir-brightness.js';
 
 const GIBS_BASE = 'https://wvs.earthdata.nasa.gov/api/v1/snapshot';
 
 // ── Geostationary layer chain ────────────────────────────────────────────────
-// Sub-satellite longitude lives on the LAYER (not the region): the Meteosat
-// region can be served by the IODC bird at 45.5°E or the 0° prime bird, and
-// the disc feather must be centred on whichever actually loaded. Layer IDs
-// are version-stable on GIBS — when a sensor changes, NASA mints a new ID
-// and keeps the old one alive, so failed-fetch fallback is the right
-// pattern rather than hard-coding a single ID per region.
+// Sub-satellite longitude lives on the layer: it centres the disc feather.
 //
-// IR brightness-temperature layers lead every chain (day/night-consistent
-// encoding); GeoColor is retained as a GOES fallback only.
+// THE IDS ARE NASA'S OWN (checked against GIBS' capabilities, 2026-12-27; gate:
+// tests/ir-brightness.mjs). Until then every infrared id here carried a
+// `_Brightness_Temperature` suffix that GIBS has never had, so each request
+// failed: the Americas fell back to GeoColor — true colour, where bright land
+// and thin haze both saturate — and Asia, Africa, Europe and the poles had no
+// observation at all and were drawn from invented cover. GIBS publishes no
+// Meteosat layer; Africa, Europe and the Indian Ocean come from VIIRS below.
+// Infrared leads: it is the same measurement by day and by night.
 const GEO_REGIONS = [
     {
         name: 'GOES-East',
         layers: [
-            { id: 'GOES-East_ABI_Band13_Clean_Infrared_Brightness_Temperature', subLon: -75.2 },
-            { id: 'GOES-East_ABI_GeoColor',                                     subLon: -75.2 },
+            { id: 'GOES-East_ABI_Band13_Clean_Infrared', subLon: -75.2 },
+            { id: 'GOES-East_ABI_GeoColor',              subLon: -75.2 },
         ],
     },
     {
         name: 'GOES-West',
         layers: [
-            { id: 'GOES-West_ABI_Band13_Clean_Infrared_Brightness_Temperature', subLon: -137.2 },
-            { id: 'GOES-West_ABI_GeoColor',                                     subLon: -137.2 },
+            { id: 'GOES-West_ABI_Band13_Clean_Infrared', subLon: -137.2 },
+            { id: 'GOES-West_ABI_GeoColor',              subLon: -137.2 },
         ],
     },
     {
         name: 'Himawari',
         layers: [
-            { id: 'Himawari_AHI_Band13_Clean_Infrared_Brightness_Temperature',  subLon: 140.7 },
-            { id: 'Himawari_AHI_Band13_Brightness_Temperature',                 subLon: 140.7 },
-        ],
-    },
-    {
-        name: 'Meteosat',
-        layers: [
-            { id: 'Meteosat-11_IODC_Brightness_Temperature_Band_13_4',      subLon: 45.5 },
-            { id: 'Meteosat-9_IODC_Brightness_Temperature_Band_13_4',       subLon: 45.5 },
-            { id: 'Meteosat-11_PrimeData_Brightness_Temperature_Band_13_4', subLon: 0 },
+            { id: 'Himawari_AHI_Band13_Clean_Infrared',  subLon: 140.7 },
         ],
     },
 ];
 
-// Polar-orbiter fill — closes the >75° gap that geostationary leaves, and
-// backstops any disc that failed to load. Cloud_Optical_Thickness is the
-// right physical quantity (cloud-specific, won't mis-flag bright deserts /
-// snow). Its transparent pixels mean "no cloud retrieved", which the
-// normalizer treats as observed-clear at reduced confidence — NOT as
-// unobserved (that inversion made clear skies grow fake procedural cloud).
+// Polar-orbiter infrared: VIIRS band I5 (11.45 µm) sees the whole globe twice
+// a day. Four composites (day and night, today and yesterday) and each pixel
+// is drawn from its newest look, so nothing is older than about half a day plus the
+// hours GIBS needs to publish.
+const IR_FILL = { day: 'VIIRS_NOAA20_Brightness_Temp_BandI5_Day', night: 'VIIRS_NOAA20_Brightness_Temp_BandI5_Night' };
+
+// Cloud optical thickness, only if no infrared fill loads at all. Transparent
+// = "no cloud retrieved", which the normalizer treats as observed-clear at
+// reduced confidence. (MODIS Terra's copy stopped on 2026-12-02.)
 const POLAR_LAYERS = [
-    'MODIS_Terra_Cloud_Optical_Thickness',
     'MODIS_Aqua_Cloud_Optical_Thickness',
+    'VIIRS_NOAA20_Cloud_Optical_Thickness',
 ];
 const MAX_FALLBACK_DAYS = 3;
 
@@ -127,9 +123,9 @@ const MAX_FALLBACK_DAYS = 3;
 // the last-ditch option — its saturation gate helps with deserts but polar
 // snow still reads cloud-like, hence its bottom-of-chain confidence.
 const MODIS_FALLBACK_LAYERS = [
-    'MODIS_Terra_Cloud_Optical_Thickness',
     'MODIS_Aqua_Cloud_Optical_Thickness',
-    'MODIS_Terra_CorrectedReflectance_TrueColor',
+    'VIIRS_NOAA20_Cloud_Optical_Thickness',
+    'VIIRS_NOAA20_CorrectedReflectance_TrueColor',
 ];
 
 const DEFAULT_WIDTH  = 2048;
@@ -242,11 +238,10 @@ function geoCandidates(region, baseDate, explicit = false) {
         ? gibsTimeCandidates(baseDate.getTime(), { lagMin: 0, backMin: [0, 10, 30], dateFallback: false })
         : gibsTimeCandidates(baseDate.getTime());
     const out = [];
-    // Freshness beats sensor preference: try every layer at the freshest
-    // time before stepping any layer back — a 10-min-old fallback bird is
-    // a better cloud field than a day-old preferred one.
-    for (const t of times) {
-        for (const layer of region.layers) {
+    // The preferred layer at every time first: infrared an hour old beats a
+    // fresh colour picture, which has to guess what is cloud.
+    for (const layer of region.layers) {
+        for (const t of times) {
             out.push({ layerId: layer.id, subLon: layer.subLon, time: t.time, timestampMs: t.timestampMs });
         }
     }
@@ -288,11 +283,11 @@ function readPixels(image, width, height) {
  * `ageMin` = minutes this disc's frame sits behind the newest disc (0 for
  * the newest, for fill composites, and for a date-only frame of unknown hour).
  */
-async function accumulateRegion(acc, hit, tier, width, height, ageMin = 0) {
+async function accumulateRegion(acc, hit, tier, width, height, ageMin = 0, lookW = null) {
     const kind = productKind(hit.layerId);
     const rgba = readPixels(hit.image, width, height);
     for (let row = 0; row < height; row += CHUNK_ROWS) {
-        acc.addRegionRows(rgba, kind, hit.subLon, tier, row, Math.min(height, row + CHUNK_ROWS), ageMin);
+        acc.addRegionRows(rgba, kind, hit.subLon, tier, row, Math.min(height, row + CHUNK_ROWS), ageMin, lookW);
         // Yield the main thread between chunks.
         await new Promise(r => setTimeout(r, 0));
     }
@@ -341,6 +336,23 @@ function ageMinutes(timestampMs, now) {
     return timestampMs == null ? null : Math.round((now - timestampMs) / 60000);
 }
 
+/** Every GIBS layer this module asks for (tests/ir-brightness.mjs holds them to NASA's own list). */
+export const REQUESTED_LAYERS = Object.freeze([
+    ...GEO_REGIONS.flatMap((r) => r.layers.map((l) => l.id)), ...Object.values(IR_FILL), ...POLAR_LAYERS, ...MODIS_FALLBACK_LAYERS,
+]);
+
+/** The VIIRS composites that can hold a look at or before `baseMs`. */
+function irFillCandidates(baseMs) {
+    const out = [];
+    for (const back of [0, 1]) {
+        const time = toUtcDate(baseMs - back * 86_400_000);
+        for (const half of ['day', 'night']) out.push({ layerId: IR_FILL[half], time, half });
+    }
+    return out;
+}
+/** Per longitude, how much that composite's look counts at `baseMs`. */
+const fillLookW = (f, baseMs, live) => (lon) => lookWeight(passTimeMs(f.time, f.half, lon, live ? baseMs : null), baseMs);
+
 // ── Geostationary mosaic ─────────────────────────────────────────────────────
 
 async function fetchGeostationaryMosaic(THREE, opts, diag) {
@@ -353,15 +365,18 @@ async function fetchGeostationaryMosaic(THREE, opts, diag) {
     const now    = base.getTime();
     diag.requestedMs = explicit ? opts.timestampMs : null;
 
+    const fillPromise = Promise.all(irFillCandidates(now).map((f) =>
+        loadFirstCandidate([{ ...f, subLon: null, timestampMs: null }], width, height, diag, `VIIRS ${f.half}`)));
     const regionResults = await Promise.all(GEO_REGIONS.map(region =>
         loadFirstCandidate(geoCandidates(region, base, explicit), width, height, diag, region.name)
             .then(hit => hit ? { region, ...hit } : null)
     ));
-    const polarHit = await loadFirstCandidate(
+    const irFills = (await fillPromise).filter(Boolean);
+    const polarHit = irFills.length ? null : await loadFirstCandidate(
         dailyCandidates(POLAR_LAYERS, base), width, height, diag, 'Polar');
 
     const successful = regionResults.filter(Boolean);
-    if (successful.length < 2 && !polarHit) {
+    if (successful.length < 2 && !polarHit && !irFills.length) {
         // One lone disc leaves three quarters of the globe procedural —
         // the MODIS fallback reads better. Caller decides.
         return null;
@@ -384,14 +399,15 @@ async function fetchGeostationaryMosaic(THREE, opts, diag) {
             behindNewestMin: disc?.ageMin ?? null,
         });
     }
-    if (polarHit) {
-        await accumulateRegion(acc, polarHit, 'fill', width, height);
-        diag.polar = { layer: shortLayerId(polarHit.layerId), date: polarHit.time };
-    }
+    for (const f of irFills) await accumulateRegion(acc, f, 'fill', width, height, 0, fillLookW(f, now, !explicit));
+    if (polarHit) await accumulateRegion(acc, polarHit, 'fill', width, height);
+    const newestFill = irFills[0] ?? polarHit;
+    if (newestFill) diag.polar = { layer: shortLayerId(newestFill.layerId), date: newestFill.time };
 
     const t0 = performance.now();
-    const { data, stats } = acc.finalize();
+    const { data, stats, clearSky } = acc.finalize(null, { surfaceK: opts.surfaceK ?? null, whenMs: now });
     diag.composite = {
+        clearSky:       stats.clearSkyBasis,
         coverage:       Number(stats.coverage.toFixed(3)),
         meanCloudiness: Number(stats.meanCloudiness.toFixed(3)),
         gapMaxDeg:      Number(stats.gapMaxDeg.toFixed(1)),
@@ -412,7 +428,11 @@ async function fetchGeostationaryMosaic(THREE, opts, diag) {
             timestampMs: s.timestampMs ?? null,
             ageMin:      ages.discs.find(d => d.name === s.region.name)?.ageMin ?? 0,
         })),
-        fill:        polarHit ? { layerId: polarHit.layerId, time: polarHit.time } : null,
+        fills:       irFills.length ? irFills.map((f) => ({ layerId: f.layerId, time: f.time, half: f.half }))
+                         : polarHit ? [{ layerId: polarHit.layerId, time: polarHit.time }] : [],
+        clearSky,                        // the regional window must judge cloud against the SAME ground
+        whenMs:      now,
+        live:        !explicit,
         mosaic:      true,
         date:        successful[0]?.time?.slice(0, 10) ?? toUtcDate(base),
         timestampMs: ages.newestMs,
@@ -420,9 +440,9 @@ async function fetchGeostationaryMosaic(THREE, opts, diag) {
         oldestTimestampMs: ages.oldest?.timestampMs ?? ages.newestMs,
         requestedMs: explicit ? opts.timestampMs : null,
         layers:      successful.map(s => `${s.region.name}=${s.layerId}`)
-                        .concat(polarHit ? [`Polar=${polarHit.layerId}`] : []),
+                        .concat(newestFill ? [`Polar=${newestFill.layerId}`] : []),
         regions:     successful.map(s => s.region.name),
-        polar:       !!polarHit,
+        polar:       !!newestFill,
         url:         null,
         diag,
     };
@@ -444,7 +464,7 @@ async function fetchSingleLayerFallback(THREE, opts, diag) {
     // receives one encoding, whichever pipeline produced the texture.
     const acc = new MosaicAccumulator(width, height);
     await accumulateRegion(acc, hit, 'fill', width, height);
-    const { data, stats } = acc.finalize();
+    const { data, stats, clearSky } = acc.finalize(null, { surfaceK: opts.surfaceK ?? null, whenMs: base.getTime() });
     diag.mode = 'modis';
     diag.regions.push({ name: 'MODIS', layer: shortLayerId(hit.layerId), time: hit.time, ageMin: null });
     diag.composite = {
@@ -457,7 +477,9 @@ async function fetchSingleLayerFallback(THREE, opts, diag) {
     return {
         texture:     makeTexture(THREE, data, width, height),
         discs:       [],
-        fill:        { layerId: hit.layerId, time: hit.time },
+        fills:       [{ layerId: hit.layerId, time: hit.time }],
+        clearSky,
+        whenMs:      base.getTime(),
         mosaic:      false,
         date:        hit.time,
         timestampMs: null,
@@ -476,18 +498,18 @@ async function fetchSingleLayerFallback(THREE, opts, diag) {
 /**
  * The same snapshots as the global frame, cropped to a regional box at the
  * instrument's resolution (plan from cloud-mosaic-core planRegionalDetail).
- * `discs` / `fill` are the GLOBAL result's own sources: the window re-asks
+ * `discs` / `fills` / `clearSky` are the GLOBAL result's own: the window re-asks
  * for those layers at those times and folds them through the same decode and
  * compositor with the same per-disc ages, so it is a finer sample of the
  * frame on screen, never a different one. A disc whose feather cannot reach
- * the box is not fetched; the polar fill only when the box reaches past 55°.
+ * the box is not fetched; the polar fill unless one disc owns the box.
  * Resolves null when nothing loaded or `isStale()` says the plan was
  * superseded mid-flight (images cannot be cancelled, results can be dropped).
  *
  * @param {object} THREE
- * @param {{ plan:object, discs:Array, fill:object|null, isStale?:()=>boolean }} o
+ * @param {{ plan:object, discs:Array, fills:Array, clearSky:object|null, whenMs:number, live:boolean, isStale?:()=>boolean }} o
  */
-export async function fetchRegionalCloudImagery(THREE, { plan, discs = [], fill = null, isStale = () => false }) {
+export async function fetchRegionalCloudImagery(THREE, { plan, discs = [], fills = [], clearSky = null, whenMs = Date.now(), live = true, isStale = () => false }) {
     if (!plan) return null;
     const t0 = performance.now();
     const { width, height, bounds } = plan;
@@ -520,12 +542,15 @@ export async function fetchRegionalCloudImagery(THREE, { plan, discs = [], fill 
 
     const wanted = discs.filter(d => discCoversBounds(bounds, d.subLon));
     const jobs = wanted.map(d => loadSource(d.name, d.layerId, d.time).then(rgba => rgba && { d, rgba }));
-    const fillJob = fill && (boundsNeedPolarFill(bounds) || !wanted.length)
-        ? loadSource('Polar', fill.layerId, fill.time) : Promise.resolve(null);
-    const [hits, fillRgba] = await Promise.all([Promise.all(jobs), fillJob]);
+    // The discs' feather is only fully opaque near their centres; the fill
+    // shows through everywhere else, so it is needed unless a disc owns the box.
+    const covered = wanted.some(d => discOwnsBounds(bounds, d.subLon));
+    const fillJobs = covered ? [] : fills.map(f => loadSource(`Polar ${f.half ?? ''} ${f.time}`, f.layerId, f.time).then(rgba => rgba && { f, rgba }));
+    const [hits, fillHits] = await Promise.all([Promise.all(jobs), Promise.all(fillJobs)]);
     if (isStale()) return null;
     const got = hits.filter(Boolean);
-    if (!got.length && !fillRgba) { diag.ms = Math.round(performance.now() - t0); return { texture: null, diag }; }
+    const gotFills = fillHits.filter(Boolean);
+    if (!got.length && !gotFills.length) { diag.ms = Math.round(performance.now() - t0); return { texture: null, diag }; }
 
     const acc = new MosaicAccumulator(width, height, bounds);
     for (const { d, rgba } of got) {
@@ -537,16 +562,17 @@ export async function fetchRegionalCloudImagery(THREE, { plan, discs = [], fill 
         }
         diag.used.push(d.name);
     }
-    if (fillRgba) {
-        const kind = productKind(fill.layerId);
+    for (const { f, rgba: fillRgba } of gotFills) {
+        const kind = productKind(f.layerId);
+        const lookW = f.half ? fillLookW(f, whenMs, live) : null;
         for (let row = 0; row < height; row += CHUNK_ROWS) {
-            acc.addRegionRows(fillRgba, kind, null, 'fill', row, Math.min(height, row + CHUNK_ROWS));
+            acc.addRegionRows(fillRgba, kind, null, 'fill', row, Math.min(height, row + CHUNK_ROWS), 0, lookW);
             await new Promise(r => setTimeout(r, 0));
             if (isStale()) return null;
         }
-        diag.used.push('Polar');
+        if (!diag.used.includes('Polar')) diag.used.push('Polar');
     }
-    const { data } = acc.finalize();
+    const { data } = acc.finalize(null, { clearSky, whenMs });
 
     // Only ever MAGNIFIED (it is fetched for the footprint it covers), so no
     // mipmaps — which also keeps the shader's in-branch tap derivative-free.

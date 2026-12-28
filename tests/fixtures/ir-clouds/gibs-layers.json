@@ -1,0 +1,33 @@
+{
+ "source": "https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/1.0.0/WMTSCapabilities.xml",
+ "read": "2026-12-27",
+ "layers": [
+  "GOES-East_ABI_Band13_Clean_Infrared",
+  "GOES-East_ABI_GeoColor",
+  "GOES-West_ABI_Band13_Clean_Infrared",
+  "GOES-West_ABI_GeoColor",
+  "Himawari_AHI_Band13_Clean_Infrared",
+  "MODIS_Aqua_Cloud_Optical_Thickness",
+  "MODIS_Aqua_Cloud_Optical_Thickness_16",
+  "MODIS_Aqua_Cloud_Optical_Thickness_1621",
+  "MODIS_Aqua_Cloud_Optical_Thickness_16_PCL",
+  "MODIS_Aqua_Cloud_Optical_Thickness_PCL",
+  "MODIS_Aqua_Cloud_Optical_Thickness_PCL_1621",
+  "MODIS_Terra_Cloud_Optical_Thickness",
+  "MODIS_Terra_Cloud_Optical_Thickness_16",
+  "MODIS_Terra_Cloud_Optical_Thickness_1621",
+  "MODIS_Terra_Cloud_Optical_Thickness_16_PCL",
+  "MODIS_Terra_Cloud_Optical_Thickness_PCL",
+  "MODIS_Terra_Cloud_Optical_Thickness_PCL_1621",
+  "VIIRS_NOAA20_Brightness_Temp_BandI5_Day",
+  "VIIRS_NOAA20_Brightness_Temp_BandI5_Night",
+  "VIIRS_NOAA20_Cloud_Optical_Thickness",
+  "VIIRS_NOAA20_CorrectedReflectance_TrueColor",
+  "VIIRS_NOAA20_CorrectedReflectance_TrueColor_Granule",
+  "VIIRS_NOAA21_Brightness_Temp_BandI5_Day",
+  "VIIRS_NOAA21_Brightness_Temp_BandI5_Night",
+  "VIIRS_SNPP_Brightness_Temp_BandI5_Day",
+  "VIIRS_SNPP_Brightness_Temp_BandI5_Night",
+  "VIIRS_SNPP_Cloud_Optical_Thickness"
+ ]
+}

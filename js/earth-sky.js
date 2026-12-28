@@ -220,8 +220,11 @@ export function raySphereFar(p, d, rs) {
  * quadratic grid that crowds them toward the LOWER end (where the air is).
  * Returns { S: [r,g,b], T: [r,g,b] } with T the closed-form segment
  * transmittance and S the marched in-scatter.
+ * through: the ray comes in from space and goes out again. Its lowest point is
+ * its middle, so the grid crowds there. (Its two ends are equally high: picking
+ * the lower one was left to rounding, which drew a dotted line round the limb.)
  */
-export function marchSegment(c, d, tEnd, L, n) {
+export function marchSegment(c, d, tEnd, L, n, through = false) {
     const cosT = dot(d, L);
     const pR = rayleighPhase(cosT), pA = aerosolPhase(cosT);
     const pEnd = [c[0] + d[0] * tEnd, c[1] + d[1] * tEnd, c[2] + d[2] * tEnd];
@@ -231,7 +234,9 @@ export function marchSegment(c, d, tEnd, L, n) {
     let tPrev = 0;
     for (let k = 0; k < n; k++) {
         const u1 = (k + 1) / n;
-        const t1 = downhill ? tEnd * (1 - (1 - u1) * (1 - u1)) : tEnd * u1 * u1;
+        const m1 = 2 * u1 - 1;
+        const t1 = through ? 0.5 * tEnd * (1 + m1 * Math.abs(m1))
+            : downhill ? tEnd * (1 - (1 - u1) * (1 - u1)) : tEnd * u1 * u1;
         const tm = 0.5 * (tPrev + t1), dt = t1 - tPrev;
         const p = [c[0] + d[0] * tm, c[1] + d[1] * tm, c[2] + d[2] * tm];
         const h = len(p) - K.R;
@@ -258,17 +263,18 @@ export function marchSegment(c, d, tEnd, L, n) {
 /** Sky radiance seen from camera c (km) in unit direction d (the ground blocks to black). */
 export function skyRadiance(c, d, L, n = K.skySteps) {
     const rTop = K.R + K.top;
-    let start = c;
-    const r = len(c);
-    if (r > rTop) {
-        const tIn = raySphere(c, d, rTop);
+    let start = c, tIn = 0;
+    if (len(c) > rTop) {
+        tIn = raySphere(c, d, rTop);
         if (tIn < 0) return { S: [0, 0, 0], T: [1, 1, 1] };
         start = [c[0] + d[0] * tIn, c[1] + d[1] * tIn, c[2] + d[2] * tIn];
     }
-    const tG = raySphere(start, d, K.R);
-    const tT = raySphereFar(start, d, rTop);
-    const tEnd = tG > 0 ? tG : Math.max(tT, 0);
-    return marchSegment(start, d, tEnd, L, n);
+    // Both ends are measured from the CAMERA. Measured from the entry point,
+    // which lies on the shell, rounding decides whether the ray starts inside
+    // it: in float32 half the pixels of the limb came out black (2026-12-27).
+    const tG = raySphere(c, d, K.R);
+    const tEnd = (tG > 0 ? tG : raySphereFar(c, d, rTop)) - tIn;
+    return marchSegment(start, d, Math.max(tEnd, 0), L, n, tIn > 0 && tG <= 0);
 }
 
 /**
@@ -399,7 +405,7 @@ float esAerosolPhase(float c) {
     return min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5), ES_AER_PMAX);
 }
 // The in-scatter along [0, tEnd] from c in unit direction d (km).
-vec3 esMarch(vec3 c, vec3 d, float tEnd, vec3 L, int n) {
+vec3 esMarchG(vec3 c, vec3 d, float tEnd, vec3 L, int n, bool through) {
     float cosT = dot(d, L);
     float pR = esRayleighPhase(cosT);
     float pA = esAerosolPhase(cosT);
@@ -411,7 +417,9 @@ vec3 esMarch(vec3 c, vec3 d, float tEnd, vec3 L, int n) {
     for (int k = 0; k < 32; k++) {
         if (k >= n) break;
         float u1 = float(k + 1) / fn;
-        float t1 = downhill ? tEnd * (1.0 - (1.0 - u1) * (1.0 - u1)) : tEnd * u1 * u1;
+        float m1 = 2.0 * u1 - 1.0;
+        float t1 = through ? 0.5 * tEnd * (1.0 + m1 * abs(m1))
+            : (downhill ? tEnd * (1.0 - (1.0 - u1) * (1.0 - u1)) : tEnd * u1 * u1);
         float tm = 0.5 * (tPrev + t1);
         float dt = t1 - tPrev;
         vec3 p = c + d * tm;
@@ -434,6 +442,7 @@ vec3 esMarch(vec3 c, vec3 d, float tEnd, vec3 L, int n) {
     }
     return S;
 }
+vec3 esMarch(vec3 c, vec3 d, float tEnd, vec3 L, int n) { return esMarchG(c, d, tEnd, L, n, false); }
 float esRaySphere(vec3 p, vec3 d, float rs) {
     float b = dot(p, d);
     float c = dot(p, p) - rs * rs;
@@ -455,15 +464,17 @@ float esRaySphereFar(vec3 p, vec3 d, float rs) {
 vec3 esSky(vec3 c, vec3 d, vec3 L, int n) {
     float rTop = ES_R + ES_TOP;
     vec3 start = c;
+    float tIn = 0.0;
     if (length(c) > rTop) {
-        float tIn = esRaySphere(c, d, rTop);
+        tIn = esRaySphere(c, d, rTop);
         if (tIn < 0.0) return vec3(0.0);
         start = c + d * tIn;
     }
-    float tG = esRaySphere(start, d, ES_R);
-    float tT = esRaySphereFar(start, d, rTop);
-    float tEnd = tG > 0.0 ? tG : max(tT, 0.0);
-    return esMarch(start, d, tEnd, L, n);
+    // Both ends from the CAMERA (see skyRadiance): the entry point lies on the
+    // shell, and rounding must not decide whether the ray starts inside it.
+    float tG = esRaySphere(c, d, ES_R);
+    float tEnd = (tG > 0.0 ? tG : esRaySphereFar(c, d, rTop)) - tIn;
+    return esMarchG(start, d, max(tEnd, 0.0), L, n, tIn > 0.0 && tG <= 0.0);
 }
 // The haze in front of ground point P from camera c (km): returns the
 // in-scatter in .rgb of S and the ground factor in T (out).
