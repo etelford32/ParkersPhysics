@@ -801,6 +801,39 @@ test('one light: a piece of ground looks the same from 80, 240 and 700 km, the f
     expect(errors).toEqual([]);
 });
 
+test('the rock: grain in the walls, a crust with hot cracks on the melt, blocks on the slide, a cratered asteroid that glows where it meets the air', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.stageReady, null, { timeout: 120_000 });
+    if (!(await page.evaluate(() => !!window.__chicxulub.stage))) return;
+    const m = await page.evaluate(() => {
+        const c = window.__chicxulub, st = c.stage, cv = document.getElementById('chx-stage'), kv = () => document.getElementById('chx-stage-kv').textContent; c.setFollow(false);
+        const pic = () => { st.renderNow(); const o = new OffscreenCanvas(cv.width, cv.height), g = o.getContext('2d'); g.drawImage(cv, 0, 0); return g; };
+        const lum = (g, x, y, w, h) => { const d = g.getImageData(Math.round(x * cv.width), Math.round(y * cv.height), Math.round(w * cv.width), Math.round(h * cv.height)).data, q = []; for (let i = 0; i < d.length; i += 4) q.push(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]); q.w = Math.round(w * cv.width); return q; };
+        const grain = (q) => { let s = 0, b = 0; for (let i = 0; i + 2 < q.length; i++) if (i % q.w < q.w - 2) { s += Math.abs(q[i] - 2 * q[i + 1] + q[i + 2]); b += q[i]; } return s / b; }, pct = (q, f) => [...q].sort((x, y) => x - y)[Math.floor(f * (q.length - 1))];
+        const out = {}, both = (f) => { const on = f(); st.setRock(false); const off = f(); st.setRock(true); return { on, off }; };
+        c.setStageTime(60); st.pose([60, 40, 80], [0, -8, 0]); out.wall = both(() => grain(lum(pic(), 0.3, 0.62, 0.4, 0.2)));
+        c.setStageTime(420); st.pose([50, 24, 60], [0, -3, 0]); out.melt = both(() => { const q = lum(pic(), 0.35, 0.45, 0.3, 0.2); return { cracks: pct(q, 0.98) / pct(q, 0.5), grain: grain(q) }; });
+        c.setStageTime(-2); const s = st.probe().rock; st.pose([s.x + 60, s.y + 6, s.z + 60], [s.x, s.y, s.z]); const g = pic(); out.front = pct(lum(g, 0.46, 0.54, 0.05, 0.06), 0.5); out.back = pct(lum(g, 0.5, 0.4, 0.04, 0.05), 0.5);
+        out.at = Object.fromEntries([-5, 60, 170, 900].map((t) => { c.setStageTime(t); return [t, { blocks: st.state.blocks, text: kv() }]; }));
+        c.setStageTime(170); st.setRock(false); out.none = st.state.blocks; st.setRock(true);
+        // the stage works its ground normals out itself, for speed: they are three's
+        { const g = st.groundGeometry, mine = Float32Array.from(g.attributes.normal.array); g.computeVertexNormals(); out.normals = g.attributes.normal.array.reduce((w, x, i) => Math.max(w, Math.abs(x - mine[i])), 0); }
+        return out;
+    });
+    // up close the wall has grain, and without the rock it is smooth clay (control); the crust has cracks brighter than it is, and without the rock one glow
+    expect(m.wall.on).toBeGreaterThan(2 * m.wall.off);
+    expect(m.melt.on.cracks).toBeGreaterThan(1.3); expect(m.melt.off.cracks).toBeLessThan(1.15); expect(m.melt.on.grain).toBeGreaterThan(4 * m.melt.off.grain);
+    // the asteroid's leading face glows; with the planet's shader on it (as until 2026-12-28) it was darker than its back
+    expect(m.front).toBeGreaterThan(110); expect(m.front).toBeGreaterThan(1.5 * m.back);
+    expect(m.at[-5].blocks).toBe(0); expect(m.at[60].blocks).toBeGreaterThan(100); expect(m.at[170].blocks).toBeGreaterThan(m.at[60].blocks); expect(m.none).toBe(0);
+    // what it says: no slide before it starts, its speed while it runs, and that it is over
+    expect(m.at[60].text).not.toContain('Landslide'); expect(m.at[170].text).toMatch(/Landslide.*slid \d+ km back into the hole, now at about \d+ m\/s/); expect(m.at[900].text).toContain('sea floor slid in'); expect(m.at[900].text).toMatch(/a crust at about/); expect(m.at[60].text).toContain('what is left of it lies on top of the melted rock');
+    expect(m.normals).toBeLessThan(1e-4);
+    await expect(page.locator('#chx-rock-key span')).toHaveCount(4);
+    expect(errors).toEqual([]);
+});
+
 test('the tsunami: a computed wave, a map of every sea, and the record of life — and what the page says when the run does not load', async ({ page }) => {
     const errors = []; page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/chicxulub.html');

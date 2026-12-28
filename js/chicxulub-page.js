@@ -15,6 +15,7 @@ import * as Q from './chicxulub/seismic.js';
 import * as V from './chicxulub/volcanism.js';
 import * as AT from './chicxulub/atmosphere.js';
 import * as GL from './chicxulub/glow.js';
+import * as RK from './chicxulub/rock.js';
 import * as DC from './chicxulub/dust-column.js';
 import * as DZ from './chicxulub/dust-zonal.js';
 import { PALEO_SITES, PALEO_BEARING_SHIFT_DEG } from './chicxulub/paleo-sites.js';
@@ -1240,11 +1241,19 @@ function renderStageText() {
     for (const b of $('chx-clock-marks').children) b.dataset.past = Number(b.dataset.t) <= W.t ? '1' : '0';
     const front = (f) => (W.t <= 0 ? '—' : f.done ? 'right round the planet' : kmRound(f.km));
     const rows = [
-        ['Asteroid', W.t <= 0 ? `${fx(st.altitudeKm, 0)} km up · ${fx(Math.hypot(st.east, st.north), 0)} km away along the ground` : st.remaining > 0 ? `${Math.round((1 - st.remaining) * 100)} % consumed` : 'gone — vapour and melt'],
+        ['Asteroid', W.t <= 0 ? `${fx(st.altitudeKm, 0)} km up · ${fx(Math.hypot(st.east, st.north), 0)} km away along the ground` : st.remaining > 0 ? `${Math.round((1 - st.remaining) * 100)} % consumed` : (() => { const left = TL.runs && W.t >= 8 && W.t <= 600 ? RK.asteroidLeftKm(TL, W.t).mostKm : 0; return `gone — vapour and melt${left >= 0.5 ? `. In the published run what is left of it lies on top of the melted rock, up to ${fx(left, 0)} km thick` : ''}`; })()],
         ['Hole', W.t <= 0 ? '—' : `${fx(2 * SM.craterRadiusKm(TL, W.t), 0)} km across · centre ${fx(SM.surfaceHeightKm(TL, 0, W.t), 1)} km`],
         ['Reached so far', W.t <= 0 ? '—' : `debris ${front(fr.debris)} · blast ${front(fr.blast)} · tsunami ${front(fr.tsunami)}`],
         ['Seismic waves', W.t <= 0 ? '—' : (() => { const wf = Q.wavefrontsAt(W.t), r = wf.R; return `P ${front(wf.P)} · S ${front(wf.S)} · surface ${r.orbit === 1 ? kmRound(r.km) : r.orbit === 2 ? 'through the antipode, coming back' : r.orbit === 3 ? 'back past the crater, fading' : 'died away'}`; })()],
     ];
+    // the wall sliding back in and the melt's crust (rock.js)
+    if (TL.runs && W.t > 0) {
+        const sl = RK.slideNow(TL, W.t), m = RK.meltFace(TL, W.t);
+        if (sl.movedKm > 0.5 && !sl.over) rows.push(['Landslide', `the broken edge of the sea floor has slid ${fx(sl.movedKm, 0)} km back into the hole${sl.ms >= 20 ? `, now at about ${Math.round(sl.ms / 10) * 10} m/s (${Math.round(sl.ms * 3.6 / 50) * 50} km/h)` : ''}, in the published run`]);
+        else if (sl.over && local) rows.push(['Landslide', `over: ${fx(sl.movedKm, 0)} km of sea floor slid in, in the published run`]);
+        const K = (x) => (Math.round(x / 50) * 50).toLocaleString('en-US');
+        if (W.t >= 5 && local) rows.push(['Melt', m.open > 0.7 ? `about ${K(m.bulkK)} K at its face, torn open faster than it can crust over` : `a crust at about ${K(m.skinK)} K, with ${K(m.bulkK)} K melt showing through ${m.open >= 0.1 ? Math.round(m.open * 100) : (m.open * 100).toFixed(m.open >= 0.01 ? 0 : 1)} % of it`]);
+    }
     // what glows (glow.js): the fireball's temperature, and the heat of thrown-out rock coming back into the air
     const fbNow = SM.fireballState(TL, W.t);
     if (W.t > 0 && fbNow.opacity > 0.02) rows.push(['Fireball', `${fx(2 * fbNow.radiusKm, 0)} km across · about ${(Math.round(GL.fireballTemperatureK(W.t) / 100) * 100).toLocaleString('en-US')} K`]);

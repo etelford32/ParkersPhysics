@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub: rock you can believe</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-rock</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-rock</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The crater’s walls now show the rock they are made of, taken from the published simulation: the old sea floor bent upright on the outside, the Earth’s crust behind it, melt inside. Then the wall slides back in.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The landslide is the simulation’s own: the broken edge of the sea floor slides about 17 km back into the hole in two and a half minutes, at up to about 200 m/s. Broken blocks ride down with it.&lt;/li&gt;&lt;li&gt;The pool of melt cools as you watch. While the floor heaves it stays torn open and yellow-hot; left alone, it grows a dark crust with glowing cracks.&lt;/li&gt;&lt;li&gt;What is left of the asteroid lies on top of the melt, up to a few kilometres thick.&lt;/li&gt;&lt;li&gt;The asteroid has craters and glows where it meets the air. It had been drawn with the planet’s shader by mistake, so it looked like a flat blob.&lt;/li&gt;&lt;li&gt;The rock types and the slide come from published work. The fine texture, the blocks’ sizes and the asteroid’s surface are invented, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: the first minutes, lit by the fire</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-one-light</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-one-light</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;From space the dust veil is now lit by the full Sun, with a day side and a night side, because the darkness is under the dust. The page opens faster and scrubbing late in the timeline is three times quicker, with identical results. Lofting with seasons still clears the sky in about 6.4 years, not 15.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The impactor estimate is worked out 40 % faster, with byte-identical numbers.&lt;/li&gt;&lt;li&gt;The stage skips work when the crater has stopped changing.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the stratosphere&#39;s circulation follows the seasons</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-overturning-seasons</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-overturning-seasons</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The slow circulation that carries the dust now sinks over whichever pole is in winter, stays shallow on the summer side and swings twice as strong in northern winter. A new chart follows it for three years. It brings dust down a little faster: the darkness ends about six weeks sooner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each winter pole sinks up to 1.2 mm/s (north) and 0.6 (south), against 0.5 all year before.&lt;/li&gt;&lt;li&gt;The summer cell stopping near 20 km and the twofold swing are supported by search results; the share of sinking at the winter pole is a sketch.&lt;/li&gt;&lt;li&gt;Measured at 18, 36 and 72 latitude bands: the result does not depend on the grid.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

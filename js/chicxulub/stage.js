@@ -55,12 +55,14 @@ import { createAir, AIR_DISPLAY, NOISE_GLSL, SEA_OPTICS_GLSL, seaOptics } from '
 import * as SA from './sea-air.js';
 import * as CR from './crater-runs.js';
 import { createSection, SECTION_COLORS } from './stage-section.js';
+import * as RK from './rock.js';
+import { groundRock, createBlocks, blockColour, createAsteroid } from './stage-rock.js';
 
 // ground mesh: uniform 0.5 km rings across the crater and its rim (the terraces are a few km wide), stretching beyond
 const INNER_KM = 112, INNER_RINGS = 224, RINGS = INNER_RINGS + 70, SEGS = 288;
 // the sea floor: carbonate-platform sediment (display). It shows only where the sea has been thrown off it.
 const GROUND = new THREE.Color('#6a6557'), GROUND_LINE = new THREE.Color('#5b7896');
-const HOT = new THREE.Color('#ff7a2a'), ROCK = new THREE.Color('#6b6258'), ASTEROID = new THREE.Color('#9a8d7e'), BLANKET = new THREE.Color('#8a8378');
+const HOT = new THREE.Color('#ff7a2a'), ROCK = new THREE.Color('#6b6258'), BLANKET = new THREE.Color('#8a8378');
 const GRANITE = new THREE.Color('#c9a99a');       // the peak ring is uplifted granite (pink-grey, display)
 const DEEP = new THREE.Color('#1d1814'), RIDGE = new THREE.Color('#a39a8c'), MELT = new THREE.Color('#ffb15a');
 // a fragment's colour by the time since it left the ground: white-hot melt and vapour → orange → rock dust
@@ -180,6 +182,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     // drawn in the vertex shader, so they cast no shadow: the seismic ripple (×SHAKE_DRAWN_X) and its radial slope; and the lining's temperature
     const aRip = new THREE.BufferAttribute(new Float32Array(nV), 1), aRipSlope = new THREE.BufferAttribute(new Float32Array(nV), 1), aGlowK = new THREE.BufferAttribute(new Float32Array(nV), 1);
     gGeo.setAttribute('aRip', aRip); gGeo.setAttribute('aRipSlope', aRipSlope); gGeo.setAttribute('aGlowK', aGlowK);
+    // which rock lies there (rock.js: sea-floor rock, peak-ring rock, melt lining; the 4th is thrown-out cover), and how much longer the way to it is than level ground
+    const aRock = new THREE.BufferAttribute(new Float32Array(nV * 4), 4), aRkRise = new THREE.BufferAttribute(new Float32Array(nV), 1); for (let k = 0; k < nV; k++) aRock.array[4 * k] = 1;
+    gGeo.setAttribute('aRock', aRock); gGeo.setAttribute('aRkRise', aRkRise);
     // The local disc ends at SCENE_RADIUS_KM: over its last stretch both its ground and its sea fade out, and the planet under them
     // (which carries the same sea floor there, paleo-globe.js) shows through — no edge. `setEdgeFade(false)` is the browser gate's control.
     // (the ground goes first: with both half gone at once the dark sea floor showed through as a ring)
@@ -215,16 +220,17 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     const PGU = { uPgMap: { value: blank }, uPgWave: { value: blank }, uPgFlood: { value: blank }, uPgFrame: { value: new THREE.Matrix3() }, uPgReady: { value: 0 }, uPgOn: { value: 1 }, uPgWaveOn: { value: 0 }, uPgHours: { value: 0 },
         uPgFloodInk: { value: 1 }, uPgMapGrid: { value: new THREE.Vector4() }, uPgWaveGrid: { value: new THREE.Vector4() } };
     // ── the air: EarthView's sky and haze, the emission march, the glowing re-entry shell (stage-air.js) ──
-    const sunDir = sun.position.clone().normalize(), HOT_RAMP = LT.hotLut(256);
+    const sunDir = sun.position.clone().normalize(), HOT_RAMP = LT.hotLut(256), lowTier = (quality ?? (softwareGL(renderer) ? 'low' : 'high')) === 'low';
     const air = createAir({ centre, sunDir, hot: HOT_RAMP, hotRange: GL.LUT_RANGE_K, glowColour: LT.hotColour(GL.GLOW.spheruleK), glowOnGround: LT.softened(LT.hotColour(GL.GLOW.spheruleK)), shellShare: LT.SHELL_SHARE, nodes: LT.LIGHT.nodes, quality: quality ?? (softwareGL(renderer) ? 'low' : 'high'), shellKm: GL.GLOW.shellKm });
     scene.add(air.sky); scene.add(air.emit);
     const RIPPLE = { vertexHead: 'attribute float aRip; attribute float aRipSlope;', vertexMove: 'transformed.y += aRip;',
         // (the grid winds clockwise seen from above, so the stored normal is the DOWN one three flips: the tilt is added, not subtracted)
         vertexNormal: 'objectNormal = normalize(objectNormal + aRipSlope * vec3(normalize(position.xz + vec2(1e-6)), 0.0).xzy);' };
-    air.applyAir(ground.material, { ...RIPPLE, uniforms: { uEdgeOn }, fragmentLast: edgeGlsl(EDGE.ground), vertexHead: `${RIPPLE.vertexHead} attribute float aGlowK; varying float vGlowK;`, vertexMove: `${RIPPLE.vertexMove} vGlowK = aGlowK;`,
-        fragmentHead: 'uniform float uEdgeOn; varying float vGlowK;',
+    const RG = groundRock({ fine: !lowTier });
+    air.applyAir(ground.material, { ...RIPPLE, uniforms: { uEdgeOn, ...RG.uniforms }, fragmentLast: edgeGlsl(EDGE.ground), vertexHead: `${RIPPLE.vertexHead} attribute float aGlowK; varying float vGlowK; ${RG.vertexHead}`, vertexMove: `${RIPPLE.vertexMove} vGlowK = aGlowK; ${RG.vertexMove}`,
+        fragmentHead: `uniform float uEdgeOn; varying float vGlowK;\n${RG.fragmentHead}`, fragmentColour: RG.fragmentColour, fragmentNormal: RG.fragmentNormal,
         // the lining glows at its own temperature (glow.js meltTemperatureK), in Planck's colour and at the brightness that goes with it (light.js)
-        fragmentEmissive: 'if (vGlowK > 1.0) { totalEmissiveRadiance += chxHot(vGlowK); chxHotShare = 1.0; }' });
+        fragmentEmissive: `if (vGlowK > 1.0) { totalEmissiveRadiance += chxHot(vGlowK); chxHotShare = 1.0; } ${RG.fragmentEmissive}` });
     // the sea also carries the tsunami (scene-model.js tsunamiSurfaceKm: the shallow-water run), at true height
     air.applyAir(water.material, { ...RIPPLE, vertexHead: `${RIPPLE.vertexHead} attribute float aWave; attribute float aWaveSlope;`, vertexMove: 'transformed.y += aRip + aWave;',
         // the sea is a mirror at a glancing angle: the sky model along the reflected ray, the glowing shell, the Sun's glint (stage-air.js)
@@ -395,25 +401,13 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     }
     const north = label('N', { color: '#f3f5ff' }); north.position.set(0, 6, -SM.SCENE_RADIUS_KM * 0.93); Object.assign(north.userData, { px: 20, rank: 4 }); rings.add(north);
 
+    const azF = tl.fromAzimuthDeg * Math.PI / 180, along = new THREE.Vector3(Math.sin(azF), 0, -Math.cos(azF));      // uprange, in the scene
+
     // ── the body ─────────────────────────────────────────────────────────────
-    // (three's icosphere detail is linear: 40 is ~34 000 faces, a smooth outline) the normal is the lumpy surface's own, by
-    // differencing the shape along two tangents, so its hollows and ridges catch the Sun
-    const rockGeo = new THREE.IcosahedronGeometry(1, 40), rp = rockGeo.attributes.position;
-    { const nrm = rockGeo.attributes.normal, d = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3(), q = new THREE.Vector3(), E = 0.02;
-      const at = (v, out) => out.copy(v).multiplyScalar(SM.lumpiness(v.x, v.y, v.z));
-      for (let i = 0; i < rp.count; i++) {
-          d.set(rp.getX(i), rp.getY(i), rp.getZ(i)).normalize();
-          a.set(Math.abs(d.y) < 0.9 ? 0 : 1, Math.abs(d.y) < 0.9 ? 1 : 0, 0).cross(d).normalize(); b.crossVectors(d, a);
-          at(d, p0); at(q.copy(d).addScaledVector(a, E).normalize(), p1); at(q.copy(d).addScaledVector(b, E).normalize(), p2);
-          p1.sub(p0); p2.sub(p0); q.crossVectors(p1, p2).normalize();
-          rp.setXYZ(i, p0.x, p0.y, p0.z); nrm.setXYZ(i, q.x, q.y, q.z);
-      } }
-    const rockMat = new THREE.MeshStandardMaterial({ color: ASTEROID, roughness: 0.95, metalness: 0.02 });
+    // its craters and hollows are invented (rock.js asteroidMap); only the face it shows the air glows
     const uHeat = { value: 0 }, uLead = { value: new THREE.Vector3(0, -1, 0) };
-    // only the face it shows the air glows (display): white-hot at the front, dark rock behind
-    air.applyAir(rockMat, { uniforms: { uHeat, uLead }, vertexHead: 'varying vec3 vRockN;', vertexMove: 'vRockN = normalize(objectNormal);',
-        fragmentHead: 'varying vec3 vRockN; uniform float uHeat; uniform vec3 uLead;',
-        fragmentEmissive: 'float rl = smoothstep(-0.15, 1.0, dot(normalize(vRockN), uLead)); totalEmissiveRadiance += uHeat * rl * rl * mix(vec3(1.0, 0.22, 0.03), vec3(1.0, 0.8, 0.5), rl * rl) * 2.6;' });
+    const AST = createAsteroid({ applyAir: air.applyAir, mapWidth: lowTier ? 512 : 1024, lead: uLead.value }), rockGeo = AST.geometry;
+    const rockMat = AST.material(uHeat);
     const rock = new THREE.Mesh(rockGeo, rockMat); scene.add(rock);
     const glowTex = glowTexture();
     const bow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, fog: false }));
@@ -421,7 +415,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     // the glowing wake: shocked air streaming off behind the body (display: a tapered cone, brightest at the body)
     const wakeGeo = new THREE.ConeGeometry(1, 1, 40, 12, true);
     { const wp = wakeGeo.attributes.position, wc = new Float32Array(wp.count * 4);
-      for (let i = 0; i < wp.count; i++) { const u = wp.getY(i) + 0.5; const a = 0.5 * (1 - u) ** 2.4; wc[4 * i] = a; wc[4 * i + 1] = a * (0.45 + 0.4 * (1 - u) ** 2); wc[4 * i + 2] = a * (0.15 + 0.6 * (1 - u) ** 6); wc[4 * i + 3] = a; }
+      for (let i = 0; i < wp.count; i++) { const u = wp.getY(i) + 0.5; const a = 0.5 * (1 - u) ** 2.4 * Math.min(1, 12 * u);      /* (nothing at its open end, which cut a flat disc across the body) */ wc[4 * i] = a; wc[4 * i + 1] = a * (0.45 + 0.4 * (1 - u) ** 2); wc[4 * i + 2] = a * (0.15 + 0.6 * (1 - u) ** 6); wc[4 * i + 3] = a; }
       wakeGeo.setAttribute('color', new THREE.BufferAttribute(wc, 4)); wakeGeo.translate(0, 0.5, 0); }
     const wake = new THREE.Mesh(wakeGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     scene.add(wake);
@@ -441,7 +435,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
 
     // ── scale comparison, standing on the ground uprange-left ────────────────
     const scale = new THREE.Group(); scale.position.set(-70, 0, 70); scale.rotation.y = Math.PI / 4; scene.add(scale);
-    const ghost = new THREE.Mesh(rockGeo, new THREE.MeshStandardMaterial({ color: ASTEROID, roughness: 0.95 }));
+    const ghost = new THREE.Mesh(rockGeo, AST.material({ value: 0 }));
     ghost.scale.setScalar(tl.diameterKm / 2); ghost.position.set(0, tl.diameterKm / 2 * 0.98, 0); scale.add(ghost);
     const everest = new THREE.Mesh(new THREE.ConeGeometry(SM.REFERENCE.everestKm * 0.9, SM.REFERENCE.everestKm, 6), new THREE.MeshStandardMaterial({ color: '#b9c2da', roughness: 0.9, flatShading: true }));
     everest.position.set(tl.diameterKm * 0.95, SM.REFERENCE.everestKm / 2, 0); scale.add(everest);
@@ -508,8 +502,34 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     const frPos = new Float32Array(FR.length * 3), frCol = new Float32Array(FR.length * 4);
     const frGeo = new THREE.BufferGeometry();
     frGeo.setAttribute('position', new THREE.BufferAttribute(frPos, 3)); frGeo.setAttribute('color', new THREE.BufferAttribute(frCol, 4));
-    const frags = new THREE.Points(frGeo, balanced(new THREE.PointsMaterial({ size: 3.6, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }), false));
+    const frags = new THREE.Points(frGeo, balanced(new THREE.PointsMaterial({ size: 1.9, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }), false));
     frags.frustumCulled = false; scene.add(frags);
+    // the largest pieces as solid blocks: those thrown out fly the same arcs, those that broke off the wall ride the landslide (rock.js)
+    const SLIDE = tl.runs ? RK.wallSlide(tl) : null, FB = RK.flyingBlocks(tl, { n: lowTier ? 380 : 900 }), SB = RK.slideBlocks(tl, { n: lowTier ? 420 : 1000 });
+    const blocks = createBlocks({ applyAir: air.applyAir, n: FB.length + SB.length }); scene.add(blocks.mesh);
+    FB.forEach((f, i) => blocks.colour(i, blockColour(f.seaFloor, f.tint, fc))); SB.forEach((b, i) => blocks.colour(FB.length + i, blockColour(true, b.tint, fc)));
+    // a block that comes down clear of the finished crater stays where it fell
+    for (const f of FB) { const e = f.east0 + f.landKm * Math.sin(f.az), n = f.north0 + f.landKm * Math.cos(f.az), r = Math.hypot(e, n); f.rest = r > 1.04 * tl.finalRadiusKm && r < 240 ? { e, n, r, h: SM.surfaceHeightKm(tl, r, tl.collapseEndS, Math.atan2(e, n)) } : null; }
+    function updateBlocks(t) {
+        const on = S.rock && tl.runs && t > 0 && t <= SM.END_S * 4;
+        if (!on) { if (S.blocks !== 0) { for (let i = 0; i < FB.length + SB.length; i++) blocks.hide(i); S.blocks = blocks.done(); } return; }
+        for (let i = 0; i < FB.length; i++) {
+            const f = FB[i], at = SM.fragmentAt(f, t);
+            if (at) blocks.set(i, f.east0 + at.r * Math.sin(f.az), at.h - SM.curvatureDropKm(at.r) + 0.2, -f.north0 - at.r * Math.cos(f.az), f.sizeKm, f.shape, f.axis, f.rate * at.age, f.x < 0.55 * tl.transientRadiusKm ? 800 + 1000 * Math.exp(-at.age / 40) : 0);
+            else if (f.rest && t > f.tLaunch) blocks.set(i, f.rest.e, f.rest.h + 0.12 * f.sizeKm - SM.curvatureDropKm(f.rest.r), -f.rest.n, f.sizeKm, f.shape, f.axis, f.rate * f.flightS);
+            else blocks.hide(i);
+        }
+        // (they stand on the ground as it is drawn: read off its own grid, updateGround having just laid it)
+        const now = SLIDE.at(t), hole = tl.runs.holeAt(Math.max(0.01, t)), top = (r, x, z) => { const i = Math.max(1, Math.min(INNER_RINGS - 1, r * INNER_RINGS / INNER_KM)), i0 = Math.floor(i), u = i - i0, a = Math.atan2(x, -z) / (2 * Math.PI) * SEGS, j = ((Math.round(a) % SEGS) + SEGS) % SEGS; return H[1 + (i0 - 1) * SEGS + j] * (1 - u) + H[1 + i0 * SEGS + j] * u; };
+        for (let k = 0; k < SB.length; k++) {
+            const b = SB[k], q = RK.slideBlockAt(tl, b, t, now, hole), i = FB.length + k;
+            if (q.free < 0.02) { blocks.hide(i); continue; }
+            // x along the path (+ uprange), y across it → the scene
+            const x = q.xKm * along.x + q.yKm * -along.z, z = q.xKm * along.z + q.yKm * along.x, r = Math.hypot(x, z), h = top(r, x, z), sz = b.sizeKm * q.free;
+            blocks.set(i, x, h * S.exaggeration - SM.curvatureDropKm(r) + sz * b.shape[1] * (0.5 - q.sunk), z, sz, b.shape, b.axis, q.turned);
+        }
+        S.blocks = blocks.done();
+    }
 
     // ── the atmosphere: the hot tunnel, the plume up it, the dust veil (atmosphere.js) ──
     let DM = AT.dustModel();          // replaced by the dust column (dust-column.js) once the page has run it: setDust
@@ -605,7 +625,6 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
 
     // ── the cut along the asteroid's path (stage-section.js, crater-runs.js): the viewer's half of the ground is taken away ──
     const CUT_FIRE = 0.05;                           // the fireball is thinned to this in the cut, so the rock can be seen (display); it lights the scene as before
-    const azF = tl.fromAzimuthDeg * Math.PI / 180, along = new THREE.Vector3(Math.sin(azF), 0, -Math.cos(azF));      // uprange, in the scene
     const cutPlane = new THREE.Plane(new THREE.Vector3(along.z, 0, -along.x), 0);      // keeps the far side; the removed side faces the section view
     const section = createSection({ glowRgb: GL.blackbodyRgb(1700).rgb.map((x) => 2.4 * x) });
     section.mesh.rotation.y = Math.atan2(-along.z, along.x); scene.add(section.mesh);
@@ -619,7 +638,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         const on = cutNow();
         S.cutOn = on; section.mesh.visible = on; cutTags.visible = on;
         const planes = on ? [cutPlane] : null;
-        for (const m of [ground.material, water.material, curtain.material, sheet.material, frags.material]) if (m.clippingPlanes !== planes && (m.clippingPlanes?.length ?? 0) !== (planes?.length ?? 0)) { m.clippingPlanes = planes; m.needsUpdate = true; }
+        for (const m of [ground.material, water.material, curtain.material, sheet.material, frags.material, blocks.material]) if (m.clippingPlanes !== planes && (m.clippingPlanes?.length ?? 0) !== (planes?.length ?? 0)) { m.clippingPlanes = planes; m.needsUpdate = true; }
         renderer.localClippingEnabled = on;
         rings.children.forEach((o) => { o.visible = !on || o === north; });
         for (const f of frontObjs) f.line.material.clippingPlanes = planes;
@@ -635,7 +654,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     scene.traverse((o) => { if (o.isSprite && o.userData.px) labels.push(o); });
 
     // ── state ────────────────────────────────────────────────────────────────
-    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false, land: true, tsunami: true, air: !!airOn };
+    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false, land: true, tsunami: true, air: !!airOn, rock: true };
     const dim = new THREE.Color();
     const c3 = new THREE.Color();
     const field = SM.groundField(tl, vr, va), H = new Float64Array(nV), Hd = new Float64Array(nV);
@@ -657,9 +676,37 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     const Hprev = new Float64Array(nV).fill(NaN);
     let shapeKey = '', rippled = false;
     S.skippedShape = 0;
+    // the rock at every vertex (rock.js groundRock), how far its pattern has been carried, and the melt's two temperatures
+    const RX = new Float64Array(nV); let rockKey = '';
+    for (let k = 0; k < nV; k++) RX[k] = pos[3 * k] * along.x + pos[3 * k + 2] * along.z;
+    if (SLIDE) { RG.uniforms.uRkAlong.value.set(along.x, along.z); RG.uniforms.uRkHinge.value = SLIDE.hingeKm; RG.uniforms.uRkTip0.value.set(SLIDE.at(SLIDE.down.startS).down.fromHoleKm, SLIDE.at(SLIDE.up.startS).up.fromHoleKm); }
+    function updateRock(on) {
+        RG.uniforms.uRkOn.value = on ? 1 : 0; if (!on) return;
+        const t = S.t, c = tl.runs.holeAt(Math.max(0.01, t)).centreKm, e = SLIDE.at(t), m = RK.meltFace(tl, t); S.melt = m;
+        RG.uniforms.uRkHole.value.set(c * along.x, c * along.z); RG.uniforms.uRkTip.value.set(t > 0 ? e.down.fromHoleKm : 44, t > 0 ? e.up.fromHoleKm : 44); RG.uniforms.uRkMelt.value.set(m.skinK, m.bulkK, m.open, Math.max(600, m.effectiveK));
+        const key = t <= 0 ? 'before' : t > 700 ? 'after' : `${t}`; if (key === rockKey) return; rockKey = key;
+        const a = RK.groundRockInto(tl, t, RX, Hd, aRock.array), Rc = SM.craterRadiusKm(tl, t), land = SM.landingRadiusKm(t); RK.climb(ringR, SEGS, H, aRkRise.array);
+        for (let k = 0; k < nV; k++) {
+            const r = Hd[k]; if (t > tl.formS) a[4 * k + 1] = Math.max(a[4 * k + 1], 0.8 * field.ringAt(t, k)); if (r >= Rc) a[4 * k + 2] = 0;
+            a[4 * k + 3] = t > 0 && r >= Rc && r < Math.max(land, Rc) ? 0.85 * Math.min(1, 2.56 * Math.min(1, (Rc / Math.max(r, 1)) ** 2) + 0.1) : 0;
+        }
+        aRock.needsUpdate = aRkRise.needsUpdate = true;
+    }
+    // three's computeVertexNormals on plain arrays (each face's normal, by its area, added to its corners): the same numbers in a fifth of the time
+    gGeo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nV * 3), 3)); const tri = Uint32Array.from(idx);
+    function layNormals() {
+        const P = pos, n = gGeo.attributes.normal.array; n.fill(0);
+        for (let i = 0; i < tri.length; i += 3) {
+            const a = 3 * tri[i], b = 3 * tri[i + 1], c = 3 * tri[i + 2], ux = P[c] - P[b], uy = P[c + 1] - P[b + 1], uz = P[c + 2] - P[b + 2], vx = P[a] - P[b], vy = P[a + 1] - P[b + 1], vz = P[a + 2] - P[b + 2];
+            const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+            n[a] += x; n[a + 1] += y; n[a + 2] += z; n[b] += x; n[b + 1] += y; n[b + 2] += z; n[c] += x; n[c + 1] += y; n[c + 2] += z;
+        }
+        for (let k = 0; k < n.length; k += 3) { const l = Math.hypot(n[k], n[k + 1], n[k + 2]) || 1; n[k] /= l; n[k + 1] /= l; n[k + 2] /= l; }
+        gGeo.attributes.normal.needsUpdate = true;
+    }
     function updateGround() {
         const p = gGeo.attributes.position, cA = gGeo.attributes.color, gk = aGlowK.array;
-        field.heightsAt(S.t, H);
+        field.heightsAt(S.t, H); field.holeDistances(S.t, Hd);
         const Rc = SM.craterRadiusKm(tl, S.t), glow = SM.meltGlow(tl, S.t), land = SM.landingRadiusKm(S.t);
         const ripple = new Float32Array(RINGS + 1);
         if (S.shake && S.t > 0) for (let i = 1; i <= RINGS; i++) if (ringWave[i]) ripple[i] = rippleM(ringWave[i], S.t) * SHAKE_DRAWN_X / 1000;
@@ -672,14 +719,20 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
             aRip.needsUpdate = aRipSlope.needsUpdate = true; rippled = S.shaking;
         }
         const key = `${S.exaggeration}`;
-        let same = key === shapeKey;
+        let same = key === shapeKey; const rocky = S.rock && !!tl.runs; updateRock(rocky);
         if (same) for (let k = 0; k < nV; k++) if (H[k] !== Hprev[k]) { same = false; break; }
         if (same) S.skippedShape++;
         shapeKey = key; Hprev.set(H);
-        field.holeDistances(S.t, Hd);
         for (let k = 0; k < nV; k++) {
             const r = Hd[k], h = H[k]; let hotK = 0;
             if (!same) p.array[3 * k + 1] = h * S.exaggeration - SM.curvatureDropKm(vr[k]);
+            if (rocky) {
+                // the shader paints the rock (stage-rock.js): the vertex carries only the relief tint — deeper is darker, raised rings and rims lighter
+                let tint = 1;
+                if (S.t > 0 && r < Rc) { const hc = h - field.rampAt(k); tint = hc < 0 ? 1 - 0.8 * Math.min(0.75, -hc / Math.max(0.5, tl.finalDepthKm) * 0.45) : 1 + 0.6 * Math.min(0.7, hc / 0.4 * 0.5); }
+                else if (S.t > 0 && r < Math.max(land, Rc)) { const near = Math.min(1, (Rc / Math.max(r, 1)) ** 2); hotK = GL.meltTemperatureK(0.42 * glow * near * near); }
+                gk[k] = hotK; cA.array[3 * k] = cA.array[3 * k + 1] = cA.array[3 * k + 2] = tint; continue;
+            }
             c3.copy(GROUND);
             if (S.t > 0 && r < Math.max(land, Rc) && r >= Rc) {
                 const near = Math.min(1, (Rc / Math.max(r, 1)) ** 2);
@@ -707,7 +760,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
             cA.array[3 * k] = c3.r; cA.array[3 * k + 1] = c3.g; cA.array[3 * k + 2] = c3.b;
         }
         cA.needsUpdate = true; aGlowK.needsUpdate = true;
-        if (!same) { p.needsUpdate = true; gGeo.computeVertexNormals(); }
+        if (!same) { p.needsUpdate = true; layNormals(); }
         updateWater();
     }
     function updateWater() {
@@ -791,8 +844,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     blastBand.frustumCulled = false; blastBand.renderOrder = 2; blastBand.visible = false; scene.add(blastBand);
     function updateBlast(t) {
         const bs = SM.blastState(tl, t); S.blast = bs;
-        blastBand.visible = bs.visible;
-        if (!bs.visible) return;
+        blastBand.visible = bs.visible && bs.km > SM.craterRadiusKm(tl, t);      // (inside the hole there is no air for it to run in)
+        if (!blastBand.visible) return;
         // pale vapour behind the front, in the light that is there (light.js); what it reflects is display
         const L = S.air ? LT.daysOfLight(tl, t, S.lit, bs.km) : 1, lum = S.air ? 0.8 * L * LT.opened(L) : shadeDim;
         for (let j = 0; j < BL_SEG; j++) for (let q = 0; q < BL_ROWS.length; q++) {
@@ -877,10 +930,10 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
             frPos[3 * i] = f.east0 + r * Math.sin(f.az); frPos[3 * i + 1] = at.h - SM.curvatureDropKm(r) + 0.3; frPos[3 * i + 2] = -f.north0 - r * Math.cos(f.az);
             inFlight(frPos[3 * i], frPos[3 * i + 1], frPos[3 * i + 2], r, Math.exp(-at.age / (8 + 30 * f.jitter)), fc);
             frCol[4 * i] = fc.r; frCol[4 * i + 1] = fc.g; frCol[4 * i + 2] = fc.b;
-            frCol[4 * i + 3] = 0.85 * Math.min(1, (f.flightS - at.age) / 6 + 0.15);
+            frCol[4 * i + 3] = 0.85 * Math.min(1, (f.flightS - at.age) / 6 + 0.15) * (S.rock ? 1 - (f.x / tl.transientRadiusKm) ** 6 : 1);      // (the slowest, at the lip, are the blocks')
         }
         frGeo.attributes.position.needsUpdate = true; frGeo.attributes.color.needsUpdate = true;
-        frags.visible = nAir > 0; S.airborne = nAir;
+        frags.visible = nAir > 0; S.airborne = nAir; updateBlocks(t);
         // the atmosphere: tunnel, plume, veil (atmosphere.js; the plume and tunnel are its sketches)
         const tu = AT.tunnelState(tl, t);
         S.tunnel = tu; tunnelC.pts.visible = legacy && tu.visible;
@@ -1176,6 +1229,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         /** The rock in section: hand it over once (crater-runs.js decodeSection), then switch the cut on and off. */
         setSection(sec) { section.setRock(sec); section.rock = sec; apply(); },
         setCut(on) { S.cut = !!on; apply(); },
+        /** the rock, the blocks and the melt's crust (rock.js); off = the plain tinted ground, the browser gate's control */
+        setRock(on) { S.rock = !!on; rockKey = ''; shapeKey = ''; Hprev.fill(NaN); apply(); },
         sectionColours: SECTION_COLORS,
         /** test hook: hold the exposure open (the old white-out) — the browser gate's control. */
         setIris(on) { S.irisOff = !on; S.dirty = true; },
@@ -1209,7 +1264,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         fly,
         /** capture hook: put the camera somewhere by hand (a one-shot, like a preset). */
         pose(pos, target) { tween = null; camera.position.set(...pos); controls.target.set(...target); controls.update(); S.dirty = true; },
-        get state() { return { t: S.t, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0, sea: S.sea, land: S.land, air: S.air, airQuality: air.quality, reentry: S.reentry ?? null, filled: seaF.sea.filled(S.t), cut: !!S.cutOn, iris: S.iris ?? 1, cameraDays: S.air ? LT.cameraLight(tl, S.t, camera.position.toArray()).L : 1 }; },
+        get state() { return { t: S.t, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0, sea: S.sea, land: S.land, air: S.air, airQuality: air.quality, reentry: S.reentry ?? null, filled: seaF.sea.filled(S.t), cut: !!S.cutOn, rock: S.rock, blocks: S.blocks ?? 0, iris: S.iris ?? 1, cameraDays: S.air ? LT.cameraLight(tl, S.t, camera.position.toArray()).L : 1 }; },
         /** test hook: world positions and sizes of what is drawn (no physics). */
         probe() {
             const p = gGeo.attributes.position.array;
@@ -1251,6 +1306,6 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
             return { shows: over.shows, frames: over.frames, turn: [...over.turn[over.shows]], on: !!over.cv, you: over.you ? at(you.position) : null, impact: at(hit.position) };
         },
         fronts: FRONTS.map(({ key, label: text, color }) => ({ key, label: text, color })),
-        renderer,
+        renderer, groundGeometry: gGeo,
     };
 }

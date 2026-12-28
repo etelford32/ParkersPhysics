@@ -34,6 +34,7 @@
  */
 
 import * as GL from './glow.js';
+import * as RK from './rock.js';
 import * as SM from './scene-model.js';
 import { underVeil } from './sea-air.js';
 import { lumensPerWatt, groundShare, shellPoint, SLANT_MEAN, LUX_PER_UNIT, EYE } from './witness.js';
@@ -83,8 +84,8 @@ export function fireAt(tl, t) {
     const fb = SM.fireballState(tl, t), T = GL.fireballTemperatureK(t), unit = t > 0 ? hotUnit(T) : 0;
     return { radiusKm: fb.radiusKm, coreKm: LIGHT.coreShare * fb.radiusKm, heightKm: LIGHT.liftShare * fb.radiusKm, temperatureK: T, opacity: t > 0 ? fb.opacity : 0, unit, light: t > 0 && fb.radiusKm > 0 ? unit * fb.opacity : 0 };
 }
-/** The cavity's lining at t. */
-export function meltAt(tl, t) { const T = GL.meltTemperatureK(SM.meltGlow(tl, t)); return { temperatureK: T, unit: t > 0 ? hotUnit(T) : 0, radiusKm: t > 0 ? SM.craterRadiusKm(tl, t) : 0 }; }
+/** The cavity's lining at t: the one temperature that sends out as much heat as its skin and its tears together (rock.js meltFace). */
+export function meltAt(tl, t) { const T = t > 0 ? Math.max(GL.GLOW.draperK, RK.meltFace(tl, t).effectiveK) : GL.GLOW.draperK; return { temperatureK: T, unit: t > 0 ? hotUnit(T) : 0, radiusKm: t > 0 ? SM.craterRadiusKm(tl, t) : 0 }; }
 /** The tunnel's temperature for its glow (atmosphere.js tunnelState, 0–1). */
 export const tunnelTemperatureK = (glow) => LIGHT.tunnelK[0] + (LIGHT.tunnelK[1] - LIGHT.tunnelK[0]) * clamp(glow, 0, 1);
 /** The falling rock's glow per W/m² of its flux: what reaches the ground, and what leaves for space. */

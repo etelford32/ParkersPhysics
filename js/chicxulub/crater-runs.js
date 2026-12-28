@@ -118,9 +118,12 @@ export function craterFromRuns({ transientKm, angleDeg }) {
     const parts = [[RUNS[hi], 1 - f], [RUNS[lo], f]].filter(([, w]) => w > 1e-9)
         .map(([run, w]) => { const scale = transientKm / run.transientKm; return { run, w, scale, clock: Math.sqrt(scale) }; });
     const mean = (g) => parts.reduce((s, p) => s + p.w * g(p), 0);
+    // (asked for the same instant once per point of the sea: the last answer is kept)
+    let heldT = NaN, held = null;
     const holeAt = (t) => {
+        if (t === heldT) return held;
         const hs = parts.map((p) => runHole(p.run, Math.max(0, t) / p.clock));
-        return { centreKm: parts.reduce((s, p, i) => s + p.w * p.scale * hs[i].centre, 0), halfKm: parts.reduce((s, p, i) => s + p.w * p.scale * hs[i].half, 0), hs };
+        heldT = t; return held = { centreKm: parts.reduce((s, p, i) => s + p.w * p.scale * hs[i].centre, 0), halfKm: parts.reduce((s, p, i) => s + p.w * p.scale * hs[i].half, 0), hs };
     };
     const cache = new Map();
     const sliceAt = (t) => {

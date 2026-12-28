@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-rock', date: '2026-12-28', pr: null,
+      title: 'Chicxulub: rock you can believe', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The crater’s walls now show the rock they are made of, taken from the published simulation: the old sea floor bent upright on the outside, the Earth’s crust behind it, melt inside. Then the wall slides back in.',
+      highlights: [
+          'The landslide is the simulation’s own: the broken edge of the sea floor slides about 17 km back into the hole in two and a half minutes, at up to about 200 m/s. Broken blocks ride down with it.',
+          'The pool of melt cools as you watch. While the floor heaves it stays torn open and yellow-hot; left alone, it grows a dark crust with glowing cracks.',
+          'What is left of the asteroid lies on top of the melt, up to a few kilometres thick.',
+          'The asteroid has craters and glows where it meets the air. It had been drawn with the planet’s shader by mistake, so it looked like a flat blob.',
+          'The rock types and the slide come from published work. The fine texture, the blocks’ sizes and the asteroid’s surface are invented, and the page says so.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-one-light', date: '2026-12-28', pr: null,
       title: 'Chicxulub: the first minutes, lit by the fire', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

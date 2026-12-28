@@ -290,6 +290,39 @@ camera stood, because the dust's shadow was taken at the camera and the exposure
 - **Not modelled:** shadows cast in the fire's light, an uneven fireball, light scattered by the smoke onto the ground.
 - **Open:** never seen on a GPU. Next in the review: plan 3 (rock you can believe), plan 4 (one unbroken pull-back).
 
+### AF. Rock you can believe — *built 2026-12-28*
+
+**Asked for:** "Start plan 3": crater walls that show the published rock layers, broken blocks, landslides, cooling melt, and an
+asteroid that looks like one.
+
+**What was measured first.** The section raster of the 60° run (§Z) already holds which rock is where. Reading it level line by level line:
+the outside of the standing wall is the old sea floor on 48 of 48; the crust stands behind it; the skin facing the hole is melt only on
+the side the asteroid was heading for (10 of 13) and smeared sea-floor rock on the side it came from (23 of 23) — the first draft of
+the page said "melt" for both and the gate caught it. The movie draws the asteroid in the crust's own grey; the grey between the melt
+and the sky adds up to 53 → 23 % of the asteroid's own volume at 15–30 s, which is why it is read as what is left of it.
+
+**The landslide is the run's.** The inner edge of the sea-floor rock (one piece with the undisturbed layer) goes out to 44.9 km and comes
+back to 27.6 on the uprange side: 17.3 km in 2½ minutes, at up to 213 m/s over 20 s; 12 km on the other side. It ends under the peak ring.
+
+**Built.** `scripts/build-chicxulub-surface-rock.mjs` (`--check`) → `js/chicxulub/rock-data.js` (derived, 28 KB) → `js/chicxulub/rock.js` (PURE:
+`groundRock`, `wallSlide`, `slideNow`, `meltFace`, `slideBlocks`, `flyingBlocks`, `asteroidMap`) → `js/chicxulub/stage-rock.js` (renderer).
+- *Walls*: four rock shares per vertex; in the shader noise decides which rock a pixel is, in proportion to its share. The pattern is
+  carried with the sliding edge and climbs the wall by its own length (`climb`), so it does not smear on a cliff.
+- *Melt*: a half-space skin (ε σ T⁴ = k ΔT / √(π κ age)), whose age is renewed as the floor moves (d age/dt = 1 − age·v/L). Checked against a
+  stepped conducting column to 5 %. It reproduces the glow the page used to sketch to 9 % for the first eight minutes; `light.js meltAt` uses it now.
+- *Blocks*: 1 900 (800 without a graphics card). Those on the slide go where the run's rock goes; those in the air fly `ejectaFragments`' arcs.
+- *Asteroid*: an invented relief map (260 craters, N ∝ width⁻²).
+
+**Found on the way.**
+1. three.js keys compiled programs by the patch function's text, and `applyAir`'s is the same for every material: the asteroid was drawn with
+   the PLANET's shader from §AD on, so it had neither relief nor its glowing front. `applyAir` now sets `customProgramCacheKey`.
+2. The air-blast band was drawn inside the hole, as a glassy ring; it starts outside it now.
+3. three's `computeVertexNormals` and a hole lookup per sea point were most of each step of the clock. With both replaced, a step costs less than
+   before this change (58 → 33 ms at 60 s, 37 → 25 ms at 150 s on the build machine), although it does more.
+
+**Not done.** The run's rock is one slice, so nothing here knows how the wall differs round the circle beyond its two ends. The blocks do not
+collide or pile up. Dust off the landslide is not drawn. Nobody has seen it on a real graphics card.
+
 ### AD. The planet of 66 Ma, one map for the land and the wave — *built 2026-12-27*
 
 Plan 1 of the zoom review (pictures at ten distances; the weakest were 1,000 km and out). `js/chicxulub/paleo-globe.js`

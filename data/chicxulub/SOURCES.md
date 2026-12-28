@@ -57,6 +57,8 @@ carry the credit; keep it with any copy. **Changes made**: the ground was traced
 rock was classified by colour onto a 0.25 km raster; the page scales sizes and times to its own crater and blends between angles.
 The supplement also confirms the runs' set-up: 2630 kg/m³ body and crust, 3 km of sediment (marked rock, not a separate
 material), 33 km of crust, no sea.
+`js/chicxulub/rock-data.js` is derived in turn from `crater-section.*` (`node scripts/build-chicxulub-surface-rock.mjs`, `--check`): which rock lies
+at the ground, the path of the sea-floor rock's broken edge, and how thick the asteroid's remains lie on the melt. Same licence and credit.
 
 ## Read from the source: Tanis (2026-12-27)
 

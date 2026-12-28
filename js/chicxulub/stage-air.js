@@ -494,7 +494,7 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
             Object.assign(shader.uniforms, U, extra?.uniforms ?? {});
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', `#include <common>\nvarying vec3 vAirW;\n${extra?.vertexHead ?? ''}`)
-                .replace('#include <project_vertex>', `${extra?.vertexMove ?? ''}\n#include <project_vertex>\nvAirW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+                .replace('#include <project_vertex>', `${extra?.vertexMove ?? ''}\n#include <project_vertex>\n#ifdef USE_INSTANCING\nvAirW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvAirW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif`);
             if (extra?.vertexNormal) shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${extra.vertexNormal}`);
             shader.fragmentShader = shader.fragmentShader
                 .replace('#include <common>', `#include <common>\nvarying vec3 vAirW;\nuniform vec3 uAirCentre; uniform vec3 uAirCam; uniform vec3 uAirSun; uniform float uAirOn;\nuniform sampler2D uBB; uniform vec2 uBBRange; uniform float uShellDown; uniform float uShellR; uniform float uSeaRough; uniform float uSeaGlint; uniform float uFireK; uniform float uFireT; uniform float uFireRd; uniform float uSunCam;\n${LOCAL_UNIFORMS}\n${EARTH_SKY_GLSL}\n${LIGHT_GLSL}\n${LOCAL_GLSL}\nfloat chxSun = 1.0; float chxK = 1.0; float chxHotShare = 0.0; vec3 chxDark = vec3(0.0); vec3 chxOther = vec3(0.0);\nvec3 chxHot(float Tk) { vec4 h = texture2D(uBB, vec2(clamp((Tk - uBBRange.x) / (uBBRange.y - uBBRange.x), 0.0, 1.0), 0.5)); return h.rgb * pow(10.0, h.a) * uAirGain; }\n${extra?.fragmentHead ?? ''}`)
@@ -508,7 +508,7 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
                         chxDark = lc.g * uGlowC + lc.b * uMeltC; chxOther = chxDark + lf.rgb + LT_FLOOR * LT_DAY * CHX_FLOORC;
                         float lL = chxSun + (lc.g + lc.b + lf.w) / LT_DAY; chxK = ltOpened(lL) * ltHeld(lL, uIris);
                         float sk = chxSun * chxK; reflectedLight.directDiffuse *= sk; reflectedLight.indirectDiffuse *= sk; reflectedLight.directSpecular *= sk; reflectedLight.indirectSpecular *= sk;
-                        reflectedLight.indirectDiffuse += diffuseColor.rgb * chxOther * (chxK * uAirGain); totalEmissiveRadiance *= chxHotShare > 0.0 ? chxK : 1.0;
+                        reflectedLight.indirectDiffuse += diffuseColor.rgb * chxOther * (chxK * uAirGain); totalEmissiveRadiance *= chxHotShare > 0.0 ? chxK * (0.22 + 0.78 * smoothstep(0.2, 4.0, lL)) : 1.0;      // (a glow seen in the dark is held down, or the eye that has opened for the dark finds everything that glows white: display)
                     }`)
                 .replace('#include <tonemapping_fragment>', `
                     if (uAirOn > 0.5) {
@@ -531,6 +531,9 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
             if (extra?.fragmentNormal) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${extra.fragmentNormal}`);
             if (extra?.fragmentEmissive) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${extra.fragmentEmissive}`);
         };
+        // three keys its compiled programs by the patch function's own text, which is the same for every material patched here: without this
+        // two materials with the same settings share the FIRST one's shader (the asteroid was drawn with the planet's from 2026-12-27 to -28)
+        const key = `chx-air|${JSON.stringify(extra, (k, v) => (k === 'uniforms' ? undefined : v))}`; material.customProgramCacheKey = () => key;
         material.needsUpdate = true;
         return material;
     }
