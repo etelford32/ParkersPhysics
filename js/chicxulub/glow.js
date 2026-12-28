@@ -74,13 +74,8 @@ export function blackbodyRgb(T) {
     const m = Math.max(r, g, b, 1e-300);
     return { rgb: [Math.max(0, r / m), Math.max(0, g / m), Math.max(0, b / m)], xyz: [X, Y, Z], Y };
 }
+/** The temperatures the stage's colour ramp spans (light.js hotLut). */
 export const LUT_RANGE_K = Object.freeze([600, 12600]);
-/** n blackbody colours evenly spaced in temperature over LUT_RANGE_K (RGBA floats; A = 1) — the stage's colour ramp. */
-export function blackbodyLut(n = 128) {
-    const out = new Float32Array(n * 4), [a, b] = LUT_RANGE_K;
-    for (let i = 0; i < n; i++) { const c = blackbodyRgb(a + (b - a) * i / (n - 1)).rgb; out.set([c[0], c[1], c[2], 1], 4 * i); }
-    return out;
-}
 
 // ── 2. the fireball ─────────────────────────────────────────────────────────
 /** Collins et al.'s duration of irradiation at T*: η·E / (2π R_f² σ T*⁴), seconds. */

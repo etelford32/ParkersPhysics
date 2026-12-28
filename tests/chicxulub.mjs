@@ -1184,8 +1184,6 @@ section('24. what glows (glow.js): Planck colours, the fireball, the re-entry he
     let mono = true, prev = -1;
     for (let T = 800; T <= 12000; T += 200) { const c = GLw.blackbodyRgb(T).rgb, br = c[2] / Math.max(c[0], 1e-9); if (br < prev - 1e-9) mono = false; prev = br; }
     ok(mono && GLw.blackbodyRgb(1000).rgb[2] < 0.01 && GLw.blackbodyRgb(12000).rgb[2] === 1, 'blue ÷ red rises with temperature all the way: red at 1000 K, blue-white at 12 000 K');
-    const lut = GLw.blackbodyLut(64), [k0, k1] = GLw.LUT_RANGE_K, mid = GLw.blackbodyRgb(k0 + (k1 - k0) * 20 / 63).rgb;
-    ok(lut.length === 256 && Math.abs(lut[80] - mid[0]) < 1e-6 && Math.abs(lut[81] - mid[1]) < 1e-6 && Math.abs(lut[82] - mid[2]) < 1e-6, 'the stage\'s colour ramp is the same function, sampled');
     // the fireball
     const E = TLg.energyJ, tau = GLw.fireballDurationS(E), Rf = IM.fireballRadius(E);
     ok(Math.abs(IM.SCALING.luminousEfficiency * E / (2 * Math.PI * Rf * Rf * IM.SIGMA_SB * IM.SCALING.fireballTempK ** 4 * tau) - 1) < 1e-12, `Collins' radiating time is the energy identity η·E = 2πR_f²·σT*⁴·τ (τ = ${(tau / 60).toFixed(0)} min here — far outside the law's calibration, printed as such)`);
