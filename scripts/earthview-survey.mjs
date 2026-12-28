@@ -11,6 +11,7 @@
  *   --gpu          a visible browser on this computer's graphics card: frame times become real
  *   --only 3d|flat one of the two cloud paths        --views a,b   some of the views
  *   --name <text>  folder name (default: the time)
+ *   --query <text> added to the page's address, e.g. cloudtone=legacy for the look before 2026-12-28
  *
  * Writes validation-output/earthview-survey/<name>/: index.html (look here),
  * numbers.json, the frames, and inputs/ (the stored pictures, for --again).
@@ -57,6 +58,7 @@ const views = VIEWS.filter((v) => !opt('views') || opt('views').split(',').inclu
 // Without a graphics card the page would drop its 3-D clouds after a few slow frames; pinned, they stay. On a
 // real card nothing is pinned: whether they hold is part of the result (each frame records which clouds it shows).
 const paths = { '3d': gpu ? '?volumetric=1' : '?volumetric=1&cloud_quality=1&cloud_steps=24', flat: '?volumetric=0' };
+if (opt('query')) for (const k of Object.keys(paths)) paths[k] += `&${opt('query')}`;
 if (opt('only')) for (const k of Object.keys(paths)) if (k !== opt('only')) delete paths[k];
 
 // ── The moment, and the stored pictures ─────────────────────────────────────
@@ -132,6 +134,20 @@ function tones(im) {
     return { cloud: cloud / n, nearWhite: cloud ? white / cloud : 0 };
 }
 
+/** How well a frame's light and dark follow the photograph's over the same ground (correlation, 15-pixel blocks: a cloud moves a little between the two). */
+function follows(im, ph) {
+    const B = 15, xs = [], ys = [], lum = (p, o) => 0.3 * p[o] + 0.59 * p[o + 1] + 0.11 * p[o + 2];
+    for (let y = Math.round(im.height * 0.2); y + B < im.height * 0.8; y += B) for (let x = Math.round(im.width * 0.3); x + B < im.width * 0.7; x += B) {
+        let a = 0, b = 0, black = 0;
+        for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const o = ((y + j) * im.width + x + i) * 4, q = lum(ph.data, o); if (q < 2) black++; a += lum(im.data, o); b += q; }
+        if (black < 25) { xs.push(a / B ** 2); ys.push(b / B ** 2); }
+    }
+    const m = (v) => v.reduce((s, x) => s + x, 0) / v.length, mx = m(xs), my = m(ys);
+    let sxy = 0, sxx = 0, syy = 0;
+    xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) ** 2; syy += (ys[i] - my) ** 2; });
+    return { r: sxy / Math.sqrt(sxx * syy), level: mx, photoLevel: my };
+}
+
 // The page's base maps come from a public code host; the repository carries the same NASA pictures.
 const MAPS = { 'earth-blue-marble.jpg': 'day-2k.webp', 'earth-night.jpg': 'lights-2k.webp', 'earth-water.png': 'water-2k.webp', 'earth-topology.png': 'relief-2k.webp' };
 
@@ -170,6 +186,7 @@ async function shoot(kind, query) {
         out.views[v.id] = { ...tones(im), clouds: await page.evaluate(() => (window.__evCloudMode?.() === 'volumetric' ? '3-D' : 'flat')), frameMs: ms[ms.length >> 1], slowFrameMs: ms[Math.floor(ms.length * 0.95)] };
         console.log(`  ${kind} ${v.id}: cloud ${(100 * out.views[v.id].cloud).toFixed(0)} %, ${out.views[v.id].clouds} clouds, ${ms[ms.length >> 1].toFixed(1)} ms a frame`);
     }
+    out.motion = await page.evaluate(() => window.__evCloudMotion?.()?.tracked ?? 0);
     await browser.close();
     return out;
 }
@@ -180,13 +197,14 @@ const photosReady = (async () => (await Promise.all([picture('GOES-East_ABI_GeoC
 const maskReady = Promise.all([0, 1].map((b) => picture('VIIRS_NOAA20_Clear_Sky_Confidence_Day', [days[b]], 2048)));
 const shots = Object.fromEntries(await Promise.all(Object.entries(paths).map(async ([k, q]) => [k, await shoot(k, q)])));
 
-const photos = await photosReady, numbers = { at: new Date(at).toISOString(), gpu, renderer: Object.values(shots)[0].renderer, sources: Object.values(shots)[0].sources, views: {}, cover: {} };
+const photos = await photosReady, numbers = { at: new Date(at).toISOString(), gpu, motionVectors: Object.values(shots)[0].motion, renderer: Object.values(shots)[0].renderer, sources: Object.values(shots)[0].sources, views: {}, cover: {} };
 for (const v of views) {
     const row = numbers.views[v.id] = { title: v.title };
     if (v.km && v.pitch === undefined && photos.length) {
         const p = photoFrom(v, photos);
         writeFileSync(join(dir, `${v.id}-photo.png`), encodePng(W, H, (x, y) => p.data.subarray((y * W + x) * 4, (y * W + x) * 4 + 4)));
         row.photo = { ...tones(p), from: p.from };
+        for (const k of Object.keys(shots)) shots[k].views[v.id].tone = follows(decodePng(readFileSync(join(dir, `${v.id}-${k}.png`))), p);
     }
     for (const k of Object.keys(shots)) row[k] = shots[k].views[v.id];
 }
@@ -207,11 +225,11 @@ writeFileSync(join(dir, 'numbers.json'), JSON.stringify(numbers, null, 1));
 
 // ── The report ──────────────────────────────────────────────────────────────
 const pc = (x) => (x == null ? '—' : `${(100 * x).toFixed(0)} %`), kinds = Object.keys(shots), soft = /swiftshader|llvmpipe|software/i.test(numbers.renderer);
-const cell = (v, k) => { const d = numbers.views[v.id][k]; return d ? `<td><img src="${v.id}-${k}.png" loading="lazy"><p>cloud ${pc(d.cloud)}, near white ${pc(d.nearWhite)}${k === '3d' && d.clouds !== '3-D' ? ', <b>the page had switched to flat clouds</b>' : ''}${d.frameMs ? `, ${d.frameMs.toFixed(1)} ms a frame (slowest 5 %: ${d.slowFrameMs.toFixed(1)})` : ''}${d.from ? `<br>${d.from.join('; ')}` : ''}</p></td>` : '<td></td>'; };
+const cell = (v, k) => { const d = numbers.views[v.id][k]; return d ? `<td><img src="${v.id}-${k}.png" loading="lazy"><p>cloud ${pc(d.cloud)}, near white ${pc(d.nearWhite)}${d.tone ? `, follows the photograph ${d.tone.r.toFixed(2)}` : ''}${k === '3d' && d.clouds !== '3-D' ? ', <b>the page had switched to flat clouds</b>' : ''}${d.frameMs ? `, ${d.frameMs.toFixed(1)} ms a frame (slowest 5 %: ${d.slowFrameMs.toFixed(1)})` : ''}${d.from ? `<br>${d.from.join('; ')}` : ''}</p></td>` : '<td></td>'; };
 writeFileSync(join(dir, 'index.html'), `<!doctype html><meta charset="utf-8"><title>EarthView survey ${stamp}</title>
 <style>body{font:15px/1.45 system-ui;margin:24px;background:#0b0e14;color:#dde3ee}img{width:100%;display:block}table{border-collapse:collapse;width:100%}td,th{padding:6px;vertical-align:top;text-align:left}p{margin:4px 0;color:#9fb0c8;font-size:13px}.n td,.n th{border-bottom:1px solid #243}.n{width:auto}</style>
 <h1>EarthView beside the satellite, ${numbers.at.slice(0, 16).replace('T', ' ')} UTC</h1>
-<p>Drawn by: ${numbers.renderer}${soft ? '. This is a software renderer: the frame times say nothing about a real computer.' : ''}</p><p>Cloud pictures used: ${numbers.sources.join('; ')}</p>
+<p>Drawn by: ${numbers.renderer}${soft ? '. This is a software renderer: the frame times say nothing about a real computer.' : ''}</p><p>Cloud pictures used: ${numbers.sources.join('; ')}</p><p>Cloud motion measured at ${numbers.motionVectors} places.</p>
 <h2>Cloud cover</h2><p>NASA's own cloud mask is seen once a day at about 13:30 local time, so it is hours away in some places.</p>
 <table class="n"><tr><th>Where<th>EarthView<th>NASA mask<th>Mask from</tr>${Object.entries(numbers.cover).map(([k, c]) => `<tr><td>${k}<td>${pc(c.earthview)}<td>${pc(c.nasa)}<td>${c.nasaDay ?? '—'}</tr>`).join('')}</table>
 <h2>Views</h2><table><tr><th>Photograph</th>${kinds.map((k) => `<th>EarthView, ${k === '3d' ? '3-D clouds' : 'flat clouds (phones)'}</th>`).join('')}</tr>

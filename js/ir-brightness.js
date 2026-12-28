@@ -21,9 +21,10 @@
  *
  * LIMITS. On land infrared stays nearly blind to cloud about as warm as the
  * ground (low stratus, fog, winter polar night); by day js/vis-cloud.js sees
- * it. The constants in REF and CLOUD are chosen by eye on real frames. SEA was
+ * it. The constants in REF are chosen by eye on real frames, SEA was
  * set against NASA's VIIRS cloud mask, day and night (tests/vis-cloud.mjs).
  */
+import { toneCode, typicalReflectance } from './cloud-tone.js';
 import { ABI_IR, VIIRS_IR, SST_K } from './ir-palette-data.js';
 
 /** Which published table a GIBS layer is painted with (null = not infrared). */
@@ -234,12 +235,8 @@ export function clearSkyAt(grid, lat, lon) {
 }
 
 // ── Contrast → cloudiness ───────────────────────────────────────────────────
-export const CLOUD = Object.freeze({ clearK: 3, scaleK: 13, verified: false });
-/** 0 at the ground's own temperature, 0.5 about 12 K colder, → 1 for deep cold tops. */
-export function cloudinessFromContrast(refK, btK) {
-    const d = refK - btK - CLOUD.clearK;
-    return d <= 0 ? 0 : 1 - Math.exp(-d / CLOUD.scaleK);
-}
+/** The mosaic's red channel over land: 0 at the ground's own temperature, a quarter (cloud) about 7 K colder, → 1 for deep cold tops. */
+export const cloudinessFromContrast = (refK, btK) => toneCode(typicalReflectance(refK - btK));
 
 // ── Polar-orbiter passes ────────────────────────────────────────────────────
 // GIBS publishes VIIRS as daily DAY and NIGHT composites. The orbit is Sun-
@@ -302,14 +299,11 @@ export function gridAt(g, lat, lon) {
 // Seen from overhead, clear sea reads colder than it is: 2–4 K, and more under
 // the moist air of the tropics (measured on three satellites against the VIIRS
 // mask, 2026-12-26). What the satellite saw nearby picks the place in between.
-export const SEA = Object.freeze({ leastK: 2, mostK: 3.6, moistFromK: 297, moistPerK: 0.6, clearK: 2, lowShare: 0.55, lowScaleK: 4, highScaleK: 25, verified: false });
+export const SEA = Object.freeze({ leastK: 2, mostK: 3.6, moistFromK: 297, moistPerK: 0.6, verified: false });
 /** Clear-sky reading over sea of `sstK`, given the warm end `warmK` the satellite saw round it. */
 export function seaClearK(sstK, warmK) {
     const most = SEA.mostK + SEA.moistPerK * Math.max(0, sstK - SEA.moistFromK);
     return Math.min(sstK - SEA.leastK, Math.max(sstK - most, warmK));
 }
-/** As cloudinessFromContrast, for a reference good to a couple of kelvin: a low sheet counts, a storm top still stands above it. */
-export function cloudinessOverSea(refK, btK) {
-    const d = refK - btK - SEA.clearK;
-    return d <= 0 ? 0 : SEA.lowShare * (1 - Math.exp(-d / SEA.lowScaleK)) + (1 - SEA.lowShare) * (1 - Math.exp(-d / SEA.highScaleK));
-}
+/** The same over sea, where the reference is good to a couple of kelvin and a low sheet shows at once. */
+export const cloudinessOverSea = (refK, btK) => toneCode(typicalReflectance(refK - btK, true));

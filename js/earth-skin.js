@@ -35,6 +35,10 @@ import { OVATION_DISPLAY_GLSL_EARTH } from './ovation-grid.js';
 import { CLOUD_SHADOW } from './cloud-shadow.js';
 import { EARTH_SKY_GLSL } from './earth-sky.js';
 import { CLOUD_BASE_GLSL, CLOUD_UNDERSIDE_GLSL, DECK_SHELL_GLSL } from './weather-derived.js';
+import { CLOUD_LIGHT_GLSL } from './cloud-light.js';
+import { CLOUD_TONE_GLSL } from './cloud-tone.js';
+import { SAT_MOTION_GLSL, SAT_ADVECT_ALT_KM } from './cloud-motion.js';
+import { windGainAt } from './cloud-time.js';
 
 // ── Version-pinned CDN — avoids broken URLs from three-globe package updates ──
 const _CDN = 'https://unpkg.com/three-globe@2.31.0/example/img/';
@@ -1028,8 +1032,24 @@ ${INSET_GLSL_HELPERS}
 ${PATCH_GLSL_CORE}
 ${PATCH_GLSL_CLOUDS}
 ${SAT_DETAIL_GLSL}
+#define SAT_WIND_GAIN_C ${windGainAt(SAT_ADVECT_ALT_KM).toFixed(4)}
 
 #define OBS_ALPHA_POWER 1.9
+#ifdef CLOUD_TONE
+// ── ONE PLANET, TWO RENDERERS (2026-12-28) ───────────────────────────────────
+// With this define (earth.html) the flat shells take a cloud's opacity and
+// brightness from its thickness and its light from the 3-D march's own model:
+// js/cloud-tone.js and js/cloud-light.js, interpolated, never retyped. Without
+// it (the other pages, ?cloudtone=legacy) the hand-picked palettes stand.
+precision highp float;
+${CLOUD_LIGHT_GLSL}
+${CLOUD_TONE_GLSL}
+${SAT_MOTION_GLSL}
+uniform float u_exag;                // vertical exaggeration of the drawn stack
+uniform float u_sat_k_per_ms;        // radians per (m/s) of drift for the frame's lead = u_sat_lead_k with no wind gain in it
+uniform float u_sat_age_per_ms;      // …and for a full age code
+precision mediump float;
+#endif
 // ── Mosaic advection (mirror of js/cloud-time.js advectDirection) ───────────
 // The observed frame stands in for an instant it was not taken at; the cloud
 // that is over n NOW was upstream by lead × wind THEN. Local east / north in
@@ -1247,6 +1267,22 @@ float stormStructure(vec2 uv) {
 //   termW    terminator warm-tint weight (alpenglow lingers on cirrus)
 //   thinCol / coreCol / shadeCol   deck palette
 //   dayMixD  OUT: this deck's day/night blend (the precip veil reuses low's)
+#ifdef CLOUD_TONE
+float g_seen = 0.0, g_obs = 0.0;     // the observed thickness, and how much of the deck it is
+vec3 toneDeck(float a, float hKm, float mu, float facet, float selfShD, float veilD, out float dayMixD) {
+    dayMixD = smoothstep(-0.18, 0.20, mu);
+    highp float along = dot(vWorldPos, u_sun_dir);
+    highp float tanKm = (length(vWorldPos - u_sun_dir * along) - 1.0) * 6371.0 / max(u_exag, 0.1);
+    float shade = clPlanetShadow(vWorldPos, u_sun_dir, 1.0) * veilD * (1.0 - 0.60 * selfShD);
+    float gain  = mix(ctGain(ctFromAlpha(a)), ctGain(g_seen), g_obs);
+    highp vec3 sun = clSunColour(hKm, mu, tanKm);
+    vec3  c = clTopLight(hKm, mu, tanKm, facet, shade) * gain;
+    // The air in front of it, as the march has it: nothing straight down, haze toward the limb.
+    vec3  V = normalize(cameraPosition - vWorldPos);
+    float muV = abs(dot(V, normalize(vWorldNormal))), cosT = -dot(V, u_sun_dir);
+    return c * clAirTrans(hKm, muV) + clAirAdd(hKm, muV, mu, cosT, sun);
+}
+#endif
 vec3 shadeDeck(float a, float NdotLd, float NdotLbD, float selfShD, float veilD,
                float fwd, float silverW, float termW,
                vec3 thinCol, vec3 coreCol, vec3 shadeCol, out float dayMixD) {
@@ -1513,13 +1549,22 @@ void main() {
         // for, and the nowcast into the near future is the same tap with a
         // longer lead. u_sat_lead_k is 0 whenever the frame IS the instant.
         vec2  wndS     = (texture2D(u_wind, vUv).rg * 2.0 - 1.0) * u_wind_max;
+#ifdef CLOUD_TONE
+        vec2  drift    = satDrift(vUv, wndS, SAT_WIND_GAIN_C);
+        vec3  nSat     = advectSat(N_sphere, drift, u_sat_k_per_ms);
+#else
         vec3  nSat     = advectSat(N_sphere, wndS, u_sat_lead_k);
+#endif
         vec4  sat      = sampleSat(nSat);   // seam-safe global + regional window (cloud-mosaic-core SAT_DETAIL_GLSL)
         // Per-disc lead (Phase 0.6): an older disc is advected further by
         // exactly its age behind the newest. The newest disc (g = 0) pays no
         // second fetch, and the branch is uniform within a disc.
         if (sat.g > 0.001) {
+#ifdef CLOUD_TONE
+            nSat = advectSat(N_sphere, drift, u_sat_k_per_ms + sat.g * u_sat_age_per_ms);
+#else
             nSat = advectSat(N_sphere, wndS, u_sat_lead_k + sat.g * u_sat_age_k);
+#endif
             sat  = sampleSat(nSat);
         }
         float satCloud = sat.r;
@@ -1538,8 +1583,15 @@ void main() {
         // white already looks nearly white. Without it every thin sheet the
         // visible pictures brought back was drawn as a solid one (2026-12-28:
         // 70 % of bright cloud near white, 8 % in NASA's photograph).
+#ifdef CLOUD_TONE
+        g_seen = ctReflectance(satCloud); g_obs = satData;
+        float satShape = ctAlpha(g_seen);
+        // The picture has its own detail; invented lumps would only blur it.
+        #define SAT_DETAIL(n) satShape
+#else
         float satShape = pow(smoothstep(0.02, 0.98, satCloud), OBS_ALPHA_POWER);
         #define SAT_DETAIL(n) clamp(satShape + (n - 0.5) * 1.6 * satShape * (1.0 - satShape), 0.0, 1.0)
+#endif
 
         // ── IR deck routing (Phase 2.5) ──────────────────────────────────
         // The mosaic's B channel is the IR cloud-top temperature (0 → 300 K,
@@ -1574,7 +1626,11 @@ void main() {
             float dE = SAT_TAP(u_satellite, normalize(nSat + eO * 0.006)).b - SAT_TAP(u_satellite, normalize(nSat - eO * 0.006)).b;
             float dN = SAT_TAP(u_satellite, normalize(nSat + nO * 0.006)).b - SAT_TAP(u_satellite, normalize(nSat - nO * 0.006)).b;
             float slope = -(dE * dot(u_sun_dir, eW) + dN * dot(u_sun_dir, nW));
+            #ifdef CLOUD_TONE
+            satTone = mix(1.0, clamp(1.0 + slope * 2.2, 0.62, 1.16), satData);
+#else
             satTone = mix(1.0, mix(0.80, 1.03, smoothstep(0.15, 0.75, sat.b)) * clamp(1.0 + slope * 2.2, 0.62, 1.16), satData);
+#endif
         }
 
         // Research mode: outside the satellite's footprint (satData < 1) we
@@ -1626,10 +1682,12 @@ void main() {
     // is excluded on purpose: the boost ADDS coverage the measured
     // low/mid/high channels didn't supply, and measured-only alpha must
     // stay alpha = data.
+#ifndef CLOUD_TONE      // there the observed thickness already carries the storm
     if (satCthKm > 0.0 && u_research_mode < 0.5) {
         float tower = smoothstep(7.0, 13.0, satCthKm) * satPix.a;
         alphaHigh   = clamp(alphaHigh * (1.0 + 0.9 * tower), 0.0, 0.94);
     }
+#endif
 #endif
 
     // ── Storm structure (eye / eyewall) ──────────────────────────────────────
@@ -1676,6 +1734,9 @@ void main() {
         float fE   = cloudForm(normalize(N_form + tE * EPS));
         float fN   = cloudForm(normalize(N_form + tN * EPS));
         float relAmp = clamp(reliefAlpha * 1.6, 0.0, 1.0);
+#ifdef CLOUD_TONE
+        relAmp *= 1.0 - g_obs;             // lumps are invented only where nothing was seen
+#endif
         Nb = normalize(N - (tE * (fE - fC) + tN * (fN - fC)) * 8.0 * relAmp);
 
         // Self-shadow / contact occlusion: one extra form tap a short step toward
@@ -1726,6 +1787,13 @@ void main() {
     float veilMid = 1.0 - 0.38 * clamp(alphaHigh, 0.0, 1.0);
 
     float dayMixLow, dayMixMid, dayMixHigh;
+#ifdef CLOUD_TONE
+    // Heights: the observed top where there is one, the deck's own otherwise.
+    float hObs = max(satCthKm, 0.3), wObs = satCthKm > 0.0 ? g_obs : 0.0;
+    vec3 colLow  = toneDeck(alphaLow,  mix(1.6, min(hObs, 4.0), wObs), NdotLf, mix(NdotLf, NdotLb, relLow),  selfSh * relLow,  veilLow, dayMixLow);
+    vec3 colMid  = toneDeck(alphaMid,  mix(4.5, clamp(hObs, 2.0, 9.0), wObs), NdotLf, mix(NdotLf, NdotLb, relMid), selfSh * relMid, veilMid, dayMixMid);
+    vec3 colHigh = toneDeck(alphaHigh, mix(9.5, max(hObs, 5.0), wObs), NdotLf, mix(NdotLf, NdotLb, relHigh), selfSh * relHigh, 1.0, dayMixHigh);
+#else
     // Low cumulus: the classic bright-core ramp, full relief + self-shadow.
     vec3 colLow  = shadeDeck(alphaLow,
                              NdotLf + liftLow, mix(NdotLf, NdotLb, relLow) + liftLow,
@@ -1746,6 +1814,7 @@ void main() {
                              selfSh * relHigh, 1.0, forward, 1.35, 0.40,
                              vec3(0.70, 0.78, 0.94), vec3(0.86, 0.92, 1.00),
                              vec3(0.52, 0.60, 0.78), dayMixHigh);
+#endif
     colLow *= satTone; colMid *= satTone; colHigh *= satTone;
 
     // ── Precipitation: 3-D rain / snow shafts ────────────────────────────────
@@ -1835,7 +1904,9 @@ void main() {
     float alpha = min(A, 0.95);
 
     // Thin cloud edges stay translucent so they don't read as hard cut-outs
+#ifndef CLOUD_TONE
     alpha *= mix(0.55, 1.0, smoothstep(0.0, 0.30, alpha));
+#endif
 
     // ── Research-mode no-data hatch ──────────────────────────────────────────
     // In composite mode this branch is dormant (satNoDataMask = 0). In
@@ -2423,6 +2494,10 @@ export function createCloudUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_wind:          { value: _calmWindTex() },
         u_wind_max:      { value: 60 },
         u_sat_lead_k:    { value: 0 },
+        u_sat_motion:    { value: _calmWindTex() },   // measured cloud drift (js/cloud-motion.js; CLOUD_TONE pages)
+        u_sat_motion_on: { value: 0 },
+        u_sat_k_per_ms:  { value: 0 },
+        u_sat_age_per_ms: { value: 0 },
         u_sat_age_k:     { value: 0 },            // set once by earth.html (AGE_FULL_SCALE_S × k/s)
         u_cloud_data_strength: { value: 0.5 },    // 0.5 matches original ±25% imprint
         // Adaptive ALU budget — stepped down by earth.html's resolution

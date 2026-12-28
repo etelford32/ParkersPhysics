@@ -71,7 +71,7 @@
  */
 
 import * as THREE from 'three';
-import { fetchCloudImagery } from './cloud-imagery.js';
+import { fetchCloudImagery, fetchCloudMotion } from './cloud-imagery.js';
 import { telemetry } from './telemetry.js';
 import { resolveMosaicTime, describeMosaicMode, describeDiscAges, describeSources } from './cloud-time.js';
 
@@ -141,6 +141,7 @@ export class SatelliteFeed {
         // order is recency (delete + re-set on touch), like the resolver LRU.
         this._frames   = new Map();
         this._inflight = new Map();  // key → Promise
+        this._motions  = new Map();  // composite hour → measured cloud motion (js/cloud-motion.js)
         this._failedAt = new Map();  // key → wall ms of the last miss
         this._liveKey  = null;       // frame key of the newest live hit
 
@@ -414,6 +415,23 @@ export class SatelliteFeed {
         this._current.key  = key;
         this._dispatch(f);
         this._evict();
+        this._measureMotion(f);
+    }
+
+    /**
+     * How the clouds in this frame are moving, from its hour of NOAA's composite
+     * and the hour before. One more picture, so it comes after the clouds are on
+     * screen ('satellite-motion') and data saver goes without.
+     */
+    async _measureMotion(f) {
+        const hour = f.hit.composite?.hour;
+        if (!hour || this._motions.has(hour) || lean()) return;
+        this._motions.set(hour, null);
+        const m = await fetchCloudMotion(hour).catch(() => null);
+        if (!m) { this._motions.delete(hour); return; }
+        this._motions.set(hour, m);
+        while (this._motions.size > 6) this._motions.delete(this._motions.keys().next().value);
+        if (this._lastHit === f.hit) window.dispatchEvent(new CustomEvent('satellite-motion', { detail: m }));
     }
 
     // ── Events ──────────────────────────────────────────────────────────────
@@ -492,6 +510,7 @@ export class SatelliteFeed {
                 discs:        hit.discs ?? null,
                 fills:        hit.fills ?? null,
                 composite:    hit.composite ?? null,
+                motion:       this._motions.get(hit.composite?.hour) ?? null,
                 surfaceK:     this._surfaceK ?? null,
                 clearSky:     hit.clearSky ?? null,
                 whenMs:       hit.whenMs ?? null,

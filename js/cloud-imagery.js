@@ -79,6 +79,7 @@ import { discAges } from './cloud-time.js';
 import { lookWeight, passTimeMs, buildSeaTemp, REF } from './ir-brightness.js';
 import { visCodingOf, looksVisible, buildGround, visibleFolder } from './vis-cloud.js';
 import { COMPOSITE, compositeHours, hourMs } from './gmgsi.js';
+import { MOTION, motionPicture, trackMotion, motionTexels } from './cloud-motion.js';
 import { subSolarPoint } from './sun-altitude.js';
 
 const GIBS_BASE = 'https://wvs.earthdata.nasa.gov/api/v1/snapshot';
@@ -351,6 +352,21 @@ async function loadComposite(baseMs, explicit, diag) {
         if (say.status !== 404 && say.status !== 200) return null;
     }
     return null;
+}
+
+/** The clouds' drift over the hour that ends at `hour` (js/cloud-motion.js); motion null when either picture is missing. */
+async function measureMotion(hour) {
+    const t0 = performance.now(), before = new Date(hourMs(hour) - 3_600_000).toISOString().slice(0, 13);
+    const read = async (h) => {
+        const im = await loadImage(new URL(`${COMPOSITE_ROUTE}?t=${h}`, self.location.origin).href, 2 * COMPOSITE_TIMEOUT_MS);
+        if (!im) return null;
+        const W = MOTION.w * 2, H = MOTION.h * 2, p = motionPicture(readPixels(im, W, H), W, H);
+        im.close?.();
+        return p;
+    };
+    const [a, b] = await Promise.all([read(before), read(hour)]);
+    const m = a && b ? trackMotion(a, b, 3600) : null;
+    return { motion: m && { hour, cols: m.cols, rows: m.rows, tracked: m.tracked, texels: motionTexels(m) }, diag: { ms: Math.round(performance.now() - t0) } };
 }
 
 /** Can this satellite see enough daylight for its visible picture to be worth fetching? */
@@ -784,6 +800,7 @@ export async function fetchRegionalCloudImagery(THREE, { plan, isStale = () => f
 
 /** One job, start to finish, with nothing in it a worker cannot do or send back. */
 export async function cloudJob(op, job) {
+    if (op === 'motion') return measureMotion(job.hour);
     const surfaceK = surfaceFromGrid(job.surface);
     if (op === 'regional') {
         const diag = { v: 2, mode: 'regional', key: job.plan.key, attempts: [], ms: 0 };
@@ -855,4 +872,9 @@ export async function fetchCloudImagery(THREE, opts = {}) {
  */
 export async function fetchLatestCloudImagery(THREE, opts = {}) {
     return fetchCloudImagery(THREE, opts);
+}
+
+/** Measured cloud motion for the hour of NOAA's composite: { hour, cols, rows, texels (RGBA8), tracked } or null. */
+export async function fetchCloudMotion(hour) {
+    return (await runJob('motion', { hour })).motion;
 }

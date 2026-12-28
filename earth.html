@@ -5605,6 +5605,12 @@ window.__evTerrain = () => ({
     store: { size: getDemTileStore().size, ...getDemTileStore().stats },
 });
 
+// THICKNESS SETS THE TONE (js/cloud-tone.js): a thin cloud is dim and see-through,
+// a storm core bright and solid, and the flat shells take the 3-D march's light.
+// `?cloudtone=legacy` draws every cloud white, as until 2026-12-28 (the A/B and
+// the gate's control).
+var _cloudTone = new URLSearchParams(location.search).get('cloudtone') !== 'legacy';
+const TONE_DEFINES = _cloudTone ? { CLOUD_TONE: 1 } : {};
 const cloudGeo = new THREE.IcosahedronGeometry(R_CLOUDS, ICO_LEVEL);
 const cloudMat = new THREE.ShaderMaterial({
     vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG,
@@ -5612,7 +5618,7 @@ const cloudMat = new THREE.ShaderMaterial({
     // Seam-safe mosaic taps — see normalToUVMip in js/geo/coords.glsl.js.
     // DECAL_BEND 1: the composite shell sinks toward the column's cloud base
     // by its low-cloud share (CLOUD_VERT; weather-derived decalShellAltKm).
-    defines: { ...SEAMLESS_DEFINES, DECAL_BEND: 1 }, extensions: { derivatives: true },
+    defines: { ...SEAMLESS_DEFINES, ...TONE_DEFINES, DECAL_BEND: 1 }, extensions: { derivatives: true },
     // DoubleSide for the UNDERSIDE: CLOUD_FRAG draws a back face only while
     // the camera is beneath the shell there (darkened by the deck's T/R);
     // from outside every back face is discarded and the picture is unchanged.
@@ -5667,7 +5673,7 @@ var cloudShellMeshes = null;
             uniforms: Object.assign({}, cloudU, { u_shell_lift: { value: lift } }),
             transparent: true, depthWrite: false,
             side: bend != null ? THREE.DoubleSide : THREE.FrontSide,
-            defines: { SHELL_SPLIT: 1, SHELL_LAYER: layer, ...SEAMLESS_DEFINES, ...(bend != null ? { DECAL_BEND: bend } : {}) },
+            defines: { SHELL_SPLIT: 1, SHELL_LAYER: layer, ...SEAMLESS_DEFINES, ...TONE_DEFINES, ...(bend != null ? { DECAL_BEND: bend } : {}) },
             extensions: { derivatives: true },
         });
         const mesh = new THREE.Mesh(geo, mat);
@@ -5713,6 +5719,9 @@ var _cloudAccKey = [0, 0, 0, 0, 0, 0];   // last frame's Sun / spin / exaggerati
     cloudVolumeU.u_sat_detail        = cloudU.u_sat_detail;
     cloudVolumeU.u_sat_detail_bounds = cloudU.u_sat_detail_bounds;
     cloudVolumeU.u_sat_detail_on     = cloudU.u_sat_detail_on;
+    cloudVolumeU.u_sat_motion    = cloudU.u_sat_motion;
+    cloudVolumeU.u_sat_motion_on = cloudU.u_sat_motion_on;
+    cloudVolumeU.u_tone.value    = _cloudTone ? 1 : 0;
     cloudVolumeU.u_weather      = cloudU.u_weather;
     cloudVolumeU.u_sun_dir      = cloudU.u_sun_dir;
     cloudVolumeU.u_satellite_on = cloudU.u_satellite_on;
@@ -13617,6 +13626,7 @@ const SAT_LEAD_K_PER_S  = windGainAt(SAT_ADVECT_ALT_KM) / CLOUD_R_EARTH_M;
 // the newest disc; a full code adds AGE_FULL_SCALE_S seconds of lead. Set
 // once — the volumetric path interpolates the same constant (SAT_AGE_S).
 cloudU.u_sat_age_k.value = SAT_AGE_FULL_SCALE_S * SAT_LEAD_K_PER_S;
+cloudU.u_sat_age_per_ms.value = SAT_AGE_FULL_SCALE_S / CLOUD_R_EARTH_M;
 
 function _applySatelliteTiming(d) {
     if (!d) return;
@@ -13655,6 +13665,7 @@ function _tickCloudTiming(simTimeMs) {
     cloudU.u_sat_weight.value = _satTiming.weight;
     earthU.u_sat_weight.value = _satTiming.weight;   // ground-shadow confidence
     cloudU.u_sat_lead_k.value = lead * SAT_LEAD_K_PER_S;
+    cloudU.u_sat_k_per_ms.value = lead / CLOUD_R_EARTH_M;
     if (cloudVolumeU) {
         cloudVolumeU.u_sat_lead.value      = lead;
         cloudVolumeU.u_sat_prev_lead.value = leadPrev;
@@ -13710,6 +13721,17 @@ window.__evCloudTime = () => ({
     hdr:          cloudVolumeCompositor?.hdr ?? null,
 });
 
+// The clouds' own drift, measured from two hourly pictures (js/cloud-motion.js).
+function _setCloudMotion(m) {
+    cloudU.u_sat_motion_on.value = m && _cloudTone ? 1 : 0;
+    if (!m || m === cloudU.u_sat_motion.value.userData?.from) return;
+    const t = new THREE.DataTexture(m.texels, m.cols, m.rows, THREE.RGBAFormat);
+    t.wrapS = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.userData = { from: m }; t.needsUpdate = true;
+    cloudU.u_sat_motion.value.dispose(); cloudU.u_sat_motion.value = t;
+}
+window.addEventListener('satellite-motion', e => _setCloudMotion(e.detail));
+window.__evCloudMotion = () => { const m = cloudU.u_sat_motion.value.userData?.from; return m && cloudU.u_sat_motion_on.value ? { hour: m.hour, tracked: m.tracked, texels: m.texels, cols: m.cols, rows: m.rows } : null; };
 window.addEventListener('satellite-update', e => {
     const { compositeTex, goesTex, modisTex, source, goesTime, modisDate, diag } = e.detail;
     // Prefer composite (GOES+MODIS merged), then individual sources
@@ -13729,6 +13751,8 @@ window.addEventListener('satellite-update', e => {
             : (goesTime instanceof Date ? goesTime.getTime() : null);
         cloudU.u_satellite.value    = tex;
         cloudU.u_satellite_on.value = 1.0;
+        if (cloudVolumeU && tex.image?.width) cloudVolumeU.u_sat_texel_km.value = 40030 / tex.image.width;
+        _setCloudMotion(e.detail.motion ?? null);
         _applySatelliteTiming(e.detail);
         // Surface shader shares the mosaic for shadow confidence feathering
         // and the mosaic-reinforced shadow cover (Phase 2.4).

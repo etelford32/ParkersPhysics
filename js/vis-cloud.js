@@ -15,7 +15,8 @@
  * Where the ground is as bright as cloud (desert, snow, ice), where it may be
  * freshly snowed on (2 m temperature near freezing) or its albedo is unknown,
  * and where the Sun is low, the picture stands down and infrared decides alone.
- * It only ever ADDS cloud: a thin cold veil that is dark in the picture stays.
+ * Where it is believed it also says how THICK the cloud is, which cold cannot:
+ * a cold veil that is dark in the picture is drawn thin, never removed.
  *
  * HOW THE PICTURES ARE CODED was measured, not documented: GOES (ABI band 2)
  * and NOAA's composite store √(reflectance × cos Sun angle), Himawari stores it
@@ -26,6 +27,7 @@
 import { subSolarPoint } from './sun-altitude.js';
 import { GROUND_ALBEDO } from './ir-palette-data.js';
 import { colourTable, valueOf, gridAt } from './ir-brightness.js';
+import { toneCode, CLOUD_TONE } from './cloud-tone.js';
 import { discWeight, encodeUnit, PRIMARY_SATURATION } from './cloud-mosaic-core.js';
 
 const DEG = Math.PI / 180;
@@ -34,7 +36,6 @@ export const VIS = Object.freeze({
     glint: { peak: 0.115, widthDeg: 16 },             // extra reflectance of clear sea near the mirror point
     ground: { linear: 0.5, square: 1.2 },             // albedo (all sunlight) → red reflectance seen through the air
     marginSea: 0.02, marginGround: 0.25,              // excess that is not yet cloud: flat, plus a share of the ground's own
-    lowShare: 0.4, lowScale: 0.05, highScale: 0.45,   // any cloud at all counts at once; how strong follows how bright
     sunFrom: 0.12, sunFull: 0.30,                     // cos of the Sun angle: ~7° up, no use; ~17°, full use
     brightFrom: 0.28, brightFull: 0.42,               // ground albedo at which infrared takes over
     coldK: 268, thawK: 273,                           // 2 m temperature at which snow or sea ice may lie
@@ -123,10 +124,10 @@ export function clearReflectance(albedo, cosSun, cosView, cosGlint = -1) {
     return r;
 }
 
+/** The mosaic's red channel by day: the light beyond clear ground's (js/cloud-tone.js). */
 export function cloudFromReflectance(rho, clear, albedo) {
     const g = VIS.ground.linear * albedo + VIS.ground.square * albedo * albedo;
-    const d = rho - clear - VIS.marginSea - VIS.marginGround * g;
-    return d <= 0 ? 0 : VIS.lowShare * (1 - Math.exp(-d / VIS.lowScale)) + (1 - VIS.lowShare) * (1 - Math.exp(-d / VIS.highScale));
+    return toneCode(rho - clear - VIS.marginSea - VIS.marginGround * g);
 }
 
 /** How far the picture may be believed here, 0–1. */
@@ -155,6 +156,10 @@ export function discGeometry(subLonDeg, whenMs) {
     };
     return g;
 }
+
+const VEIL = toneCode(CLOUD_TONE.veil);
+/** What is drawn by day: the picture's own brightness. A cold cloud it barely shows stays, as a veil. */
+const shown = (vis, ir) => Math.max(vis, Math.min(ir, VEIL));
 
 // ── Adding it to the infrared mosaic ────────────────────────────────────────
 /**
@@ -223,7 +228,7 @@ export function visibleFolder({ out, W, H, ir, bounds, discs, fill = null, groun
                     const g = sats[d].geo.at(sl, cl, lon), t = w * visTrust(gc, g.cosSun, k);
                     if (t <= 0) continue;
                     const c = cloudFromReflectance(reflectanceOf(px[src], sats[d].coding, g.cosSun), clearReflectance(alb, g.cosSun, g.cosView, g.cosGlint), alb);
-                    used += t; if (c > cIr) add += t * (c - cIr);
+                    used += t; add += t * (shown(c, cIr) - cIr);
                 }
                 const share = Math.min(1, all / PRIMARY_SATURATION);
                 let gain = all > 0 ? (share * add) / all : 0, vis = all > 0 ? (share * used) / all : 0;
@@ -233,10 +238,10 @@ export function visibleFolder({ out, W, H, ir, bounds, discs, fill = null, groun
                     const g = near.geo.at(sl, cl, lon), t = (1 - share) * (fs[src + 2] / 255) * visTrust(gc, g.cosSun, k);
                     if (t > 0) {
                         const c = cloudFromReflectance(reflectanceOf(fs[src + 1], 'sqrt', g.cosSun), clearReflectance(alb, g.cosSun, g.cosView, g.cosGlint), alb);
-                        vis += t; if (c > cIr) gain += t * (c - cIr);
+                        vis += t; gain += t * (shown(c, cIr) - cIr);
                     }
                 }
-                if (gain > 0) out[o] = encodeUnit(cIr + gain);
+                if (gain !== 0) out[o] = encodeUnit(cIr + gain);
                 seen += vis * cl;
             }
         }

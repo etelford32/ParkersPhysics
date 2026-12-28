@@ -350,8 +350,8 @@ const server = createServer(async (req, res) => {
         }
     } catch (err) {
         console.error('[dev-server] Unhandled error:', err);
-        res.writeHead(500);
-        res.end('Internal Server Error');
+        if (!res.headersSent) res.writeHead(500);          // a route that failed half-way must not take the server down
+        res.end();
     }
 });
 

@@ -57,13 +57,16 @@ export const CLOUD_LIGHT = Object.freeze({
     twilightTint: Object.freeze([0.55, 0.70, 1.0]),     // the sky is deep blue once the Sun is down (Chappuis)
     twilightMu: Object.freeze([-0.10, 0.22]),
     // Night: airglow + starlight on the cloud deck. A display floor.
-    night: Object.freeze([0.0045, 0.0065, 0.0125]),
+    night: Object.freeze([0.0059, 0.0085, 0.0162]),
     nightTopGain: 1.8,                                  // tops see the whole sky
     // City light carried by cloud above it.
     cityGain: 0.34,
     cityMipBias: 3.0,
     cityUnder: 0.75,                                    // how much weaker at the top of the column
     // Air in front of the cloud.
+    // The flat shells' one-sample light: what the 3-D march gives a sunlit top on
+    // average (its phase functions, facet and gaps between turrets).
+    topSun: 0.90, topSky: 0.55, topSkyLow: 0.40, topKm: 14,
     hazeGain: 0.25,                                     // the surface model's own 0.25 (pathRadiance)
 });
 
@@ -248,6 +251,21 @@ vec3 clSkyAmbient(float mu, float up) {
     return vec3(clSky1(CL_SKY_LOW.r, CL_SKY_HIGH.r, CL_TWILIGHT.r, CL_NIGHT.r, mu, up),
                 clSky1(CL_SKY_LOW.g, CL_SKY_HIGH.g, CL_TWILIGHT.g, CL_NIGHT.g, mu, up),
                 clSky1(CL_SKY_LOW.b, CL_SKY_HIGH.b, CL_TWILIGHT.b, CL_NIGHT.b, mu, up));
+}
+// Shadow of the planet on a point (world units): the Sun is a disc and the air
+// bends its light, so the edge is ~100 km wide.
+float clPlanetShadow(vec3 p, vec3 sunDir, float rSurf) {
+    float along = dot(p, sunDir);
+    if (along > 0.0) return 1.0;
+    return smoothstep(rSurf * 0.994, rSurf * 1.022, length(p - sunDir * along));
+}
+// Light on the top of a cloud drawn as a SURFACE (the flat shells): the march's
+// own sunlight, facet and skylight, evaluated once. facet = cosine of the Sun's
+// angle to the cloud top. See topLight.
+vec3 clTopLight(float hKm, float sunEl, float tanKm, float facet, float shadow) {
+    float day = mix(${f(C.topSkyLow)}, 1.0, smoothstep(-0.02, 0.40, sunEl));
+    return clSunColour(hKm, sunEl, tanKm) * (${f(C.topSun)} * clamp((facet + 0.12) / 1.12, 0.03, 1.0) * shadow)
+         + clSkyAmbient(sunEl, clamp(hKm / ${f(C.topKm)}, 0.0, 1.0)) * (${f(C.topSky)} * day);
 }
 vec3 clCityGlow(float lamp, float dark, float up) {
     return CL_LAMP * clCityK(lamp, dark, up);

@@ -2,7 +2,7 @@
 
 *Written 2026-12-28, from a survey of the live page over that day's satellite data.*
 
-**Built so far:** Steps 0.1, 0.2 and 1 (2026-12-28). 0.3 still needs a real graphics card. Results in §3; §1 and §2
+**Built so far:** Steps 0.1, 0.2, 1 and 2 (2026-12-28). 0.3 still needs a real graphics card. Results in §3; §1 and §2
 describe the page as it was before them.
 
 This file says **what looks wrong now, why, and in what order to fix it**. The engineering detail of
@@ -122,6 +122,37 @@ and Antarctica do not turn to cloud. Control: infrared alone, which reads about 
 **The page must say** which places are seen in visible light, which in infrared, and how old each is.
 
 ### Step 2 — clouds with tone and shape (1–2 weeks)
+
+**Built 2026-12-28.** On the stored survey pictures (17:21 UTC), share of bright cloud that is near white:
+
+| View | Photo | 3-D before → now | Flat before → now |
+|---|---|---|---|
+| The Americas | 8 % | 59 → 3 % | 46 → 3 % |
+| Off Peru | 0 % | 73 → 0 % | 27 → 6 % |
+| Southern Ocean | 7 % | 53 → 3 % | 76 → **33 %** |
+
+Average brightness against the photo (0–255): the Americas 146 → 100 in 3-D and 119 → 99 flat (photo 112); off Peru
+199 → 166 and 181 → 173 (photo 141). **What did not move:** how well light and dark line up with the photo place by
+place (correlation 0.86 → 0.87 and 0.87 → 0.89 for the Americas, 0.53 → 0.52 and 0.57 → 0.51 off Peru). That number is
+mostly about where the clouds are, which Step 1 settled. A frame costs the same as before to within 4 % on a software
+renderer.
+
+![Photo, 3-D before, 3-D now, flat now](docs/earthview-visuals/after-step-2-2026-12-28.jpg)
+
+- **2.1** The cloud picture now stores how much light a cloud sends back, not whether there is one. By day that is
+  measured; at night it follows a curve measured on two satellites (0.3 at 12 K colder than the sea, 0.5 at 45 K,
+  0.75 at 88 K). Opacity and brightness both come from it. Cloud cover against NASA's mask is unchanged.
+- **2.2** Lumps are where the picture is brighter than its surroundings. Invented ones remain only below what the
+  picture can show. From orbit the stack is drawn ten times too tall, so lumps and shadows are now scaled down
+  with it: a low Sun used to fill storms with shadows 50 km long.
+- **2.3** The flat clouds use the 3-D clouds' own light. The bright lavender night clouds are gone; night cloud is
+  now very faint on both, until the Moon lights it (4.4).
+- **2.4** Cloud motion is tracked between two hours of NOAA's world picture at about 5,000 places. Moved with it, a
+  picture is 30 % closer to the next hour than if the clouds stood still. Where nothing could be tracked the wind
+  is still used.
+- **Still wrong:** the flat clouds over the Southern Ocean are too white; thin, broken cloud is drawn too solid close
+  in; a line of gaps shows where the sea-ice edge changes the method (add to Step 3). One place has one speed, so high
+  cloud passing over low cloud moves as one.
 
 | | Do |
 |---|---|

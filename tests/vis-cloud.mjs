@@ -171,7 +171,7 @@ ok('the curves: nothing from nothing, and trust falls where it should', () => {
     assert.equal(visTrust(GROUND.unknown, 0.5, NaN), 0); assert.equal(visTrust(GROUND.unknown, 0.5, 285), 1);
     assert.ok(slantK(290, 0.3) > 294 && slantK(210, 0.3) === 210 && slantK(290, 1) === 290);
     assert.ok(seaClearK(300, 250) > seaClearK(300, 250) - 1 && seaClearK(290, 250) > 285 && seaClearK(290, 330) === 288);
-    assert.equal(cloudinessOverSea(288, 287), 0); assert.ok(cloudinessOverSea(288, 278) > 0.4 && cloudinessOverSea(288, 210) > 0.95);
+    assert.equal(cloudinessOverSea(288, 287), 0); assert.ok(cloudinessOverSea(288, 278) > 0.4 && cloudinessOverSea(288, 210) > 0.8);
 });
 ok('a picture that is not grey is not a visible picture', () => {
     assert.ok(looksVisible(img('pacific-vis')));

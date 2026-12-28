@@ -140,6 +140,8 @@ import {
 import { CLOUD_BASE_GLSL, OBS_TOP_FADE_KM, MARCH_CAP } from './weather-derived.js';
 import { FLOW, R_EARTH_M, AGE_FULL_SCALE_S, windGainAt, flowPhase } from './cloud-time.js';
 import { CLOUD_LIGHT, CLOUD_LIGHT_GLSL } from './cloud-light.js';
+import { CLOUD_TONE_GLSL } from './cloud-tone.js';
+import { SAT_MOTION_GLSL, SAT_ADVECT_ALT_KM } from './cloud-motion.js';
 
 /**
  * THE LOOK (2026-12-24, `u_look`: 1 = shipped, 0 = the look until then —
@@ -195,11 +197,8 @@ const EDGE_STEPS = 12;           // quarter steps a ray may spend on cloud edges
 const MAX_PRIMARY_STEPS = 64 + EDGE_STEPS;
 const MAX_LIGHT_STEPS   = 8;
 
-/** Wind gain applied to the mosaic's advection: the observed field is a
- *  column property whose motion is set by the cloud tops, so it rides a
- *  mid-troposphere gain rather than the surface wind. Stated approximation
- *  (see cloud-time.js windGainAt). */
-export const SAT_ADVECT_ALT_KM = 3.0;
+export { SAT_ADVECT_ALT_KM };
+
 
 // ── Shared GLSL: the observed column ────────────────────────────────────────
 // ONE copy of how a march reads the satellite at a column: upstream by the
@@ -237,6 +236,8 @@ vec3 advectDir(vec3 n, vec2 wind, float dtSec, float gain) {
 `;
 
 export const SAT_COLUMN_GLSL = /* glsl */`
+${SAT_MOTION_GLSL}
+vec3 g_satDir = vec3(0.0);   // where satColumn last read the current frame
 // The observed sample at column nObj (Earth-fixed unit direction) with the
 // 10 m wind there; .a is the confidence already times u_sat_weight. Call only
 // while u_satellite_on > 0.5 && u_sat_weight > 0.001.
@@ -245,25 +246,29 @@ vec4 satColumn(vec3 nObj, vec2 wind) {
     // lead × wind: a frame stands in for an instant it was not taken
     // at, and the cloud that is here now was there then. The same tap
     // with an hours-long lead is the nowcast (see header).
-    vec3 nSat = advectDir(nObj, wind, u_sat_lead, SAT_WIND_GAIN);
+    // The drift is the clouds' own, measured from two pictures
+    // (js/cloud-motion.js), the wind × gain where none was measured.
+    vec2 drift = satDrift(normalToUV(nObj), wind, SAT_WIND_GAIN);
+    vec3 nSat = advectDir(nObj, drift, u_sat_lead, 1.0);
     vec4 sat  = sampleSat(nSat);   // seam-safe global + regional window (SAT_DETAIL_GLSL)
     // Per-disc lead: an older disc is advected further by exactly its
     // age behind the newest (G). The newest disc (g = 0) pays no second
     // fetch; the branch is uniform within a disc.
     if (sat.g > 0.001) {
-        nSat = advectDir(nObj, wind, u_sat_lead + sat.g * SAT_AGE_S, SAT_WIND_GAIN);
+        nSat = advectDir(nObj, drift, u_sat_lead + sat.g * SAT_AGE_S, 1.0);
         sat  = sampleSat(nSat);
     }
     if (u_sat_blend > 0.001) {
-        vec3 nPrev = advectDir(nObj, wind, u_sat_prev_lead, SAT_WIND_GAIN);
+        vec3 nPrev = advectDir(nObj, drift, u_sat_prev_lead, 1.0);
         vec4 prev  = SAT_TAP(u_sat_prev, nPrev);
         if (prev.g > 0.001) {
-            nPrev = advectDir(nObj, wind, u_sat_prev_lead + prev.g * SAT_AGE_S, SAT_WIND_GAIN);
+            nPrev = advectDir(nObj, drift, u_sat_prev_lead + prev.g * SAT_AGE_S, 1.0);
             prev  = SAT_TAP(u_sat_prev, nPrev);
         }
         sat = mix(sat, prev, u_sat_blend);
     }
     sat.a *= u_sat_weight;
+    g_satDir = nSat;
     return sat;
 }
 // IR cloud-top height (km) from the observed sample against the 2 m
@@ -329,6 +334,9 @@ uniform float u_look;               // 1 = the 2026-12 look, 0 = legacy (A/B, ne
 uniform sampler2D u_night;          // the surface's city-light map (linear red)
 uniform float u_city_lights;        // the Lights layer's switch
 uniform float u_px_angle;           // radians per TARGET pixel (the half-res buffer's)
+uniform float u_tone;               // 1 = thickness sets opacity and brightness (js/cloud-tone.js), 0 = every cloud white (A/B)
+uniform float u_sat_texel_km;       // one pixel of the satellite frame at the equator, km
+uniform float u_sat_detail_km;      // …and of the regional window
 uniform float u_relief;             // 1 = clouds have relief and shade each other, 0 = as before 2026-12-27 (A/B)
 
 const float R_EARTH_KM_C   = ${R_EARTH_KM.toFixed(1)};
@@ -530,17 +538,24 @@ struct Column {
     float precip;
     float topKm;      // observed cloud-top height, < 0 when no IR estimate
     float conf;       // satellite observation confidence (× mode weight)
-    float tone;       // display: higher observed tops are whiter (CLOUD_FRAG satTone)
+    float tone;       // brightness per unit of opacity: a thin cloud is dim (js/cloud-tone.js)
     vec2  wind;       // 10 m wind, m/s east/north — drives every advection
     float lowBaseKm;  // the low deck's base: the column's LCL (weather-derived.js)
     float lowTopKm;   //   …and its top, base + the deck's nominal depth
     float valley;     // 0 on a turret, 1 in the gap between turrets (relief only)
     float surfKm;     // height of the cloud's upper surface, for its shading (relief only)
     float heave;      // stretch of an UNOBSERVED column above its base, 1 = none (relief only)
+    float seen;       // observed reflectance, 0–1 (js/cloud-tone.js)
+    float texKm;      // pixel size of the satellite picture here, km (1000 = no picture)
     float lclW;       // 1 where the LCL deck is drawn, 0 = the fixed deck law
 };
 
+${CLOUD_TONE_GLSL}
 ${SAT_COLUMN_GLSL}
+float g_detailDist = 0.0;   // see densityGeo
+// Invented lumps of wavelength lamKm: 1 where the satellite picture is too coarse
+// to show them, 0 where it shows the real ones (two pixels a wavelength).
+float unseen(float lamKm, float texKm) { return smoothstep(0.7, 1.4, 2.0 * texKm / lamKm); }
 Column columnAt(vec3 nObj) {
     Column c;
     vec2 uv   = normalToUV(nObj);
@@ -555,10 +570,13 @@ Column columnAt(vec3 nObj) {
     c.precip  = cl.a;
     c.topKm   = -1.0;
     c.conf    = 0.0;
+    c.seen    = 0.0;
+    c.texKm   = 1000.0;
     c.valley  = 0.0;
     c.surfKm  = -1.0;
     c.heave   = 1.0;
-    c.tone    = 1.0;
+    c.tone    = u_tone > 0.5 ? ctGain(ctFromAlpha(max(c.covLow, max(c.covMid, c.covHigh)))) : 1.0;
+    float seen = 0.0, bump = 0.0;
     c.wind    = windAt(uv);
 
     // LOW DECK ON THE LCL. The base is the lifting condensation level from
@@ -580,9 +598,21 @@ Column columnAt(vec3 nObj) {
         // SAME function, so the base they hang from is the base drawn here).
         vec4 sat = satColumn(nObj, c.wind);
         c.conf   = sat.a;
-        float satShape = smoothstep(0.02, 0.92, sat.r);
+        seen = ctReflectance(sat.r);
+        c.seen = seen;
+        float satShape = u_tone > 0.5 ? ctAlpha(seen) : smoothstep(0.02, 0.92, sat.r);
         c.topKm   = satTopKm(sat, wx0.r * 110.0 - 60.0);
-        c.tone    = mix(1.0, mix(0.80, 1.03, smoothstep(0.15, 0.75, sat.b)), c.conf);
+        c.tone    = u_tone > 0.5 ? mix(c.tone, ctGain(seen), c.conf)
+                  : mix(1.0, mix(0.80, 1.03, smoothstep(0.15, 0.75, sat.b)), c.conf);
+        c.texKm = u_sat_texel_km;
+        if (u_sat_detail_on > 0.5) c.texKm = mix(c.texKm, u_sat_detail_km, insetWeight(insetUV(normalToUV(g_satDir), u_sat_detail_bounds)));
+        if (u_relief > 0.5) {
+            // LUMPS FROM THE PICTURE: thicker than its surroundings (~8 pixels
+            // round it) means a higher top. The temperature that gives the
+            // height is smooth over ~20 km; the visible picture is not.
+            float round8 = ctReflectance(texture2DLodEXT(u_satellite, normalToUV(g_satDir), max(u_sat_lod, 0.0) + 3.0).r);
+            bump = clamp((seen - round8) * 2.2, -0.6, 0.6) * c.conf;
+        }
         // OBSERVATION RULES WHERE IT LOOKED (lockstep with CLOUD_FRAG): the
         // column is the measured cover up to the measured top, and the
         // model's decks fade out with the confidence that says so. At 0.85 /
@@ -604,18 +634,28 @@ Column columnAt(vec3 nObj) {
         // model column has only three flat decks, so a storm was a table with a
         // flat lid and nothing on it could catch the light. The tops are broken
         // into turrets: invented, zero-mean, in proportion to how tall the cloud
-        // is, and only at sizes the data does not resolve. A satellite column
-        // carries its own 60 km structure, so the largest cells are the model's.
+        // is, and only at sizes the picture does not resolve (unseen): where it
+        // does, its own bright lumps are the relief (bump, above).
         vec3 q = OCT_ROT * nObj * 47.0;                         // cells of 135, 58 and 25 km
         float obs = c.topKm > 0.0 ? c.conf : 0.0;
         float turret = obs < 0.99 ? gnoise3(q) * 0.42 * (1.0 - obs) : 0.0;
-        q = OCT_ROT * q * 2.33; turret += gnoise3(q) * mix(0.36, 0.20, obs);
-        q = OCT_ROT * q * 2.33; turret += gnoise3(q) * mix(0.22, 0.45, obs);
+        float w58 = mix(0.36, 0.20 * unseen(58.0, c.texKm), obs), w25 = mix(0.22, 0.45 * unseen(25.0, c.texKm), obs);
+        q = OCT_ROT * q * 2.33; if (w58 > 0.01) turret += gnoise3(q) * w58;
+        q = OCT_ROT * q * 2.33; if (w25 > 0.01) turret += gnoise3(q) * w25;
+        q = OCT_ROT * q * 2.33;
+        float w11 = 0.40 * obs * unseen(11.0, c.texKm) * resolved(23.4, g_detailDist);
+        if (w11 > 0.01) turret += gnoise3(q) * w11;
+        turret += bump;
         c.valley = 1.0 - smoothstep(-0.28, 0.18, turret);
         // Flat stratus barely heaves; deep convection boils.
         float mTop = mix(c.lowBaseKm + 1.6, 6.0, smoothstep(0.25, 0.75, max(c.covMid, c.precip * 2.0)));
         float top0 = c.topKm > 0.0 ? mix(mTop, c.topKm, c.conf) : mTop;
-        float lift = 1.0 + mix(0.22, 0.50, smoothstep(2.0, 9.0, top0)) * turret;
+        float amp = mix(u_tone > 0.5 ? 0.14 : 0.22, 0.50, smoothstep(2.0, 9.0, top0));
+        // From orbit the stack is drawn ten times too tall; lumps stretched with
+        // it stood taller than wide and a low Sun filled the cloud with holes
+        // of shadow. They grow to full height as the stretch goes away.
+        if (u_tone > 0.5) amp *= min(1.0, 3.5 / max(u_exag, 1.0));
+        float lift = 1.0 + amp * turret;
         if (c.topKm > 0.0) c.topKm = max(0.3, c.topKm * lift);
         c.heave  = mix(1.0 + 1.1 * turret, 1.0, c.topKm > 0.0 ? c.conf : 0.0);
         c.surfKm = max(0.3, top0 * lift);
@@ -645,8 +685,8 @@ Column columnAt(vec3 nObj) {
 // decides the edge-detail tiers a target pixel resolves (u_look = 1). The
 // march sets it before a detailed sample; cheap samples (light march, ground
 // shadow map) never read it.
-float g_detailDist = 0.0;
 float densityGeo(vec3 nObj, float altKm, Column col, bool cheap);
+float sigmaPerKmUnit() { return 55.0 / (VOL_TOP_KM - VOL_BASE_KM); }   // extinction of unit density per kilometre
 float densityAt(vec3 pWorld, Column col, bool cheap) {
     float r     = length(pWorld);
     float altKm = altitudeKm(r);
@@ -709,7 +749,26 @@ float densityGeo(vec3 nObj, float altKm, Column col, bool cheap) {
     }
 
     cov = clamp(cov, 0.0, 1.0);
-    if (cov <= 0.001) return 0.0;
+    float dSeen = 0.0;
+    if (u_tone > 0.5 && col.conf > 0.0) {
+        // THE OBSERVED COLUMN HOLDS THE OPACITY THAT WAS MEASURED: spread
+        // evenly from its base to its top, with noise only modulating it. Laid
+        // over the fixed decks, a cap through a deck threw part of it away and
+        // thin cloud all but vanished. A storm stands on the low base; a veil
+        // is a thin sheet under its own top.
+        float top  = col.topKm > 0.0 ? col.topKm : base0 + 1.6;
+        float base = base0;
+        if (u_obs_base > 0.5) {
+            base = min(base0, top - 0.6);
+            base = mix(max(base, top - 1.4), base, smoothstep(0.25, 0.60, col.seen));
+        }
+        float depth = max(top - base, 0.6);
+        float body  = smoothstep(base, base + 0.25, altKm) * (1.0 - smoothstep(top - 0.35, top, altKm));
+        float tau   = -log(max(1.0 - ctAlpha(col.seen), 0.004));
+        dSeen = tau / (sigmaPerKmUnit() * (depth - 0.30)) * body;
+    }
+    if (dSeen <= 0.0 && (cov <= 0.001 || (u_tone > 0.5 && col.conf > 0.99))) return 0.0;
+    cov = max(cov, 0.001);
 
     // Within-deck vertical density gradient: thin at the base, dense toward
     // the top. This is what gives cumulus a flat dark bottom and a piled
@@ -827,6 +886,7 @@ float densityGeo(vec3 nObj, float altKm, Column col, bool cheap) {
     float dObs = -log(1.0 - min(cov, 0.985)) * 0.24 * clamp(1.0 + (shape - 0.5) * 3.0, 0.25, 1.9);
     d = mix(d, clamp(dObs, 0.0, 1.0), col.conf);
     d *= grad;
+    if (u_tone > 0.5 && col.conf > 0.0) d = mix(d, clamp(dSeen * clamp(1.0 + (shape - 0.5) * 0.6, 0.25, 1.9), 0.0, 1.0), col.conf);
     // Hard cut on the bottom of the density range. Densities of a few
     // thousandths contribute nothing individually but accumulate over ~48
     // steps into a uniform grey veil across the whole globe — the same haze
@@ -849,6 +909,13 @@ float densityGeo(vec3 nObj, float altKm, Column col, bool cheap) {
                 float wB = resolved(${LOOK.billowB.toFixed(1)}, dist);
                 float wC = resolved(${LOOK.wispC.toFixed(1)}, dist);
                 float wD = resolved(${LOOK.wispD.toFixed(1)}, dist);
+                if (u_tone > 0.5) {
+                    // Nothing is carved at a size the satellite picture shows.
+                    wA *= mix(1.0, unseen(67.0, col.texKm), col.conf);
+                    wB *= mix(1.0, unseen(26.0, col.texKm), col.conf);
+                    wC *= mix(1.0, unseen(10.0, col.texKm), col.conf);
+                    wD *= mix(1.0, unseen(4.0,  col.texKm), col.conf);
+                }
                 float e = 0.0;
                 if (wA > 0.0) e += wA * 0.34 * mix(worley3(qA * ${LOOK.billowA.toFixed(1)} + vec3(11.7, 3.1, 0.0)),
                                                   vnoise3(qA * ${LOOK.billowA.toFixed(1)} * vec3(1.0, 3.0, 1.0)), veil);
@@ -882,7 +949,7 @@ float sigmaScale() {
 // reaches the same vertical optical depth whatever the drawn exaggeration,
 // and the ground shadow (which marches in real km) uses this one.
 float sigmaPerKm() {
-    return u_density * 55.0 / (VOL_TOP_KM - VOL_BASE_KM);
+    return u_density * sigmaPerKmUnit();
 }
 `;
 
@@ -948,12 +1015,7 @@ ${CLOUD_LIGHT_GLSL}
 // Cheaper than the intersection test it replaces: the shadow of an
 // origin-centred sphere is a cylinder, so "am I in it" is one dot product
 // (are we anti-sunward at all) plus one perpendicular distance.
-float planetShadow(vec3 p) {
-    float along = dot(p, u_sun_dir);
-    if (along > 0.0) return 1.0;                 // sunward hemisphere
-    float perp = length(p - u_sun_dir * along);
-    return smoothstep(u_r_surface * 0.994, u_r_surface * 1.022, perp);
-}
+float planetShadow(vec3 p) { return clPlanetShadow(p, u_sun_dir, u_r_surface); }
 
 // How squarely the Sun strikes the cloud's surface here: the observed top's
 // slope toward the Sun, in the DRAWN geometry (written by lightTransmittance,
@@ -967,7 +1029,22 @@ float lightTransmittance(vec3 p, Column col) {
     float shadow = planetShadow(p);
     if (shadow <= 0.001) return 0.0;
 
-    vec2 hitTop = raySphere(p, u_sun_dir, u_r_top);
+    // SHADOWS IN PROPORTION. The stack is drawn u_exag times too tall, so the
+    // real Sun direction cast shadows u_exag times too long: from orbit every
+    // step in a storm's top threw a dark patch 50 km across. The ray climbs
+    // faster instead, as if the stack were only the square root as stretched.
+    // The cloud above a point counts by its depth, not its slant path: light
+    // scatters down through a deck, and the facet already carries the Sun's height
+    // (counted twice, a storm under a low Sun went dark blue).
+    vec3  toSun = u_sun_dir;
+    float slant = 1.0, stretch = 1.0;
+    float mu0 = dot(normalize(p), u_sun_dir);
+    if (u_tone > 0.5 && mu0 > 0.0) {
+        stretch = sqrt(max(u_exag, 1.0));
+        toSun = normalize(u_sun_dir + normalize(p) * mu0 * (stretch - 1.0));
+        slant = dot(toSun, normalize(p));
+    }
+    vec2 hitTop = raySphere(p, toSun, u_r_top);
     float span  = max(hitTop.y, 0.0);
     if (span <= 0.0) return shadow;
 
@@ -988,16 +1065,17 @@ float lightTransmittance(vec3 p, Column col) {
     float t   = dt * 0.5;
     for (int i = 0; i < ${MAX_LIGHT_STEPS}; i++) {
         if (i >= n) break;
-        vec3 sp = p + u_sun_dir * t;
+        vec3 sp = p + toSun * t;
         if (u_relief > 0.5) {
             float top0 = col.surfKm;
             col = columnAt(rotateY(normalize(sp), -u_earth_rot));
             if (i == 0) {
-                float mu = dot(normalize(p), u_sun_dir);
+                float mu = mu0;
                 float s  = sqrt(max(1.0 - mu * mu, 0.0));
+                float run = length(sp - normalize(p) * dot(sp, normalize(p)));   // ground covered toward the Sun
                 // Rise of the top per unit of ground toward the Sun.
                 float slope = (top0 > 0.0 && col.surfKm > 0.0)
-                    ? (col.surfKm - top0) * u_exag / (R_EARTH_KM_C * max(t * s, 1e-4)) : 0.0;
+                    ? (col.surfKm - top0) * (u_exag / stretch) / (R_EARTH_KM_C * max(run, 1e-4)) : 0.0;
                 slope = clamp(slope, -2.0, 2.0) * smoothstep(0.02, 0.15, s);
                 g_facet = (mu - slope * s) / sqrt(1.0 + slope * slope);
             }
@@ -1010,7 +1088,7 @@ float lightTransmittance(vec3 p, Column col) {
         t  += u_relief > 0.5 ? 0.5 * dt * (1.0 + grow) : dt;
         dt *= grow;
     }
-    return exp(-tau * sigmaScale()) * shadow;
+    return exp(-tau * slant * sigmaScale()) * shadow;
 }
 
 void main() {
@@ -1159,7 +1237,12 @@ void main() {
             ambient *= clamp(sunEl * 1.6 + 0.36, 0.11, 1.0);
             if (u_look > 0.5) ambient = ambientC;
 
-            vec3 S = (msScatter(lt, cosT, sunCol) * powder * facet + ambient) * col.tone;
+            vec3 beam = msScatter(lt, cosT, sunCol) * powder;
+            // A thick deck is MATT: light has bounced out of it in every
+            // direction, however the Sun stands to the viewer. The forward-
+            // throwing phase functions above belong to thin cloud and edges.
+            if (u_tone > 0.5) beam = max(beam, sunCol * (0.80 * sqrt(lt) * smoothstep(0.10, 0.55, col.conf > 0.0 ? col.seen : 0.0)));
+            vec3 S = (beam * facet + ambient) * col.tone;
             if (u_look > 0.5) {
                 // The air between the camera and this sample (excess over a
                 // vertical column: a cloud seen straight down is unchanged).
@@ -1250,6 +1333,11 @@ export function createVolumeUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_city_lights:  { value: 0 },
         u_px_angle:     { value: 0.003 },
         u_relief:       { value: 1 },
+        u_tone:         { value: 1 },
+        u_sat_texel_km: { value: 20 },
+        u_sat_detail_km: { value: 3 },
+        u_sat_motion:   { value: null },
+        u_sat_motion_on: { value: 0 },
         u_sat_lod:      { value: 0 },
     };
 }
