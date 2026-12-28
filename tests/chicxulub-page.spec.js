@@ -933,7 +933,9 @@ test('the sea and the sky above it: the sea mirrors the glowing sky, the sky goe
     expect(st.row).toContain('Steam'); expect(st.row).toContain('km high');
     const cloudBox = [0.4, 0.4, 0.15, 0.08];
     const cloud = await shot({ t: st.t, view: 'crater', box: cloudBox }), noCloud = await shot({ t: st.t, view: 'crater', sea: false, box: cloudBox });
-    expect(sum(cloud)).toBeGreaterThan(sum(noCloud) + 60);
+    // (without the sea the bare melt there glows red; the steam that hides it is grey)
+    console.log(`steam ${[cloud.r, cloud.g, cloud.b].map(Math.round)} against ${[noCloud.r, noCloud.g, noCloud.b].map(Math.round)} without the sea`);
+    expect(noCloud.r - noCloud.b).toBeGreaterThan(60); expect(Math.abs(cloud.r - cloud.b)).toBeLessThan(25); expect(cloud.g).toBeGreaterThan(noCloud.g + 25);
     // 4. BROKEN WATER: at 25 min the surge over the shallow shelf is white where the kernel says it breaks; none before impact
     const br = await page.evaluate(() => { const c = window.__chicxulub; c.stage.setSea(true); c.setStageTime(1500); const a = c.stage.probe().breaking; c.setStageTime(-5); return { a, b: c.stage.probe().breaking }; });
     expect(br.a).toBeGreaterThan(50); expect(br.b).toBe(0);

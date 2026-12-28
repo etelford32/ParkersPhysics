@@ -319,6 +319,9 @@ back to 27.6 on the uprange side: 17.3 km in 2½ minutes, at up to 213 m/s over 
 2. The air-blast band was drawn inside the hole, as a glassy ring; it starts outside it now.
 3. three's `computeVertexNormals` and a hole lookup per sea point were most of each step of the clock. With both replaced, a step costs less than
    before this change (58 → 33 ms at 60 s, 37 → 25 ms at 150 s on the build machine), although it does more.
+4. The melt went on glowing, and lighting the bowl, under the sea that had come back over it (seen when a browser test that took "brighter than
+   the bare floor" for steam failed: the bare floor is brighter now). `rock.js dryShare` puts the glow out as the sheet crosses the floor
+   (468 s, for ~10 minutes) and no point under water glows.
 
 **Not done.** The run's rock is one slice, so nothing here knows how the wall differs round the circle beyond its two ends. The blocks do not
 collide or pile up. Dust off the landslide is not drawn. Nobody has seen it on a real graphics card.

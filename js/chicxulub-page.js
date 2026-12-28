@@ -1252,7 +1252,7 @@ function renderStageText() {
         if (sl.movedKm > 0.5 && !sl.over) rows.push(['Landslide', `the broken edge of the sea floor has slid ${fx(sl.movedKm, 0)} km back into the hole${sl.ms >= 20 ? `, now at about ${Math.round(sl.ms / 10) * 10} m/s (${Math.round(sl.ms * 3.6 / 50) * 50} km/h)` : ''}, in the published run`]);
         else if (sl.over && local) rows.push(['Landslide', `over: ${fx(sl.movedKm, 0)} km of sea floor slid in, in the published run`]);
         const K = (x) => (Math.round(x / 50) * 50).toLocaleString('en-US');
-        if (W.t >= 5 && local) rows.push(['Melt', m.open > 0.7 ? `about ${K(m.bulkK)} K at its face, torn open faster than it can crust over` : `a crust at about ${K(m.skinK)} K, with ${K(m.bulkK)} K melt showing through ${m.open >= 0.1 ? Math.round(m.open * 100) : (m.open * 100).toFixed(m.open >= 0.01 ? 0 : 1)} % of it`]);
+        if (W.t >= 5 && local) rows.push(['Melt', RK.dryShare(TL, W.t) < 0.02 ? `the returning sea has covered it and put out its glow; under a chilled face it is still about ${K(m.bulkK)} K` : m.open > 0.7 ? `about ${K(m.bulkK)} K at its face, torn open faster than it can crust over` : `a crust at about ${K(m.skinK)} K, with ${K(m.bulkK)} K melt showing through ${m.open >= 0.1 ? Math.round(m.open * 100) : (m.open * 100).toFixed(m.open >= 0.01 ? 0 : 1)} % of it`]);
     }
     // what glows (glow.js): the fireball's temperature, and the heat of thrown-out rock coming back into the air
     const fbNow = SM.fireballState(TL, W.t);

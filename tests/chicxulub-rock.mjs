@@ -101,6 +101,7 @@ section('4. the crust on the melt');
     const f = [100, 300, 600, 900].map((t) => RK.meltFace(tl, t)); ok(f.every((q) => q.skinK < q.effectiveK && q.effectiveK <= q.bulkK && rel(q.effectiveK ** 4, (1 - q.open) * q.skinK ** 4 + q.open * q.bulkK ** 4) < 1e-9), 'its one temperature sends out exactly what its skin and its tears do together');
     ok(f[0].open > 0.9 && f[3].open < 0.03 && f[3].skinK > 850 && f[3].skinK < 1050, `torn open at 100 s (${(f[0].open * 100).toFixed(0)} %), crusted over at 15 minutes (${(f[3].open * 100).toFixed(1)} %, crust ${f[3].skinK.toFixed(0)} K)`);
     const gap = Math.max(...[60, 120, 200, 300, 420, 500].map((t) => rel(RK.meltFace(tl, t).effectiveK, GL.meltTemperatureK(SM.meltGlow(tl, t))))); ok(gap < 0.1, `the glow the page used to sketch was right to ${(gap * 100).toFixed(0)} % for the first eight minutes`);
+    const w = SA.steamHistory(tl), dry = [w.startS - 5, w.startS + w.crossS / 2, w.startS + w.crossS + 1].map((t) => RK.dryShare(tl, t)); ok(dry[0] === 1 && near(dry[1], 0.5, 1e-9) && dry[2] === 0 && LT.meltAt(tl, w.startS + w.crossS + 1).unit === 0 && LT.meltAt(tl, w.startS - 5).unit > 0, `the glow goes out as the returning sea crosses the floor, from ${w.startS.toFixed(0)} s for ${w.crossS.toFixed(0)} s`);
     ok(LT.meltAt(tl, 300).temperatureK === f[1].effectiveK && RK.meltFace(tl, -1).effectiveK === 0, 'the light the lining gives the scene is this temperature\'s');
 }
 

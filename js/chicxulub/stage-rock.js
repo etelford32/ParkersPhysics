@@ -114,7 +114,8 @@ export function groundRock({ fine = true } = {}) {
                 float tear = exp(-c.x / w) * w / (w + ew); float fresh = smoothstep(c.y - 0.12, c.y + 0.12, 1.25 * open - 0.12);      // whole plates go under while the floor heaves
                 float hot = clamp(max(tear * (1.0 - smoothstep(0.0, 1.0, c.x / (3.0 * w))), fresh * (0.72 + 0.28 * tear)) + 0.5 * rkFine * open, 0.0, 1.0);
                 float Tk = mix(uRkMelt.x * (1.0 + 0.1 * rkFine), uRkMelt.y * (1.0 + 0.16 * rkFine), hot); vec3 E = chxHot(Tk); vec3 M = chxHot(uRkMelt.w); const vec3 Y = vec3(0.2126, 0.7152, 0.0722);
-                totalEmissiveRadiance += E * pow(max(dot(E, Y), 1e-12) / max(dot(M, Y), 1e-12), -0.6) * rkMelt * smoothstep(700.0, 850.0, Tk); chxHotShare = 1.0;
+                totalEmissiveRadiance += E * pow(max(dot(E, Y), 1e-12) / max(dot(M, Y), 1e-12), -0.6) * rkMelt * smoothstep(700.0, 850.0, Tk) * clamp(1.0 + vGlowK, 0.0, 1.0);      // (−1: under water)
+                chxHotShare = 1.0;
             }`,
     };
 }

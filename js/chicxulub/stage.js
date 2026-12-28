@@ -767,7 +767,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         water.visible = S.sea;
         if (!S.sea) return;
         seaF.levelsAt(S.t, H, Lw, Lc, Fw);
-        const wp = wGeo.attributes.position.array, wc = wGeo.attributes.color.array, silt = seaF.sea.silt(S.t), hb = seaF.sea.levelAt(S.t);
+        const gk = aGlowK.array, wp = wGeo.attributes.position.array, wc = wGeo.attributes.color.array, silt = seaF.sea.silt(S.t), hb = seaF.sea.levelAt(S.t);
         // the tsunami first (its height decides where the sea is white): the solver's surface at every vertex, with its slope for the light
         const inScene = SM.tsunamiActive(S.t);
         S.wave = inScene ? SM.tsunamiCrest(S.t) : null;
@@ -791,6 +791,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
                 wet++;
                 const depth = L - H[k];
                 wp[3 * k + 1] = L * S.exaggeration - drop;
+                if (S.t > 0 && vr[k] < tl.finalRadiusKm) gk[k] = -1;                      // (under water nothing glows: stage-rock.js)
                 // colour by depth (display); the water that came in through the breach is brown at first
                 // colour by depth: the planet's own ramp (paleo-globe.js), so the local sea and the ocean round it are one colour
                 c3.fromArray(PG.planetRgb(Math.min(-1e-3, -1000 * (mapDepthKm && mapDepthKm[k] > 0 ? mapDepthKm[k] : depth)), 0));

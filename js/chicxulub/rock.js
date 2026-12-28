@@ -27,7 +27,7 @@
 import { ROCK_RUN as D } from './rock-data.js';
 import * as CR from './crater-runs.js';
 import * as SM from './scene-model.js';
-import { QUENCH, KAPPA } from './sea-air.js';
+import { QUENCH, KAPPA, steamHistory } from './sea-air.js';
 import { GLOW } from './glow.js';
 
 const RUN = CR.RUNS.find((r) => r.angleDeg === D.angleDeg), HOLES = D.timesS.map((t) => RUN.holes[RUN.timesS.indexOf(t)]), NF = D.timesS.length, STRIPS = decode();
@@ -171,6 +171,8 @@ export function meltFace(tl, t) {
     const ageS = skinAge(tl, t), b = bulkK(t), s = skinK(ageS, b), open = 1 - Math.exp(-MELT.openS / Math.max(ageS, 1e-3));
     return { ageS, skinK: s, bulkK: b, open, effectiveK: ((1 - open) * s ** 4 + open * b ** 4) ** 0.25 };
 }
+/** The share of the floor the returning sea has not reached yet (sea-air.js: its sheet crosses the floor in minutes). A film of water puts the glow out at once. */
+export function dryShare(tl, t) { if (!(t > tl.collapseEndS / 2)) return 1; const h = steamHistory(tl); return h.ok ? Math.max(0, Math.min(1, 1 - (t - h.startS) / h.crossS)) : 1; }
 
 // ── 4. broken blocks ────────────────────────────────────────────────────────
 export const BLOCKS = Object.freeze({
