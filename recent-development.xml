@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub: rise from the ground to orbit in one move</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-climb</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-climb</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Stand on the river bank at Tanis, the Gulf shore or India’s lava plateaus, press Rise to orbit, and go straight up until the whole planet is in view, with the clock held at that one moment.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;One unbroken move: the trees drop away, the horizon bends, the sky goes black, the crater comes over the edge of the planet.&lt;/li&gt;&lt;li&gt;You rise through the thrown-out rock that has just put out the Sun, and see from outside how much of the planet it covers.&lt;/li&gt;&lt;li&gt;Nineteen minutes in at Tanis, the burning sky overhead becomes a glowing floor beneath you.&lt;/li&gt;&lt;li&gt;Stop anywhere, play the clock at any height, or set the height yourself with the scale beside the picture, the wheel or a pinch.&lt;/li&gt;&lt;li&gt;The rock’s thickness is this page’s own calculation, and the land seen from a few hundred metres to about 100 km up is invented. The page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html?stand=tanis&quot;&gt;Open Stand at Tanis&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: rock you can believe</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-rock</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-rock</guid>
@@ -506,16 +516,6 @@
       <category>New layer / feature</category>
       <category>Earth</category>
       <description>&lt;p&gt;Zoom out on the Chicxulub stage and the planet now shows where the plate model puts the continents at the moment of impact, with today&amp;#39;s coastlines carried back on their plates. India sits far south of Asia, and the Deccan Traps marker lands on it. The shapes are continental crust, much of it under shallow sea then.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Rotating the plates keeps the continents&amp;#39; total area exactly, and a test checks it.&lt;/li&gt;&lt;li&gt;Switch the continents off with the new Show continents button.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the dusty Earth seen from space, and a faster page</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-veil-from-space</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-veil-from-space</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;From space the dust veil is now lit by the full Sun, with a day side and a night side, because the darkness is under the dust. The page opens faster and scrubbing late in the timeline is three times quicker, with identical results. Lofting with seasons still clears the sky in about 6.4 years, not 15.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The impactor estimate is worked out 40 % faster, with byte-identical numbers.&lt;/li&gt;&lt;li&gt;The stage skips work when the crater has stopped changing.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

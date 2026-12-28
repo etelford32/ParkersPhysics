@@ -99,11 +99,18 @@ float chxFbm(vec3 p, int oct) {
  * plus the fire's own light, which depends on how the surface leans. Shared by the sky and by every patched material; the camera is
  * nowhere in it. Points are km from the Earth's centre.
  */
-const LOCAL_UNIFORMS = 'uniform sampler2D uLoc; uniform vec3 uFireP; uniform float uFireR; uniform float uFireM; uniform vec3 uFireC; uniform vec3 uGlowC; uniform vec3 uReColor; uniform vec3 uMeltC; uniform vec3 uAirDustTint; uniform float uAirGain; uniform vec3 uWB; uniform float uIris;';
+const LOCAL_UNIFORMS = 'uniform sampler2D uLoc; uniform vec3 uFireP; uniform float uFireR; uniform float uFireM; uniform vec3 uFireC; uniform vec3 uGlowC; uniform vec3 uReColor; uniform vec3 uMeltC; uniform vec3 uAirDustTint; uniform float uAirGain; uniform vec3 uWB; uniform float uIris; uniform float uHourOn; uniform sampler2D uHourTab; uniform vec3 uHourSun; uniform float uRockOn; uniform sampler2D uRockTab; uniform float uDimK; uniform float uHourOpen;';
 const LOCAL_GLSL = /* glsl */`
 const vec3 CHX_Y = vec3(0.2126, 0.7152, 0.0722);
 const vec3 CHX_FLOORC = vec3(0.78, 0.98, 1.6);      // the faint light drawn where there is none
-vec4 chxLoc(vec3 p) { return texture2D(uLoc, vec2(ltRow(p.y / length(p)), 0.5)); }
+// THE HOUR (ascent.js hourTable; only while the reader has chosen one, else 1): what the Sun and the sky give level ground where the Sun
+// stands as high as it does there, over what the stage's own Sun gives. Row 0: the Sun's colour, and all of it in days; row 1: the sky's.
+vec4 chxHour(vec3 n, float row) { return uHourOn > 0.5 ? texture2D(uHourTab, vec2((dot(n, uHourSun) + 0.32) / 1.32, row)) : vec4(1.0); }
+// the rock in flight between a place and the Sun (ascent.js rockShadow): the share of the beam that gets through
+// … as the camera opens up for it: near the ground the eye gets used to an evening; from orbit the night side is simply dark
+float chxDay(vec3 n) { return mix(1.0, chxHour(n, 0.25).a, uHourOpen); }
+float chxRockSun(vec3 n) { return uRockOn > 0.5 ? texture2D(uRockTab, vec2(acos(clamp(n.y, -1.0, 1.0)) / 3.14159265, fract(atan(n.x, 1e-7 - n.z) / 6.28318531))).r : 1.0; }
+vec4 chxLoc(vec3 p) { float r = length(p); vec4 l = texture2D(uLoc, vec2(ltRow(p.y / r), 0.5)); l.r *= chxRockSun(p / r); return l; }
 // the fire's light after the air it crosses to p: a long slant near the horizon turns it orange, like a setting Sun
 vec3 chxFireTrans(vec3 p, vec3 dn, float D) {
     float r = length(p), mu = max(dot(p, dn) / r + 0.5 * min(1.0, uFireR / D), 0.06), part = clamp((D - uFireR) / 60.0, 0.0, 1.0);
@@ -127,12 +134,12 @@ vec3 chxFireAir(vec3 c, vec3 d, float tMin, float tMax) {
     return uFireC * chxFireTrans(q, (uFireP - q) / D, D) * (0.25 * uFireM * s * s * ltClear(q, uFireP, uFireR));
 }
 // sunlit air (its colour in full daylight), lit instead by the little there is under the falling rock: as much, for the light, but the dust's own colour
-vec3 chxDim(vec3 lit, vec3 other) { return uAirDustTint * (1.6 * dot(lit, CHX_Y) / LT_DAY) * (other + LT_FLOOR * LT_DAY * CHX_FLOORC); }
+vec3 chxDim(vec3 lit, vec3 other) { return uDimK * uAirDustTint * (1.6 * dot(lit, CHX_Y) / LT_DAY) * (other + LT_FLOOR * LT_DAY * CHX_FLOORC); }
 // a clear-sky colour, as it is where pm stands: the Sun that is left there, the glow under the dust, opened up like the ground
 vec3 chxSkyAt(vec3 sky, vec3 pm) {
     vec4 loc = chxLoc(pm); float sun = mix(loc.r, 1.0, smoothstep(60.0, 90.0, length(pm) - ES_R));
     float D = max(length(uFireP - pm), 1e-3), s = min(1.0, uFireR / D), near = uFireM * 0.5 * s * s;
-    float k = ltOpened(sun + (loc.g + loc.b + near) / LT_DAY);
+    float k = ltOpened(sun * chxDay(normalize(pm)) + (loc.g + loc.b + near) / LT_DAY);
     return (sky * sun + chxDim(sky, loc.g * uGlowC + loc.b * uMeltC) * (1.0 - sun)) * k;
 }`;
 
@@ -147,7 +154,7 @@ ${LIGHT_GLSL}
 ${LOCAL_GLSL}
 void main() {
     vec4 far = uInvVP * vec4(vNdc, 1.0, 1.0);
-    vec3 d = normalize(far.xyz / far.w - uCamWorld);
+    vec3 d = normalize(far.xyz / far.w);
     vec3 col = esSky(uCamKm, d, uSun, uSteps);
     float cosA = dot(d, uSun);
     if (cosA > cos(ES_SUN_RAD * 1.5) && esRaySphere(uCamKm, d, ES_R) < 0.0) {
@@ -174,7 +181,7 @@ uniform sampler2D uBB; uniform vec2 uBBRange;
 uniform vec3 uFbO; uniform float uFbR; uniform float uFbY; uniform float uFbA; uniform float uFbT;
 uniform vec3 uPlAxis; uniform float uPlLen; uniform float uPlR0; uniform float uPlR1; uniform float uPlA; uniform float uPlT;
 uniform float uAirGain; uniform vec3 uWB; uniform float uKappa; uniform float uTime; uniform mat3 uPlInv; uniform float uTuA; uniform float uTuR; uniform float uTuLen; uniform float uTuT; uniform float uTuK; uniform float uGlareE; uniform vec3 uGlareC; uniform float uGlareK; uniform float uSmoke; uniform vec3 uFireC; uniform float uFireM; uniform int uStepsF; uniform int uOct;
-uniform sampler2D uLoc; uniform float uReOn; uniform float uShellR; uniform vec3 uReColor; uniform vec2 uShellShare; uniform float uSlantMax;
+uniform sampler2D uLoc; uniform float uReOn; uniform float uShellRoll; uniform float uShellR; uniform vec3 uReColor; uniform vec2 uShellShare; uniform float uSlantMax;
 uniform float uStR; uniform float uStTop; uniform float uStA; uniform float uStBase; uniform float uUmbR; uniform float uUmbZ; uniform float uUmbH; uniform float uUmbA; uniform float uRainA; uniform float uRainK; uniform float uRainR; uniform vec3 uSunDir; uniform vec3 uCloudLight; uniform vec3 uCloudAmb; uniform float uCloudK; uniform vec3 uAshAlbedo;
 ${NOISE_GLSL}
 ${LIGHT_GLSL}
@@ -201,12 +208,12 @@ vec3 chxHot(float Tk) {
     vec4 h = texture2D(uBB, vec2(clamp((Tk - uBBRange.x) / (uBBRange.y - uBBRange.x), 0.0, 1.0), 0.5));
     return h.rgb * pow(10.0, h.a);
 }
-float chxReentry(vec3 p, vec3 d, float most) {
-    float f = texture2D(uLoc, vec2(ltRow(p.y / uShellR), 0.5)).a;      // the falling rock's light, whole
+float chxReentry(vec3 p, vec3 d, float most, float away) {
+    float f = texture2D(uLoc, vec2(ltRow(p.y / uShellR), 0.5)).a; f *= f;      // the falling rock's light, whole (kept as its root: it changes tenfold from one row to the next)
     if (f <= 1e-6) return 0.0;
     float slant = min(1.0 / max(abs(dot(normalize(p), d)), 1e-3), most);
     // streaks along the way the rock is travelling (outward from the crater): display
-    vec3 q = p / 55.0; float n = chxNoise(vec3(q.x * 2.3, q.y * 0.6, q.z * 2.3)) * 0.6 + chxNoise(q * 6.1) * 0.4;
+    vec3 q = p / 55.0; float n = chxNoise(vec3(q.x * 2.3, q.y * 0.6, q.z * 2.3)) * 0.6 + chxNoise(q * 6.1) * 0.4; n = mix(n, 0.5, 0.85 * smoothstep(250.0, 800.0, away));      // (edge-on and far off, the streaks are finer than a pixel)
     return f * slant * (0.55 + 0.9 * n);
 }
 // the turning, folding surface of a hot cloud (display): ridged noise, so bright cells are parted by thin dark seams
@@ -218,7 +225,7 @@ float chxBillow(vec3 p, int oct) {
 }
 void main() {
     vec4 far = uInvVP * vec4(vNdc, 1.0, 1.0);
-    vec3 d = normalize(far.xyz / far.w - uCamWorld);
+    vec3 d = normalize(far.xyz / far.w);
     vec3 oc = uCamWorld - uCentre;
     vec2 g = chxSphere(oc, d, uEarthR);
     float tMax = (g.x <= g.y && g.x > 0.0) ? g.x : 1e9;
@@ -229,8 +236,12 @@ void main() {
         vec2 s = chxSphere(oc, d, uShellR);
         if (s.x <= s.y) {
             // seen from above it sends out the share the ground does not get; from below, the ground's share (opened up like the dark round the camera)
-            if (s.x > 0.0 && s.x < tMax) col += uReColor * chxReentry(oc + d * s.x, d, 2.0) * uShellShare.x;
-            if (s.y > 0.0 && s.y < tMax) col += uReColor * chxReentry(oc + d * s.y, d, s.x > 0.0 ? 2.0 : uSlantMax) * (s.x > 0.0 ? uShellShare.x : uShellShare.y);
+            float f = 0.0;
+            if (s.x > 0.0 && s.x < tMax) f = chxReentry(oc + d * s.x, d, 2.0, 0.0) * uShellShare.x;
+            if (s.y > 0.0 && s.y < tMax) f += chxReentry(oc + d * s.y, d, s.x > 0.0 ? 2.0 : uSlantMax, s.x > 0.0 ? 0.0 : s.y) * (s.x > 0.0 ? uShellShare.x : uShellShare.y);
+            // on the climb a bright red sky stays red, as in the view it takes over from (stage-ground.js gwRoll)
+            if (uShellRoll > 0.0) { float m = f * max(uReColor.r, 1e-3) * uShellRoll; if (m > 1e-4) f *= 1.0 * (1.0 - exp(-m / 1.0)) / m; }
+            col += uReColor * f;
         }
     }
     // the tunnel the body cut through the air, still hot: a straight glowing channel, its light summed in closed form along the ray
@@ -403,7 +414,7 @@ void main() {
 
 /** The sea's mirror: patched into the water's material (see the header, 5). airP is the fragment, km from the Earth's centre. */
 /** The sea's optics where `cover` (0–1, GLSL) says there is sea; `rough` scales the small waves' tilt (they are finer than a pixel from far off, where `glint`, the sharpness of the Sun's reflection, falls instead). */
-export const seaOptics = (cover, rough = '1.0', glint = '600.0') => /* glsl */`
+export const seaOptics = (cover, rough = '1.0', glint = '600.0', fine = 'vec3(0.0)') => /* glsl */`
     {
         float wA = ${cover}; float wRough = uSeaRough * (${rough});
         if (wA > 0.0) {
@@ -412,7 +423,7 @@ export const seaOptics = (cover, rough = '1.0', glint = '600.0') => /* glsl */`
             vec3 wN = inverseTransformDirection(normal, viewMatrix);
             if (dot(wN, wUp) < 0.0) wN = -wN;
             vec2 wq = vAirW.xz * 0.8;
-            wN = normalize(wN + wRough * vec3(chxNoise(vec3(wq, 1.3)) + 0.5 * chxNoise(vec3(wq * 3.1, 4.1)) - 0.75, 0.0, chxNoise(vec3(wq, 7.7)) + 0.5 * chxNoise(vec3(wq * 3.1, 9.2)) - 0.75));
+            wN = normalize(wN + wRough * vec3(chxNoise(vec3(wq, 1.3)) + 0.5 * chxNoise(vec3(wq * 3.1, 4.1)) - 0.75, 0.0, chxNoise(vec3(wq, 7.7)) + 0.5 * chxNoise(vec3(wq * 3.1, 9.2)) - 0.75) + wRough * (${fine}));
             float wc = clamp(dot(wN, wV), 0.0, 1.0);
             float wF = 0.02 + 0.98 * pow(1.0 - wc, 5.0);
             vec3 wR = reflect(-wV, wN);
@@ -424,7 +435,10 @@ export const seaOptics = (cover, rough = '1.0', glint = '600.0') => /* glsl */`
             // the glowing sky where the mirrored ray meets the shell
             float wb = dot(airP, wR); float wt = -wb + sqrt(max(wb * wb - dot(airP, airP) + uShellR * uShellR, 0.0));
             vec3 wP = airP + wR * wt;
-            wSky += uReColor * (chxLoc(wP).a * uShellDown * chxK * uAirGain * min(1.0 / max(dot(wP / uShellR, wR), 0.05), 3.0));
+            float wS = chxLoc(wP).a; wS *= wS * min(1.0 / max(dot(wP / uShellR, wR), 0.05), 3.0);
+            // (on the climb the sky itself is rolled off, EMIT_FRAG; its picture in the water may not be brighter than it is)
+            if (uShellRoll > 0.0) wSky += uReColor / max(uReColor.r, 1e-3) * (1.0 - exp(-wS * uShellShare.y * uReColor.r * uShellRoll));
+            else wSky += uReColor * (wS * uShellDown * chxK * uAirGain);
             // the fire in the water: the drawn ball's light summed along the mirrored ray (closed form, without its billows)
             if (uFireM > 1e-5) {
                 vec3 wo = airP - uFireP; float wtc = -dot(wo, wR), wq = max(dot(wo, wo) - wtc * wtc, 0.0) / (uFireRd * uFireRd);
@@ -467,13 +481,15 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
         uAirCentre: { value: centre.clone() }, uAirCam: { value: new THREE.Vector3(0, R + 1, 0) }, uAirSun: { value: sunDir.clone().normalize() },
         uAirGain: { value: AIR_DISPLAY.gain }, uAirOn: { value: 1 }, uLoc: { value: locTex }, uReColor: { value: v3(glowColour) }, uGlowC: { value: v3(glowOnGround) }, uMeltC: { value: new THREE.Vector3(1, 1, 1) },
         uFireP: { value: new THREE.Vector3(0, R, 0) }, uFireR: { value: 1 }, uFireRd: { value: 1 }, uFireM: { value: 0 }, uFireC: { value: new THREE.Vector3(1, 1, 1) }, uFireK: { value: 0 }, uFireT: { value: 3000 },
-        uWB: { value: new THREE.Vector3(1, 1, 1) }, uIris: { value: 1 }, uSunCam: { value: 1 }, uAirDustTint: { value: v3(AIR_DISPLAY.dustTint) }, uShellDown: { value: shellShare[1] }, uShellR: { value: R + shellKm },
+        uWB: { value: new THREE.Vector3(1, 1, 1) }, uIris: { value: 1 }, uSunCam: { value: 1 }, uAirDustTint: { value: v3(AIR_DISPLAY.dustTint) }, uShellDown: { value: shellShare[1] }, uShellRoll: { value: 0 }, uShellShare: { value: new THREE.Vector2(...shellShare) }, uShellR: { value: R + shellKm },
+        uHourOn: { value: 0 }, uHourTab: { value: null }, uHourSun: { value: null }, uRockOn: { value: 0 }, uRockTab: { value: null }, uDimK: { value: 1 }, uHourOpen: { value: 1 },      // (how bright the air is drawn where the Sun does not reach it: less near the ground on the climb, to meet the view from there)
         uSeaRough: { value: AIR_DISPLAY.seaRough }, uSeaGlint: { value: AIR_DISPLAY.seaGlint }, uBB: { value: bbTex }, uBBRange: { value: new THREE.Vector2(...hotRange) },
     };
+    U.uHourSun.value = U.uAirSun.value;      // (one Sun)
     const inv = { value: new THREE.Matrix4() }, camW = { value: new THREE.Vector3() };
     const sky = fullscreen(SKY_FRAG, {
         uInvVP: inv, uCamWorld: camW, uCamKm: U.uAirCam, uSun: U.uAirSun, uSunGain: { value: AIR_DISPLAY.sunDisc }, uSteps: { value: hi ? EARTH_SKY.skySteps : 12 },
-        ...Object.fromEntries(['uLoc', 'uFireP', 'uFireR', 'uFireM', 'uFireC', 'uReColor', 'uGlowC', 'uMeltC', 'uAirDustTint', 'uAirGain', 'uWB', 'uIris'].map((k) => [k, U[k]])),
+        ...Object.fromEntries(['uLoc', 'uFireP', 'uFireR', 'uFireM', 'uFireC', 'uReColor', 'uGlowC', 'uMeltC', 'uAirDustTint', 'uAirGain', 'uWB', 'uIris', 'uHourOn', 'uHourTab', 'uHourSun', 'uRockOn', 'uRockTab', 'uDimK', 'uHourOpen'].map((k) => [k, U[k]])),
     }, { depthTest: true, order: -20 });
     const emit = fullscreen(EMIT_FRAG, {
         uInvVP: inv, uCamWorld: camW, uCentre: U.uAirCentre, uEarthR: { value: R }, uBB: U.uBB, uBBRange: U.uBBRange,
@@ -481,7 +497,7 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
         uPlAxis: { value: new THREE.Vector3(0, 1, 0) }, uPlLen: { value: 0 }, uPlR0: { value: 1 }, uPlR1: { value: 1 }, uPlA: { value: 0 }, uPlT: { value: 3000 },
         uAirGain: U.uAirGain, uWB: U.uWB, uFireC: U.uFireC, uFireM: U.uFireM, uSmoke: { value: AIR_DISPLAY.smokeAlbedo }, uGlareE: { value: 0 }, uGlareC: { value: new THREE.Vector3(1, 1, 1) }, uGlareK: { value: AIR_DISPLAY.glare },
         uPlInv: { value: new THREE.Matrix3() }, uTuA: { value: 0 }, uTuR: { value: 8 }, uTuLen: { value: 100 }, uTuT: { value: 3000 }, uTuK: { value: AIR_DISPLAY.tunnelKappa }, uKappa: { value: AIR_DISPLAY.fireKappa }, uTime: { value: 0 }, uStepsF: { value: hi ? 40 : 20 }, uOct: { value: hi ? 4 : 2 },
-        uLoc: U.uLoc, uReOn: { value: 0 }, uShellR: U.uShellR, uReColor: U.uReColor, uShellShare: { value: new THREE.Vector2(...shellShare) }, uSlantMax: { value: AIR_DISPLAY.slantMax },
+        uLoc: U.uLoc, uReOn: { value: 0 }, uShellRoll: U.uShellRoll, uShellR: U.uShellR, uReColor: U.uReColor, uShellShare: U.uShellShare, uSlantMax: { value: AIR_DISPLAY.slantMax },
         uStR: { value: 1 }, uStTop: { value: 0 }, uStA: { value: 0 }, uStBase: { value: 0 }, uUmbR: { value: 0 }, uUmbZ: { value: 0 }, uUmbH: { value: 0 }, uUmbA: { value: 0 }, uRainA: { value: 0 }, uRainK: { value: AIR_DISPLAY.rainKappa }, uRainR: { value: 0 }, uSunDir: U.uAirSun,
         uCloudLight: { value: new THREE.Vector3(...AIR_DISPLAY.cloudLight) }, uCloudAmb: { value: new THREE.Vector3(...AIR_DISPLAY.cloudAmbient) }, uCloudK: { value: AIR_DISPLAY.cloudKappa }, uAshAlbedo: { value: new THREE.Vector3(...AIR_DISPLAY.ashAlbedo) },
     }, { depthTest: false, order: 4 });
@@ -497,7 +513,7 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
                 .replace('#include <project_vertex>', `${extra?.vertexMove ?? ''}\n#include <project_vertex>\n#ifdef USE_INSTANCING\nvAirW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvAirW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif`);
             if (extra?.vertexNormal) shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${extra.vertexNormal}`);
             shader.fragmentShader = shader.fragmentShader
-                .replace('#include <common>', `#include <common>\nvarying vec3 vAirW;\nuniform vec3 uAirCentre; uniform vec3 uAirCam; uniform vec3 uAirSun; uniform float uAirOn;\nuniform sampler2D uBB; uniform vec2 uBBRange; uniform float uShellDown; uniform float uShellR; uniform float uSeaRough; uniform float uSeaGlint; uniform float uFireK; uniform float uFireT; uniform float uFireRd; uniform float uSunCam;\n${LOCAL_UNIFORMS}\n${EARTH_SKY_GLSL}\n${LIGHT_GLSL}\n${LOCAL_GLSL}\nfloat chxSun = 1.0; float chxK = 1.0; float chxHotShare = 0.0; vec3 chxDark = vec3(0.0); vec3 chxOther = vec3(0.0);\nvec3 chxHot(float Tk) { vec4 h = texture2D(uBB, vec2(clamp((Tk - uBBRange.x) / (uBBRange.y - uBBRange.x), 0.0, 1.0), 0.5)); return h.rgb * pow(10.0, h.a) * uAirGain; }\n${extra?.fragmentHead ?? ''}`)
+                .replace('#include <common>', `#include <common>\nvarying vec3 vAirW;\nuniform vec3 uAirCentre; uniform vec3 uAirCam; uniform vec3 uAirSun; uniform float uAirOn;\nuniform sampler2D uBB; uniform vec2 uBBRange; uniform float uShellDown; uniform float uShellRoll; uniform vec2 uShellShare; uniform float uShellR; uniform float uSeaRough; uniform float uSeaGlint; uniform float uFireK; uniform float uFireT; uniform float uFireRd; uniform float uSunCam;\n${LOCAL_UNIFORMS}\n${EARTH_SKY_GLSL}\n${LIGHT_GLSL}\n${LOCAL_GLSL}\nfloat chxSun = 1.0; float chxK = 1.0; float chxHotShare = 0.0; vec3 chxDark = vec3(0.0); vec3 chxOther = vec3(0.0);\nvec3 chxHot(float Tk) { vec4 h = texture2D(uBB, vec2(clamp((Tk - uBBRange.x) / (uBBRange.y - uBBRange.x), 0.0, 1.0), 0.5)); return h.rgb * pow(10.0, h.a) * uAirGain; }\n${extra?.fragmentHead ?? ''}`)
                 // THE LIGHT ON THIS PLACE (light.js): the scene's Sun and sky by the share that is left here, then everything else that lights it;
                 // in the dark all of it is opened up by one factor, taken for level ground, so a slope still reads as a slope
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -506,8 +522,9 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
                         vec4 lc = chxLoc(lp), lf = chxFireOn(lp, inverseTransformDirection(normal, viewMatrix));
                         chxSun = mix(lc.r, 1.0, smoothstep(60.0, 90.0, lr - ES_R));
                         chxDark = lc.g * uGlowC + lc.b * uMeltC; chxOther = chxDark + lf.rgb + LT_FLOOR * LT_DAY * CHX_FLOORC;
-                        float lL = chxSun + (lc.g + lc.b + lf.w) / LT_DAY; chxK = ltOpened(lL) * ltHeld(lL, uIris);
-                        float sk = chxSun * chxK; reflectedLight.directDiffuse *= sk; reflectedLight.indirectDiffuse *= sk; reflectedLight.directSpecular *= sk; reflectedLight.indirectSpecular *= sk;
+                        vec4 hS = chxHour(lp / length(lp), 0.25); vec3 hE = chxHour(lp / length(lp), 0.75).rgb + uHourOn * (1.0 - uHourOpen) * vec3(0.070, 0.088, 0.135);      // (… all but: a night side with nothing in it is a hole)
+                        float lL = chxSun * chxDay(lp / length(lp)) + (lc.g + lc.b + lf.w) / LT_DAY; chxK = ltOpened(lL) * ltHeld(lL, uIris);
+                        float sk = chxSun * chxK; reflectedLight.directDiffuse *= sk * hS.rgb; reflectedLight.indirectDiffuse *= sk * hE; reflectedLight.directSpecular *= sk * hS.rgb; reflectedLight.indirectSpecular *= sk * hE;
                         reflectedLight.indirectDiffuse += diffuseColor.rgb * chxOther * (chxK * uAirGain); totalEmissiveRadiance *= chxHotShare > 0.0 ? chxK * (0.22 + 0.78 * smoothstep(0.2, 4.0, lL)) : 1.0;      // (a glow seen in the dark is held down, or the eye that has opened for the dark finds everything that glows white: display)
                     }`)
                 .replace('#include <tonemapping_fragment>', `
@@ -521,7 +538,7 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
                         float hs = mix(0.5 * (chxSun + uSunCam), chxSun, smoothstep(15.0, 60.0, length(airC) - ES_R)); float hl = length(airP - airC), hc = length(airC) - ES_R;      // (taken 6 km up, the middle of the air's mass: at sea level the light has crossed ten times the air, and the join showed)
                         float h6 = hc > 6.0 ? clamp(esRaySphere(airC, airD, ES_R + 6.0), 0.0, hl) : hl; vec3 hf = chxFireAir(airC, airD, hc > 6.0 ? h6 : 0.0, h6);
                         if (uFireM > 1e-5) hf *= chxScatters(airC, airP) * (1.0 - max(dot(-airD, airP / length(airP)), 0.0));      // (the slant's share only, as the sunlit haze: straight down is clear)
-                        gl_FragColor.rgb = gl_FragColor.rgb * airT + (airS * hs + chxDim(airS, chxDark) * (1.0 - hs) + hf) * (ltOpened(hs + (dot(hf, CHX_Y) * 6.0 + dot(chxDark, CHX_Y)) / LT_DAY) * ltHeld(dot(hf, CHX_Y) * 25.0 / LT_DAY, uIris) * uAirGain * gl_FragColor.a);
+                        gl_FragColor.rgb = gl_FragColor.rgb * airT + (airS * hs + chxDim(airS, chxDark) * (1.0 - hs) + hf) * (ltOpened(hs * chxDay(airP / length(airP)) + (dot(hf, CHX_Y) * 6.0 + dot(chxDark, CHX_Y)) / LT_DAY) * ltHeld(dot(hf, CHX_Y) * 25.0 / LT_DAY, uIris) * uAirGain * gl_FragColor.a);
                         gl_FragColor.rgb *= uWB;
                     }
                     ${extra?.fragmentLast ?? ''}
@@ -539,11 +556,11 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
     }
 
     return {
-        sky, emit, uniforms: U, applyAir, quality,
+        sky, emit, uniforms: U, applyAir, quality, view: { uInvVP: inv, uCamWorld: camW },
         /** Refill the table of light on the ground (light.js groundLight), with the melt's colour. Returns whether any rock is falling back in. */
         setGroundLight(g, wholeUnit, meltColour) {
             const h = locTex.image.data, H = THREE.DataUtils.toHalfFloat; let any = false;
-            for (let i = 0; i < nodes; i++) { h[4 * i] = H(g.sun[i]); h[4 * i + 1] = H(Math.min(6e4, g.glow[i])); h[4 * i + 2] = H(Math.min(6e4, g.melt[i])); h[4 * i + 3] = H(g.flux[i] * wholeUnit); if (g.flux[i] > 0) any = true; }
+            for (let i = 0; i < nodes; i++) { h[4 * i] = H(g.sun[i]); h[4 * i + 1] = H(Math.min(6e4, g.glow[i])); h[4 * i + 2] = H(Math.min(6e4, g.melt[i])); h[4 * i + 3] = H(Math.sqrt(g.flux[i] * wholeUnit)); if (g.flux[i] > 0) any = true; }
             locTex.needsUpdate = true; emit.material.uniforms.uReOn.value = any ? 1 : 0; U.uMeltC.value.set(...meltColour);
             return any;
         },
@@ -569,6 +586,8 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
             const k = (0.45 + 0.55 * Math.sqrt(cloudSun)) / AIR_DISPLAY.gain;
             u.uCloudLight.value.set(...AIR_DISPLAY.cloudLight).multiplyScalar(k * (0.2 + 0.8 * cloudSun)); u.uCloudAmb.value.set(...AIR_DISPLAY.cloudAmbient).multiplyScalar(k * (0.5 + 0.5 * cloudSun));
         },
+        /** How far the glowing sky is opened up for a camera under it, when that is not the light's own (the climb out of the view from the ground). */
+        setShell(opened, above, show = 0) { const u = emit.material.uniforms; u.uShellShare.value.y = shellShare[1] * opened + (shellShare[0] - shellShare[1] * opened) * above; u.uShellRoll.value = show; },
         /** The steam column: radius of the steaming floor and the plume's top (km, the kernel's), opacity 0–1 (its display stretch), base height. */
         setSteam(st) { const u = emit.material.uniforms; u.uStR.value = st.radiusKm; u.uStTop.value = st.topKm; u.uStA.value = st.opacity; u.uStBase.value = st.baseKm ?? 0; },
         /** The cloud the steam spreads into and the rain under it: radius, level and thickness (km, the kernel's), cloud opacity and rain strength 0–1 (its display stretches). */
@@ -577,7 +596,9 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
         /** Per frame, after the camera has moved. */
         update(camera) {
             camera.updateMatrixWorld();
-            m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert(); inv.value.copy(m4);
+            // (the turn of the camera only, not where it is: positions here are thousands of km long, and a direction taken as the difference of two
+            // of them, in a shader's floats, is off by several pixels when the near plane is metres away)
+            m4.copy(camera.matrixWorldInverse).setPosition(0, 0, 0).premultiply(camera.projectionMatrix).invert(); inv.value.copy(m4);
             camW.value.copy(camera.position);
             v.copy(camera.position).sub(U.uAirCentre.value); const r = v.length();
             if (r < R + 0.02) v.multiplyScalar((R + 0.02) / r);

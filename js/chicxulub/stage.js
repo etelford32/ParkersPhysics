@@ -57,6 +57,8 @@ import * as CR from './crater-runs.js';
 import { createSection, SECTION_COLORS } from './stage-section.js';
 import * as RK from './rock.js';
 import { groundRock, createBlocks, blockColour, createAsteroid } from './stage-rock.js';
+import { createClimb } from './stage-climb.js';
+import * as AS from './ascent.js';
 
 // ground mesh: uniform 0.5 km rings across the crater and its rim (the terraces are a few km wide), stretching beyond
 const INNER_KM = 112, INNER_RINGS = 224, RINGS = INNER_RINGS + 70, SEGS = 288;
@@ -107,6 +109,7 @@ function haloTexture() {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+const WATER_SHINE = '#2a2f36';
 const R_KM = 6371, GLOBE_SINK_KM = 2;            // the globe sits just under the local ground disc
 // … with a hole under the crater, or an exaggerated basin's floor sinks below it and the globe hides it
 const GLOBE_HOLE_RAD = 300 / R_KM;   // (set to 0 to see the bug: the ×5 floor vanishes under the globe)
@@ -148,7 +151,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     controls.enableDamping = true; controls.dampingFactor = 0.08;
     controls.minDistance = 12; controls.maxDistance = 42000; controls.maxPolarAngle = Math.PI * 0.497;
 
-    scene.add(new THREE.HemisphereLight('#9fb6d8', '#141a26', 0.9));
+    const hemi = new THREE.HemisphereLight('#9fb6d8', '#141a26', 0.9); scene.add(hemi);
     const SUN_INTENSITY = 2.2, sun = new THREE.DirectionalLight('#fff3df', SUN_INTENSITY); sun.position.set(...LT.STAGE_SUN); scene.add(sun);
     // low sun, cast shadows: the scarps and the rim throw shadows kilometres long, which is how relief this shallow reads
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -206,7 +209,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     wGeo.setAttribute('aRip', aRip); wGeo.setAttribute('aRipSlope', aRipSlope);
     const aWave = new THREE.BufferAttribute(new Float32Array(nV), 1), aWaveSlope = new THREE.BufferAttribute(new Float32Array(nV), 1);
     wGeo.setAttribute('aWave', aWave); wGeo.setAttribute('aWaveSlope', aWaveSlope);   // the sea is lifted with its floor: the waves are far longer than the water is deep
-    const water = new THREE.Mesh(wGeo, new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, depthWrite: false, shininess: 90, specular: '#2a2f36', side: THREE.DoubleSide }));
+    const water = new THREE.Mesh(wGeo, new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, depthWrite: false, shininess: 90, specular: WATER_SHINE, side: THREE.DoubleSide }));
     water.receiveShadow = false; water.renderOrder = 1;
     scene.add(water);
 
@@ -223,31 +226,35 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     const sunDir = sun.position.clone().normalize(), HOT_RAMP = LT.hotLut(256), lowTier = (quality ?? (softwareGL(renderer) ? 'low' : 'high')) === 'low';
     const air = createAir({ centre, sunDir, hot: HOT_RAMP, hotRange: GL.LUT_RANGE_K, glowColour: LT.hotColour(GL.GLOW.spheruleK), glowOnGround: LT.softened(LT.hotColour(GL.GLOW.spheruleK)), shellShare: LT.SHELL_SHARE, nodes: LT.LIGHT.nodes, quality: quality ?? (softwareGL(renderer) ? 'low' : 'high'), shellKm: GL.GLOW.shellKm });
     scene.add(air.sky); scene.add(air.emit);
-    const RIPPLE = { vertexHead: 'attribute float aRip; attribute float aRipSlope;', vertexMove: 'transformed.y += aRip;',
+    // The local scene is a flat disc, true to a few km near the crater. Seen from far off along the ground its edge would stand 16 km above
+    // the sea it should lie on, so for the climb (stage-climb.js) it is laid on the sphere. (off: the gate's control)
+    const uBend = { value: 0 };
+    const RIPPLE = { vertexHead: 'attribute float aRip; attribute float aRipSlope; uniform float uBend;', vertexMove: `transformed.y += aRip; if (uBend > 0.0) { float bd = dot(position.xz, position.xz); transformed.y -= uBend * bd / (${R_KM}.0 + sqrt(${R_KM}.0 * ${R_KM}.0 - bd)); }`,
         // (the grid winds clockwise seen from above, so the stored normal is the DOWN one three flips: the tilt is added, not subtracted)
         vertexNormal: 'objectNormal = normalize(objectNormal + aRipSlope * vec3(normalize(position.xz + vec2(1e-6)), 0.0).xzy);' };
     const RG = groundRock({ fine: !lowTier });
-    air.applyAir(ground.material, { ...RIPPLE, uniforms: { uEdgeOn, ...RG.uniforms }, fragmentLast: edgeGlsl(EDGE.ground), vertexHead: `${RIPPLE.vertexHead} attribute float aGlowK; varying float vGlowK; ${RG.vertexHead}`, vertexMove: `${RIPPLE.vertexMove} vGlowK = aGlowK; ${RG.vertexMove}`,
+    air.applyAir(ground.material, { ...RIPPLE, uniforms: { uEdgeOn, uBend, ...RG.uniforms }, fragmentLast: edgeGlsl(EDGE.ground), vertexHead: `${RIPPLE.vertexHead} attribute float aGlowK; varying float vGlowK; ${RG.vertexHead}`, vertexMove: `${RIPPLE.vertexMove} vGlowK = aGlowK; ${RG.vertexMove}`,
         fragmentHead: `uniform float uEdgeOn; varying float vGlowK;\n${RG.fragmentHead}`, fragmentColour: RG.fragmentColour, fragmentNormal: RG.fragmentNormal,
         // the lining glows at its own temperature (glow.js meltTemperatureK), in Planck's colour and at the brightness that goes with it (light.js)
         fragmentEmissive: `if (vGlowK > 1.0) { totalEmissiveRadiance += chxHot(vGlowK); chxHotShare = 1.0; } ${RG.fragmentEmissive}` });
     // the sea also carries the tsunami (scene-model.js tsunamiSurfaceKm: the shallow-water run), at true height
     air.applyAir(water.material, { ...RIPPLE, vertexHead: `${RIPPLE.vertexHead} attribute float aWave; attribute float aWaveSlope;`, vertexMove: 'transformed.y += aRip + aWave;',
         // the sea is a mirror at a glancing angle: the sky model along the reflected ray, the glowing shell, the Sun's glint (stage-air.js)
-        fragmentHead: `uniform float uEdgeOn;\n${NOISE_GLSL}\n${PG.PLANET_GLSL}`, fragmentLit: SEA_OPTICS_GLSL, fragmentLast: edgeGlsl(EDGE.sea), uniforms: { ...PGU, uEdgeOn },
+        fragmentHead: `uniform float uEdgeOn;\n${NOISE_GLSL}\n${PG.PLANET_GLSL}`, fragmentLit: SEA_OPTICS_GLSL, fragmentLast: edgeGlsl(EDGE.sea), uniforms: { ...PGU, uEdgeOn, uBend },
         // from far out the sea of the local disc is painted with the computed wave like the rest of the ocean
         fragmentColour: `if (uPgReady > 0.5 && uPgWaveOn > 0.0) { vec3 pn = normalize(vAirW - uAirCentre); vec3 pw = pgWaveAt(pgLatLon(pn)); pw.x *= uPgWaveOn * smoothstep(80.0, 115.0, length(vAirW.xz)); diffuseColor.rgb = mix(diffuseColor.rgb, pgWavePaint(pw), pw.x); }`,
         vertexNormal: 'objectNormal = normalize(objectNormal + (aRipSlope + aWaveSlope) * vec3(normalize(position.xz + vec2(1e-6)), 0.0).xzy);' });
     // the planet paints itself (paleo-globe.js): the 66 Ma map's height gives the colour, the coast and the relief's lean; the sea is the
     // same mirror as the local one; the computed tsunami and the ground it went over are painted on it, never on dry land
     const light = air.quality === 'low';     // no graphics card: fewer octaves, and the ocean mirrors the Sun but not the sky (at planet scale the sky's share is a rim)
-    air.applyAir(globeMat, { uniforms: PGU, fragmentHead: `${light ? '#define PG_OCT 3\n' : ''}${NOISE_GLSL}\n${PG.PLANET_GLSL}\nPgLook pgO; float pgPx;`,
+    const planetPatch = (fine, cover = 'pgO.sea * (1.0 - 0.7 * pgO.wave)') => ({ uniforms: PGU, fragmentHead: `${light ? '#define PG_OCT 3\n' : ''}${NOISE_GLSL}\n${PG.PLANET_GLSL}\nPgLook pgO; float pgPx;`,
         fragmentColour: 'pgPx = length(fwidth(vAirW)); if (uPgReady > 0.5) { pgO = pgLook(normalize(vAirW - uAirCentre)); diffuseColor.rgb = pgO.rgb; } else { pgO.sea = 0.0; pgO.wave = 0.0; pgO.normal = vec3(0.0, 1.0, 0.0); }',
         fragmentNormal: 'if (uPgReady > 0.5) normal = normalize((viewMatrix * vec4(pgO.normal, 0.0)).xyz);',
         // a painted wave is a measurement on a map: it keeps a little light of its own, so it reads on the night side too
         fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * pgO.wave * 0.10;',
         fragmentLit: light ? 'if (pgO.sea > 0.5) { vec3 lV = normalize(cameraPosition - vAirW); gl_FragColor.rgb += esSunTrans(airP, uAirSun) * (pow(max(dot(reflect(-lV, normalize(airP)), uAirSun), 0.0), 28.0) * 0.02 * uSeaGlint * 0.28 * uAirGain * chxSun * chxK); }'
-            : seaOptics('pgO.sea * (1.0 - 0.7 * pgO.wave)', '1.0 - smoothstep(0.3, 1.2, pgPx)', 'mix(600.0, 28.0, smoothstep(0.5, 8.0, pgPx))') });
+            : seaOptics(cover, '1.0 - smoothstep(0.3, 1.2, pgPx)', 'mix(600.0, 28.0, smoothstep(0.5, 8.0, pgPx))', fine) });
+    air.applyAir(globeMat, planetPatch());
     const globe = new THREE.Mesh(new THREE.SphereGeometry(R_KM - GLOBE_SINK_KM, 160, 100, 0, Math.PI * 2, GLOBE_HOLE_RAD, Math.PI - GLOBE_HOLE_RAD), globeMat);
     globe.position.copy(centre); scene.add(globe);
     // (the drawn halo is the old limb, kept for the air-off view: with the air on the limb is the sky model's own, at true thickness)
@@ -1046,7 +1053,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         let light = S.light, under = null;
         if (S.air && dCam < 5000) {
             const x = Math.max(0, Math.min(1, (dCam - 2500) / 2500)), w = 1 - x * x * (3 - 2 * x);
-            under = SA.underVeil(DM, S.t, S.frontKm ?? 0, Math.min(SM.SCENE_RADIUS_KM, Math.hypot(cam.position.x, cam.position.z)));
+            under = SA.underVeil(DM, S.t, S.frontKm ?? 0, S.climbing ? S.climbing.arcKm : Math.min(SM.SCENE_RADIUS_KM, Math.hypot(cam.position.x, cam.position.z)));
             light *= 1 - w * (1 - under.light);
         }
         S.localLight = light; S.under = under; const d = SM.shadeDim(S.light); S.tint = d;
@@ -1100,11 +1107,21 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     function closeIris(cam = camera) {
         camP[0] = cam.position.x; camP[1] = cam.position.y; camP[2] = cam.position.z;
         const up = new THREE.Vector3().copy(cam.position).sub(centre), r = up.length(), h = r - R_KM, rKm = Math.acos(Math.max(-1, Math.min(1, up.y / r))) * R_KM;
-        const l = LT.lightAtKm(S.lit, rKm), cl = LT.cameraLight(tl, S.t, camP), above = LT.aboveDust(h), sunHere = l.sun + (1 - l.sun) * above;
-        const closed = S.air && !S.irisOff ? LT.exposure(cl.L) : 1; S.camLight = cl.L; S.iris = LT.flashExposure(closed, S.t, calm);      // (`iris: closed`: a bright place is held back for the camera that has had time to close, so the first instant burns out)
-        air.setCamera({ sun: sunHere, above, opened: LT.opened(sunHere + (l.glow + l.melt) / LT.DAY + cl.fire + LT.glowInView(S.lit, rKm)), cloudSun: LT.lightAtKm(S.lit, 40).sun, glare: cl.fire * LT.DAY, glareColour: FL.colour, balance: LT.whiteBalance(S.air ? cl.colour : [1, 1, 1]), iris: closed });
+        const l = LT.lightAtKm(S.lit, rKm), cl = LT.cameraLight(tl, S.t, camP), above = LT.aboveDust(h);
+        // (on the climb the Sun is the reader's hour's, and the rock in flight may be in front of it)
+        const shadow = S.climbing ? S.climbing.shadow : 1, day = S.climbing ? S.climbing.days : 1, seenDay = S.climbing ? 1 + (day - 1) * S.climbing.open : 1, sunHere = l.sun * shadow + (1 - l.sun * shadow) * above;
+        // (… and the camera closes for a high Sun as the eye does on the ground (witness.js eyeGain), so the two views meet at one brightness)
+        const bright = S.climbing ? AS.dayExposure(day * sunHere, h) : 1, closed = S.air && !S.irisOff ? bright * LT.exposure(1 + (cl.L - 1) * bright) : 1; S.camLight = cl.L; S.iris = LT.flashExposure(closed, S.t, calm);      // (`iris: closed`: a bright place is held back for the camera that has had time to close, so the first instant burns out)
+        const shellOwn = LT.opened(sunHere * seenDay + (l.glow + l.melt) / LT.DAY + cl.fire + LT.glowInView(S.lit, rKm, S.climbing ? 960 + AS.horizonKm(h) : 900)); let shellFrom = shellOwn;      // (how far the eye opens for the glowing sky)
+        air.setCamera({ sun: sunHere, above, opened: shellOwn, cloudSun: LT.lightAtKm(S.lit, 40).sun, glare: cl.fire * LT.DAY, glareColour: FL.colour, balance: LT.whiteBalance(S.air ? cl.colour : [1, 1, 1]), iris: closed });
         uTint.value.copy(air.uniforms.uWB.value);
-        renderer.toneMappingExposure = EXPOSURE * S.iris; section.setIris(S.iris);
+        S.climbOpened = LT.opened(sunHere * seenDay + (l.glow + l.melt) / LT.DAY + cl.fire);
+        // the climb leaves the ground at the brightness the view from there had (`meet`), and comes to the stage's own by the edge of space
+        const m = S.climbing?.meet, Lg = sunHere * seenDay + (l.glow + l.melt) / LT.DAY + cl.fire, white = EXPOSURE * AIR_DISPLAY.gain * S.iris * S.climbOpened * (Lg + LT.FLOOR) * LT.DAY;
+        // (by day the two skies meet, in the dark the two grounds: there is no sky then)
+        const w = m ? AS.meetShare(h) : 0, byDay = m ? AS.dayShare(Lg) : 0, match = m ? Math.max(0.1, Math.min(10, (m.gain / (EXPOSURE * AIR_DISPLAY.gain * S.iris * S.climbOpened)) ** byDay * (m.white / white) ** (1 - byDay))) ** w : 1;
+        if (S.climbing) { S.climbing.match = match; const show = EXPOSURE * AIR_DISPLAY.gain * S.iris * match; if (m) shellFrom = shellOwn * (m.glow / show / shellOwn) ** w; air.setShell(shellFrom, above, show); }
+        renderer.toneMappingExposure = EXPOSURE * S.iris * match; section.setIris(S.iris);
         flash.intensity = S.air ? 0 : S.flash;         // (the old lamp over the crater: only without the air; the fire lights the ground in the shaders)
     }
     /** Everything in the scene that depends on who is looking and from how far: set for one camera, just before it draws. */
@@ -1112,7 +1129,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         // the scene spans 20 km to 40 000 km: near, far and the fog follow the camera's range
         // (from far out, most of the way to the planet is empty: a near plane well off the camera buys the depth buffer the few kilometres
         // between the globe, the crust laid on it and the coastlines)
-        const off = cam.position.distanceTo(centre) - R_KM; cam.near = off > 3000 ? 0.45 * off : Math.max(0.5, dCam / 500); cam.far = Math.max(6000, dCam * 2.2 + 16000); cam.updateProjectionMatrix();
+        const off = cam.position.distanceTo(centre) - R_KM; cam.near = off > 3000 ? 0.45 * off : Math.max(0.5, dCam / 500); cam.far = Math.max(6000, dCam * 2.2 + 16000);
+        if (S.climbing) { const h = S.climbing.hKm; if (off <= 3000) cam.near = Math.max(0.002, 0.08 * h); cam.far = Math.max(1500, 2.2 * AS.horizonKm(h) + 3 * h + 1200); }
+        cam.updateProjectionMatrix();
         legacyFog.near = 900 + Math.max(0, dCam - 700) * 8; legacyFog.far = legacyFog.near + 1700 + dCam * 6;
         air.update(cam); applyShade(dCam, cam); closeIris(cam);
         for (const l of labels) if (l.userData.hid) { l.visible = true; l.userData.hid = false; }      // (what printLabels left out last time gets its chance again)
@@ -1129,14 +1148,16 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         water.material.polygonOffset = dCam > 1200; water.material.polygonOffsetUnits = -400;      // (from far out the depth buffer cannot tell a shallow sea from its floor: dark specks)
         // the veil is drawn only from far enough out that it is not a ceiling over the local scene
         veil.visible = S.veil && S.veil.alpha > 0.005 && dCam > 2500; veilMat.uniforms.uOpacity.value = Math.min(1, (dCam - 2500) / 2500);
-        for (const vr of vortexRings) { vr.line.visible = veil.visible && vr.V > 0.05; vr.line.material.opacity = (0.25 + 0.6 * (vr.V ?? 0)) * veilMat.uniforms.uOpacity.value; vr.tag.visible = vr.line.visible && vr.V > 0.3; if (cam !== camera) vr.line.visible = false; }
+        if (S.climbing) climbShow(cam, dCam);
+        for (const vr of vortexRings) { vr.line.visible = veil.visible && vr.V > 0.05; vr.line.material.opacity = (0.25 + 0.6 * (vr.V ?? 0)) * veilMat.uniforms.uOpacity.value; vr.tag.visible = vr.line.visible && vr.V > 0.3; if (cam !== camera && !S.climbing) vr.line.visible = false; }
         const k = 2 * Math.tan(cam.fov * Math.PI / 360) / hPx;
         for (const st of siteObjs) { st.dot.visible = st.tag.visible = dCam > 2500; st.dot.scale.setScalar((st.lit ? 7 : 4.5) * k * st.dot.getWorldPosition(tmp).distanceTo(cam.position)); }
         for (const t of placeTags) t.visible = S.land && dCam > 5000;
         land.visible = coastLine.visible = S.land && !planet && landStats.loaded && dCam > 1800;
         // labels hold a constant size on screen
         for (const l of labels) { const d = l.getWorldPosition(tmp).distanceTo(cam.position), s = l.userData.px * k * d; l.scale.set(s * l.userData.aspect, s, 1); }
-        if (cam === camera) printLabels(cam, k, hPx);
+        if (S.climbing) for (const l of labels) if (!l.userData.onPlanet && l.visible) { l.visible = false; l.userData.hid = true; }
+        if (cam === camera || S.climbing) printLabels(cam, k, hPx);
     }
     // Which labels are printed: a place or a front on the far side of the planet has none (they were drawn through the globe until 2026-12,
     // 'antipode' in the middle of the Pacific), and where two would overlap the more important one stays. Placed names sit under their dot.
@@ -1158,6 +1179,51 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         if (S.labelsThrough) return;
         PG.declutter(boxes).forEach((keep, i) => { if (!keep) { list[i].visible = false; list[i].userData.hid = true; } });
     }
+    // ── the climb from the ground to orbit (ascent.js): the same scene from a camera of its own ──
+    // `S.moment` is the hour and the place the reader chose (one Sun for the ground, the climb and the small planet beside it);
+    // `S.climbing` is set only while a frame of the climb is drawn.
+    let climb = null; const climbCam = new THREE.PerspectiveCamera(60, 1, 0.1, 60000), HOME_SUN = sun.position.clone(), cv3 = new THREE.Vector3(); climbCam.layers.enable(1); climbCam.layers.enable(2);
+    function setMoment(m) {
+        S.moment = m; const dir = m ? cv3.set(...m.sun).normalize() : cv3.copy(HOME_SUN).normalize();
+        sun.position.copy(dir).multiplyScalar(HOME_SUN.length()); sun.castShadow = dir.y > 0.03; veilMat.uniforms.uSunDir.value.copy(dir); air.uniforms.uAirSun.value.copy(dir);
+        if (m) { climb ??= createClimb({ scene, air, centre, planet: planetPatch, low: lowTier }); if (climb.key !== m.key) { climb.setPlace(m.at, m.kind); climb.key = m.key; } climb.setMoment({ sun: m.sun, cloud: m.cloud, t: S.t, fine: !!m.fine }); climb.hide(); }
+        else climb?.clear();
+        S.dirty = over.dirty = true;
+    }
+    /** Where a place is drawn on the globe: the map's own, where it has one (paleo-globe.js); the shore on the map's coast, found along its own bearing. */
+    function placeOnGlobe(p) {
+        const on = planet?.places.find((x) => x.key === p.key); if (on) return { dDeg: on.dDeg, bDeg: on.bDeg };
+        const at = { dDeg: p.rKm / R_KM * 180 / Math.PI, bDeg: p.bearingDeg }; if (!planet || p.scene !== 'shore') return at;
+        const h = (d) => PG.fieldHeight(planet.field, ...PG.toMap(planet.frame, d, at.bDeg)); let lo = at.dDeg - 2, hi = at.dDeg + 2; if (h(lo) > 0 || h(hi) < 0) return at;
+        for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (h(m) < 0) lo = m; else hi = m; }
+        return { dDeg: hi, bDeg: at.bDeg };
+    }
+    function climbShow(cam, dCam) {
+        const h = S.climbing.hKm, up = Math.max(0, Math.min(1, (h - 90) / 500));
+        veil.visible = !!S.veil && S.veil.alpha > 0.005 && up > 0; veilMat.uniforms.uOpacity.value = up;
+        rings.visible = false; water.material.specular.setScalar(0); if (h < 150) for (const f of frontObjs) f.line.visible = false;
+        climb.show(h, { opened: LT.aboveDust(h) + (1 - LT.aboveDust(h)) * (S.climbOpened ?? 1) });
+        hemi.position.copy(cam.position).sub(centre).normalize();
+    }
+    /** Draw one frame of the climb. `pose`: ascent.js climbPose; `meet`: how bright the view from the ground is at this moment, so that the two meet: { gain: what it multiplies the sky model's unit by, white: white ground there, glow: the glowing sky over its reckoned brightness }. */
+    function drawClimb(pose, meet = null) {
+        const cam = climbCam, n = pose.pos, r = Math.hypot(...n), hPx = canvas.clientHeight || 1; cam.fov = pose.fovDeg; cam.aspect = camera.aspect;
+        cam.position.set(n[0], n[1], n[2]).add(centre); const m = cam.matrixWorld.makeBasis(new THREE.Vector3(...pose.right), new THREE.Vector3(...pose.up), new THREE.Vector3(...pose.fwd).negate()); cam.quaternion.setFromRotationMatrix(m); cam.updateMatrixWorld(true);
+        const end = asClimb(n, meet), seen = [hit.visible, you.visible]; lookThrough(cam, Math.max(1, pose.hKm), hPx);
+        // the place the reader left, once it is a point (the small view's own marker)
+        hit.visible = false; you.visible = !!over.you && pose.hKm > 250; if (you.visible) { const k = 2 * Math.tan(cam.fov * Math.PI / 360) / hPx; you.scale.setScalar(20 * k * you.position.distanceTo(cam.position)); }
+        renderer.render(scene, cam); [hit.visible, you.visible] = seen; S.climbMatch = S.climbing.match; end(); S.climbDrawn = (S.climbDrawn ?? 0) + 1;
+    }
+    /** Set the scene for a camera at n (km from the Earth's centre) in the reader's hour; returns what puts it back. */
+    function asClimb(n, meet = null) {
+        const r = Math.hypot(...n), mu = (n[0] * S.moment.sun[0] + n[1] * S.moment.sun[1] + n[2] * S.moment.sun[2]) / r, lines = frontObjs.map((f) => f.line.visible);
+        S.climbing = { hKm: r - R_KM, arcKm: Math.acos(Math.max(-1, Math.min(1, n[1] / r))) * R_KM, days: AS.hourLight(mu).days, shadow: climb.state.rock ? climb.shadowAt(n.map((x) => x / r)) : 1, meet, match: 1, open: AS.nightOpen(r - R_KM) };
+        air.uniforms.uHourOpen.value = S.climbing.open;
+        air.uniforms.uDimK.value = mixTo(AS.meetShare(r - R_KM), meet ? 0.11 : 1);
+        uBend.value = S.bendOff ? 0 : 1;
+        return () => { frontObjs.forEach((f, i) => { f.line.visible = lines[i]; }); climb.hide(); hemi.position.set(0, 1, 0); water.material.specular.set(WATER_SHINE); uBend.value = 0; air.uniforms.uDimK.value = 1; air.setShell(1, 0, 0); S.climbing = null; };
+    }
+    const mixTo = (w, low) => 1 + (low - 1) * w;
     // ── the second view: the same scene at the other scale ───────────────────
     // Drawn into a corner of this canvas, copied to a small one (`overview`), then drawn over: one scene, one clock, one WebGL
     // context. While the large view is close in, it shows the whole planet; when the large view is the planet, the crater.
@@ -1178,7 +1244,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     }
     function drawOverview(now) {
         const cv = over.cv; if (!cv || !over.on) return false;
-        const far = !S.guest && camera.position.distanceTo(controls.target) > (over.shows === 'crater' ? 4500 : 6000), shows = far ? 'crater' : 'planet';
+        const far = S.guest ? (S.guest.hKm ?? 0) > (over.shows === 'crater' ? 2500 : 4000) : camera.position.distanceTo(controls.target) > (over.shows === 'crater' ? 4500 : 6000), shows = far ? 'crater' : 'planet';
         if (shows !== over.shows) { over.shows = shows; over.dirty = true; over.onChange?.(shows); }
         if (!over.dirty || (!over.hurry && now - over.at < (air.quality === 'low' ? 300 : 45))) return false;
         const w = cv.clientWidth, h = cv.clientHeight, buf = renderer.domElement, pr = renderer.getPixelRatio(); if (!w || !h) return false;
@@ -1189,10 +1255,11 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
             const la = Math.max(-85, Math.min(85, over.look.lat + el)) * Math.PI / 180, lo = (over.look.lon + az) * Math.PI / 180; d = globePose(cam, { fill: 0.93 }).d;
             cam.position.copy(centre).addScaledVector(pole, d * Math.sin(la)).addScaledVector(meridian, d * Math.cos(la) * Math.cos(lo)).addScaledVector(eastward, d * Math.cos(la) * Math.sin(lo)); cam.up.copy(pole); cam.lookAt(centre);
         } else { const a = (-14 + az) * Math.PI / 180, e = Math.max(4, Math.min(88, 34 + el)) * Math.PI / 180; d = 420; cam.up.copy(yUp); cam.position.set(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)).multiplyScalar(d); cam.lookAt(0, 0, 0); }
+        const c = cam.position.clone().sub(centre), end = S.moment && shows === 'planet' ? asClimb([c.x, c.y, c.z]) : null;      // (with a reader on the ground, the small planet has their Sun and the rock over their head)
         cam.updateMatrixWorld(true); lookThrough(cam, d, h);
         const k = 2 * Math.tan(cam.fov * Math.PI / 360) / h; hit.visible = shows === 'planet'; hit.scale.setScalar(13 * k * d * 0.8); you.visible = shows === 'planet' && !!over.you; you.scale.setScalar(20 * k * d * 0.8);
         renderer.shadowMap.autoUpdate = false; renderer.setViewport(0, 0, W / pr, H / pr); renderer.setScissor(0, 0, W / pr, H / pr); renderer.setScissorTest(true);
-        renderer.render(scene, cam);
+        renderer.render(scene, cam); end?.();
         renderer.setScissorTest(false); renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight); renderer.shadowMap.autoUpdate = true;
         over.ctx.drawImage(buf, 0, buf.height - H, W, H, 0, 0, W, H);
         over.at = now; over.dirty = false; over.hurry = false; over.frames++; return true;
@@ -1200,7 +1267,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     function frame(now) {
         requestAnimationFrame(frame);
         if (S.moved && !tween && now - S.moved > 250) { S.moved = 0; onSettle?.(); }        // the camera has come to rest somewhere else: the words beside the picture may depend on where
-        if (S.guest) { if (S.visible) { drawOverview(now); S.guest.frame(now); } return; }        // the view from the ground (stage-ground.js) has the canvas
+        if (S.guest) { if (S.visible) { const drew = drawOverview(now); S.guest.frame(now, drew); } return; }        // the view from the ground (stage-ground.js) has the canvas
         if (tween) {
             const u = Math.min(1, (now - tween.t0) / tween.ms), e = u * u * (3 - 2 * u);
             camera.position.lerpVectors(tween.from.pos, tween.to.pos, e);
@@ -1302,9 +1369,17 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         },
         /** Where the reader stands (km and bearing from the crater), or null. */
         setYou(p) { setYouAt(p); },
+        /** The hour and place of the view from the ground: { sun (stage axes), at, kind, key, cloud }, or null for the stage's own Sun. Set again whenever the clock moves. */
+        setMoment, placeOnGlobe, drawClimb,
+        /** What a white surface on level ground at a place is drawn at, before the tone curve, over what falls on it in the sky model's unit (the view from the ground is met at this). */
+        get climb() { return climb; },
+        get climbMatch() { return S.climbMatch; },
+        airUniforms: () => air.uniforms,
+        /** test hook: the local scene left flat on the climb (the gate's control). */
+        setBend(on) { S.bendOff = !on; },
         get overview() {
             const at = (v) => { const p = v.clone().project(over.cam), n = v.clone().sub(centre).normalize(); return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, facing: n.dot(over.cam.position.clone().sub(v).normalize()) }; };
-            return { shows: over.shows, frames: over.frames, turn: [...over.turn[over.shows]], on: !!over.cv, you: over.you ? at(you.position) : null, impact: at(hit.position) };
+            return { shows: over.shows, moment: !!S.moment, frames: over.frames, turn: [...over.turn[over.shows]], on: !!over.cv, you: over.you ? at(you.position) : null, impact: at(hit.position) };
         },
         fronts: FRONTS.map(({ key, label: text, color }) => ({ key, label: text, color })),
         renderer, groundGeometry: gGeo,

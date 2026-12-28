@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-climb', date: '2026-12-28', pr: null,
+      title: 'Chicxulub: rise from the ground to orbit in one move', kind: 'layer',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'Stand on the river bank at Tanis, the Gulf shore or India’s lava plateaus, press Rise to orbit, and go straight up until the whole planet is in view, with the clock held at that one moment.',
+      highlights: [
+          'One unbroken move: the trees drop away, the horizon bends, the sky goes black, the crater comes over the edge of the planet.',
+          'You rise through the thrown-out rock that has just put out the Sun, and see from outside how much of the planet it covers.',
+          'Nineteen minutes in at Tanis, the burning sky overhead becomes a glowing floor beneath you.',
+          'Stop anywhere, play the clock at any height, or set the height yourself with the scale beside the picture, the wheel or a pinch.',
+          'The rock’s thickness is this page’s own calculation, and the land seen from a few hundred metres to about 100 km up is invented. The page says so.',
+      ],
+      links: [{ href: 'chicxulub.html?stand=tanis', label: 'Stand at Tanis' }] },
     { id: 'chicxulub-rock', date: '2026-12-28', pr: null,
       title: 'Chicxulub: rock you can believe', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

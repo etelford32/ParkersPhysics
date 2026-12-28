@@ -11,6 +11,8 @@
 #   chicxulub-witness.mjs  "Stand there": what one person at one place would
 #                   see, feel and hear, against DePalma et al. 2019's own times
 #                   for Tanis; the rock overhead, light in lux, the beads' fall.
+#   chicxulub-ascent.mjs  "Rise to orbit": the camera's path from 1.7 m to the
+#                   whole planet, one Sun and one cloud of rock on the way.
 #   chicxulub-globe.mjs  the planet of 66 Ma the stage draws: one map for the land
 #                   and the wave, its frame, the places, the labels (each with
 #                   the bug it replaced as the control).
@@ -36,7 +38,8 @@
 #                   (js/plate-history/rotations.js) on its Cao 2023 file.
 #
 # The browser gates (tests/chicxulub-page.spec.js, tests/chicxulub-stand.spec.js,
-# tests/chicxulub-layout.spec.js, tests/deep-time-earth.spec.js)
+# tests/chicxulub-rise.spec.js, tests/chicxulub-layout.spec.js,
+# tests/deep-time-earth.spec.js)
 # are not run here.
 name: chicxulub-kernels
 
@@ -53,6 +56,7 @@ on:
       - 'tests/chicxulub.mjs'
       - 'tests/chicxulub-crater.mjs'
       - 'tests/chicxulub-witness.mjs'
+      - 'tests/chicxulub-ascent.mjs'
       - 'tests/chicxulub-globe.mjs'
       - 'tests/chicxulub-light.mjs'
       - 'tests/chicxulub-rock.mjs'
@@ -105,6 +109,8 @@ jobs:
         run: node tests/chicxulub-crater.mjs
       - name: stand there, what one person would see and hear
         run: node tests/chicxulub-witness.mjs
+      - name: rise to orbit, the path, the light and the rock in between
+        run: node tests/chicxulub-ascent.mjs
       - name: the planet of 66 Ma, one map for the land and the wave
         run: node tests/chicxulub-globe.mjs
       - name: one light for every view of the first minutes

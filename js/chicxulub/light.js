@@ -183,8 +183,8 @@ export const aboveDust = (hKm) => smooth(LIGHT.dustTopKm[0], LIGHT.dustTopKm[1],
 // ── 5. what the page says about it ──────────────────────────────────────────
 /** A light's colour as the camera half-gets used to it, for ground lit by nothing else (display): blue sea under an orange sky is black, and drawn so it is a hole. */
 export function softened(colour, w = 0.75) { const g = colour.map((x) => Math.max(x, 0.02) ** (1 - w)), y = lum(g); return g.map((x) => x / y); }
-/** The brightest the glowing sky looks from rKm out, in days of light: what holds a camera's iris in the dark. It sees the layer out to ~900 km, edge-on there and 2.5 times brighter. */
-export function glowInView(g, rKm) { let f = 0; for (let d = -900; d <= 900; d += 100) f = Math.max(f, lightAtKm(g, Math.abs(rKm + d)).flux); return 2.5 * f * GLOW_UNIT.down / DAY; }
+/** The brightest the glowing sky looks from rKm out, in days of light: what holds a camera's iris in the dark. It sees the layer out to ~900 km (`reachKm`: farther from high up), edge-on there and 2.5 times brighter. */
+export function glowInView(g, rKm, reachKm = 900) { let f = 0; for (let d = -reachKm; d <= reachKm; d += reachKm / 9) f = Math.max(f, lightAtKm(g, Math.abs(rKm + d)).flux); return 2.5 * f * GLOW_UNIT.down / DAY; }
 /** When the fire's light on level ground at rKm drops below a day's (s after the impact); null if it never reached it. */
 export function outshinesUntil(tl, rKm) {
     const a = rKm / R_KM, E = (t) => fireLightOn(tl, t, [0, R_KM * (Math.cos(a) - 1), R_KM * Math.sin(a)], [0, Math.cos(a), Math.sin(a)]) / DAY;

@@ -1345,7 +1345,7 @@ function setStageTime(t, { fromSlider = false } = {}) {
     if (STAND) {
         STAND.setTime(W.t, { playing: W.playing });
         // the far view beside the ground runs on the same clock; what it shows moves slowly, so a few times a second is enough
-        const now = performance.now(); if (!W.playing || now - (W.farAt ?? 0) > 200) { W.farAt = now; W.stage.setTime(W.t); renderFarKey(); }
+        const now = performance.now(); if (!W.playing || now - (W.farAt ?? 0) > 200) { W.farAt = now; W.stage.setTime(W.t); STAND.moment(); renderFarKey(); }
         return;
     }
     W.stage?.setTime(W.t);
@@ -1387,7 +1387,7 @@ async function setStand(on, { place, hour, ask = true } = {}) {
         await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));        // (so the button's words are on the screen first)
         W.mainT = W.t; W.mainFollow = W.follow;
         standKit ??= createStand({ stage: W.stage, canvas: $('chx-stage'), tl: TL, quake: quakeBundle().q, dust: () => COL.run ?? DUST0, low: W.stage.state.airQuality === 'low',
-            hooks: { onLook: () => { if (W.follow) setFollow(false); }, onPlace: (p) => { if (W.playing) setPlaying(false); W.t = -Infinity; $('chx-time').value = 0; W.stage.setYou(p); } } });
+            hooks: { onLook: () => { if (W.follow) setFollow(false); }, hold: () => setPlaying(false), onMoment: (t) => W.stage.setTime(t), onPlace: (p) => { if (W.playing) setPlaying(false); W.t = -Infinity; $('chx-time').value = 0; W.stage.setYou(p); } } });
         $('chx-watch').dataset.stand = '1'; STAND = standKit; window.__chicxulub.stand = standKit;
         if (!W.follow) setFollow(true);
         standKit.enter({ place, hour, ask }); setStageTime(standKit.clock.startS);
@@ -1404,6 +1404,7 @@ $('chx-stand').addEventListener('click', () => setStand(!STAND));
 $('chx-stand-loud').addEventListener('click', async () => { await STAND?.setSound(true); setPlaying(true); });
 $('chx-stand-mute').addEventListener('click', () => { STAND?.setSound(false); setPlaying(true); });
 $('chx-stand-sound').addEventListener('click', () => STAND?.setSound(!STAND.state.sound.on));
+$('chx-rise').addEventListener('click', () => STAND?.rise.press());
 $('chx-stand-next').addEventListener('click', () => { if (STAND) setStageTime(STAND.next()); });
 $('chx-stand-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.t)); });
 $('chx-stand-place').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ place: b.dataset.v }); setStageTime(STAND.clock.startS); });

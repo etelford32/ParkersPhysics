@@ -270,12 +270,14 @@ vec3 pgWaveAt(vec2 ll) {
 vec3 pgWaveRgb(float s) { return s < 0.5 ? mix(${V(lin(WAVE_RAMP[0]))}, ${V(lin(WAVE_RAMP[1]))}, s * 2.0) : mix(${V(lin(WAVE_RAMP[1]))}, ${V(lin(WAVE_RAMP[2]))}, s * 2.0 - 1.0); }
 // on the globe the ramp stops at its middle, a pale sea-colour: its far end is a yellow made for the flat map's dark ground
 vec3 pgWavePaint(vec3 w) { return mix(pgWaveRgb(min(w.z, 0.5)), vec3(1.0), w.y); }
+float pgLocalH = 0.0; float pgLocalW = 0.0;      // a finer piece of the planet may say what the ground is doing below the grid (stage-climb.js: the shore the reader stood on)
 struct PgLook { vec3 rgb; float sea; vec3 normal; float wave; };
 PgLook pgLook(vec3 n) {
     PgLook o; vec2 ll = pgLatLon(n); vec4 t = pgMapAt(ll);
     // the coast's raggedness below the grid (invented): noise as high as the ground rises over a couple of dozen km
     float amp = clamp(length(t.gb) * ${F(DISPLAY.coastKm * 1000)}, ${F(DISPLAY.coastLoM)}, ${F(DISPLAY.coastHiM)});
     float h = t.r * 1000.0 + amp * 2.6 * (chxFbm(n * 190.0, PG_OCT) - 0.5);
+    h = mix(h, pgLocalH, pgLocalW);
     o.sea = h > 0.0 ? 0.0 : 1.0;
     vec3 land = mix(pgWet(h), pgDry(h), pgDryness(ll.x)) * (0.82 + 0.36 * chxFbm(n * 60.0 + 5.0, PG_OCT - 2));
     o.rgb = o.sea > 0.5 ? pgSea(-h) : land;

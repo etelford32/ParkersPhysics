@@ -290,6 +290,40 @@ camera stood, because the dust's shadow was taken at the camera and the exposure
 - **Not modelled:** shadows cast in the fire's light, an uneven fireball, light scattered by the smoke onto the ground.
 - **Open:** never seen on a GPU. Next in the review: plan 3 (rock you can believe), plan 4 (one unbroken pull-back).
 
+### AG. One unbroken pull-back, from a person to the planet — *built 2026-12-28*
+
+**Asked for:** "Start plan 4": start beside a person at Tanis or on the Gulf shore and rise to orbit in a single move, all at the same moment.
+
+**The problem.** Two pictures existed: a landscape in metres seen from 1.7 m (§AA) and a planet in kilometres (§AC–AF). Neither can stand
+in for the other, and between them (a few hundred metres to ~100 km) there was nothing.
+
+**Built.** `js/chicxulub/ascent.js` (PURE) → `stage-climb.js` (renderer) → `rise.js` (button, height scale, wheel, drag, captions).
+- *One height*, `u` from 0 (1.7 m) to 1 (17,600 km on a 16:9 picture), even in the logarithm: 27 s up, 17 s down, never more than 1.2 % a frame. The
+  camera moves in the one plane through the place, the crater and the Earth's centre, so it never rolls, and ends over a point
+  halfway between them (at most 60° from the place: India is 132° away).
+- *Hand-over at 70–700 m.* Both pictures are drawn from the same eye with the same lens, horizon and Sun, and one is laid over the other in
+  linear light. The brightness is met there and let go by 60 km (`meetShare`).
+- *The hour on the planet.* The reader chooses the hour, so the planet takes the Sun of that place at that hour (`sunInStage`, the same as
+  `witness.js sunAt` to 1e-5°), through a table of light by the Sun's height that is exactly 1 at the stage's own Sun.
+- *The rock overhead.* `witness.js`'s cloud (the grid that hides the Sun at Tanis) is drawn and marched at its calculated thickness. MEASURED, not
+  chosen: ten minutes in it is an opaque umbrella (τ ≈ 44 over 20° from the crater) with a clear hole over the crater itself, and it hides the
+  Sun from ~80 % of the day side at 19 minutes; an hour in one sees through it. Half of the rock in flight is above 2,500 km at 10 minutes.
+  Its shadow falls on the planet: it reaches Tanis at 300 s on the map and by the direct sum. Before ~2–4 minutes the same material is the
+  stage's glowing plume, so the grains fade in as that goes out (`grainsShown`, display).
+- *The land between* is INVENTED (`stage-climb.js LAND_GLSL`: woods, clearings, rivers, coves, lava steps) and fades as the pixels outgrow it.
+- *The crater's own scene* is laid on the sphere on the climb (`uBend`); flat, its edge stands over the horizon (`setBend(false)`, the control).
+
+**Found on the way.**
+1. The burning sky's picture in the sea was far brighter than the sky itself, because only the sky was rolled off. Both are now.
+2. When the ground scene was curved with the Earth, its sea, one strip 60 km wide, sank 70 m below its own sea bed and the Gulf became
+   sand. The sea lies on rings now, and the browser test looks for blue water.
+3. Pixel directions taken from a matrix that held the camera's position lost their last digits at the horizon and drew it dashed. They come from the
+   camera's rotation alone now.
+
+**Not done.** The sky over the Gulf at 19 minutes is grey with falling beads in the ground scene and clear in the planet's, so it clears as one
+rises through 70–700 m. The fireball is a dome from the ground and a plume from the planet; for two seconds one sees both. Nobody has seen it on
+a real graphics card.
+
 ### AF. Rock you can believe — *built 2026-12-28*
 
 **Asked for:** "Start plan 3": crater walls that show the published rock layers, broken blocks, landslides, cooling melt, and an

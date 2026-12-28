@@ -14,6 +14,7 @@ import { createSound } from './stage-sound.js';
 import { formatClock } from './scene-model.js';
 import { compass, round2, spell } from './witness.js';
 import { markRows } from './marks.js';
+import { createRise } from './rise.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -24,15 +25,20 @@ const lux = (x) => (x >= 1 ? `${round2(x)} lux` : x >= 0.0005 ? `${x.toPrecision
 const kW = (w) => (w >= 9500 ? Math.round(w / 1000) : (w / 1000).toFixed(1));
 
 export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
-    const ground = createGround(stage.renderer, canvas, { low, onLook: () => { hooks.onLook(); note(); } });
+    const ground = createGround(stage.renderer, canvas, { low, onLook: () => { hooks.onLook(); note(); }, onWheel: (f) => rise.wheel(f) });
     const sound = createSound(), cloud = W.debrisCloud(), made = new Map();
     const S = { on: false, wit: null, place: 'tanis', hour: 'evening', pace: 'story', t: -W.LEAD_S, event: null, playing: false, follow: true, heard: false, strips: 0 };
     let dustUsed = null;
+    // up from the ground to orbit and back, at this one moment (rise.js); the stage draws whichever of the two pictures the height calls for
+    const rise = createRise({ stage, ground, canvas, now: () => ({ wit: S.wit, t: S.t, event: S.wit ? W.eventAt(S.wit, S.t) : null }), hold: () => { if (S.playing) hooks.hold(); }, onChange: (small) => { if (S.wit && S.on) write(small); },
+        onStart: (on) => { S.rising = on; if (on) card(false); sound.play(S.playing || on); if (on) hear(); note(); } });
+    const guest = { frame(now, again) { rise.tick(now); if (rise.fresh() || again || S.playing) ground.frame(now); }, resize: () => ground.resize(), get hKm() { return rise.hKm; } };
     const witnessFor = (place, hour) => { if (dust() !== dustUsed) { dustUsed = dust(); made.clear(); } const key = `${place}|${hour}`; if (!made.has(key)) made.set(key, W.witness(place, { hour: W.HOURS.find((h) => h.key === hour).hour, tl, quake, dust: dustUsed, cloud })); return made.get(key); };
 
     // ── what the reader sees written ──
     function note() {
-        if (!S.on) return; const p = S.wit.place, rate = S.pace === 'real' ? 1 : S.wit.clock.rate(S.wit.clock.slider(S.t)) / clock.loopS;
+        if (!S.on) return; if (rise.up) { $('chx-stage-note').textContent = `above ${S.wit.place.short === 'India' ? 'the Deccan' : S.wit.place.short === 'Gulf shore' ? 'the Gulf shore' : S.wit.place.short}${S.playing ? '' : ' · the clock is held'}`; return; }
+        const p = S.wit.place, rate = S.pace === 'real' ? 1 : S.wit.clock.rate(S.wit.clock.slider(S.t)) / clock.loopS;
         $('chx-stage-note').textContent = `${p.short} · ${round2(p.rKm)} km · facing ${compass(p.toCraterDeg + ground.state.yaw)}${Math.abs(((ground.state.yaw + 540) % 360) - 180) < 20 ? ', toward the crater' : ''} · ${rate < 1.5 ? 'real time' : `time ×${round2(rate)}`}`;
     }
     function rows(a) {
@@ -48,16 +54,17 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
         out.push(['Sound of the impact', t < w.blast.arrivalS ? `not here yet: it takes ${spell(w.blast.arrivalS)}` : a.blast.windMs > 0.5 ? `passing: ${(a.blast.overpressurePa / 1000).toFixed(1)} kPa, wind ${Math.round(a.blast.windMs)} m/s` : 'passed']);
         return out;
     }
-    function write() {
-        const e = W.eventAt(S.wit, S.t);
+    function write(small = false) {
+        const up = rise.caption(), e = up ?? W.eventAt(S.wit, S.t), id = up ? `up-${e.id}${e.id === 'whole' ? S.t.toFixed(0) : ''}` : e.id;
         $('chx-stage-clock').textContent = formatClock(S.t);
-        if (e.id !== S.event) {
-            S.event = e.id; $('chx-stage-phase').querySelector('b').textContent = e.title;
+        if (id !== S.event) {
+            S.event = id; $('chx-stage-phase').querySelector('b').textContent = e.title;
             $('chx-stage-phase').querySelector('span').innerHTML = `${esc(e.text)}${e.basis ? ` <i class="chx-basis">${esc(e.basis)}</i>` : ''}`;
-            if (S.follow) ground.lookAt(e.id, { instant: !S.playing });
+            if (S.follow && !up) ground.lookAt(e.id, { instant: !S.playing });
         }
         S.shown = S.playing && ground.now ? ground.now : S.wit.at(S.t);      // (while it plays, the picture's own numbers: at most a tenth of a second old)
-        $('chx-stage-kv').innerHTML = rows(S.shown).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+        if (small && up) hear();
+        $('chx-stage-kv').innerHTML = (up ? `${rise.rows().map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}<dt class="chx-kv-head">Down there, on the ground</dt>` : '') + rows(S.shown).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
         for (const b of $('chx-stand-marks').children) b.dataset.past = Number(b.dataset.t) <= S.t ? '1' : '0';
         $('chx-stand-head')?.setAttribute('x1', S.wit.clock.slider(S.t) * 1000); $('chx-stand-head')?.setAttribute('x2', S.wit.clock.slider(S.t) * 1000);
         note();
@@ -76,7 +83,7 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
         const b = S.wit.blast; if (playing && before < b.arrivalS && t >= b.arrivalS && t - before < 1200) boom();
     }
     const boom = () => sound.blast(S.wit.at(S.wit.blast.arrivalS + 1).sound.blast);
-    function hear() { sound.set((S.shown ?? S.wit.at(S.t)).sound, S.wit.place.scene, { under: ground.state.under }); }
+    function hear() { sound.set((S.shown ?? S.wit.at(S.t)).sound, S.wit.place.scene, { under: ground.state.under && !rise.up, upM: rise.hKm * 1000 }); }
     /** The events as buttons under the slider, in up to three rows by how wide their words are, the turning points placed first; one that fits in no row keeps its tick only. */
     function marks() {
         const el = $('chx-stand-marks'), wide = el.clientWidth || 900, xOf = (e) => S.wit.clock.slider(e.t) * wide;
@@ -110,7 +117,7 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
     /** Put the reader somewhere. Slow enough (a third of a second) that the button says so first. */
     function go(place = S.place, hour = S.hour) {
         S.place = place; S.hour = hour; S.wit = witnessFor(place, hour); S.event = null; S.t = -W.LEAD_S; S.shown = null;
-        ground.enter(S.wit); ground.setTime(S.t); ground.lookAt('before', { instant: true }); ground.renderNow(); buttons(); marks(); strip(); check(); hooks.onPlace(S.wit.place);
+        ground.enter(S.wit); ground.setTime(S.t); ground.lookAt('before', { instant: true }); ground.renderNow(); hooks.onMoment(S.t); rise.reset(); buttons(); marks(); strip(); check(); hooks.onPlace(S.wit.place);
         const u = new URL(location.href); u.searchParams.set('stand', place); u.searchParams.set('hour', hour); history.replaceState(null, '', u);
     }
     /** The independent check, in words, beside the numbers of the place it is about. */
@@ -123,17 +130,19 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
     // a hidden tab stops the clock, so it must stop the sound too
     document.addEventListener('visibilitychange', () => { if (S.on) sound.play(S.playing && !document.hidden); });
     const api = {
-        clock, setTime, ground, sound, witnessFor,
-        enter({ place = S.place, hour = S.hour, ask = true } = {}) { S.on = true; stage.setGuest(ground); go(place, hour); card(ask); soundButton(); canvas.tabIndex = 0; note(); },
-        leave() { S.on = false; S.strips++; ground.leave(); stage.setGuest(null); sound.play(false); sound.stop(); soundButton(); card(false); canvas.removeAttribute('tabindex'); const u = new URL(location.href); u.searchParams.delete('stand'); u.searchParams.delete('hour'); history.replaceState(null, '', u); },
-        play(on) { S.playing = on; sound.play(on); if (on) { card(false); hear(); const late = S.t - S.wit.blast.arrivalS; if (late >= 0 && late < 30) boom(); } else if (S.wit) { ground.setTime(S.t); write(); } },
+        clock, setTime, ground, sound, witnessFor, rise,
+        /** The stage behind has been put at a new time: its Sun and the rock in flight follow. */
+        moment() { if (S.on && S.wit) rise.moment(); },
+        enter({ place = S.place, hour = S.hour, ask = true } = {}) { S.on = true; stage.setGuest(guest); go(place, hour); card(ask); soundButton(); canvas.tabIndex = 0; note(); },
+        leave() { S.on = false; S.strips++; rise.leave(); ground.leave(); stage.setGuest(null); sound.play(false); sound.stop(); soundButton(); card(false); canvas.removeAttribute('tabindex'); const u = new URL(location.href); u.searchParams.delete('stand'); u.searchParams.delete('hour'); history.replaceState(null, '', u); },
+        play(on) { S.playing = on; if (on) rise.stop(); sound.play(on); if (on) { card(false); hear(); const late = S.t - S.wit.blast.arrivalS; if (late >= 0 && late < 30) boom(); } else if (S.wit) { ground.setTime(S.t); write(); } },
         setFollow(on) { S.follow = on; if (on && S.wit) { ground.lookAt(null); ground.lookAt(W.eventAt(S.wit, S.t).id); } },
         /** The next thing that happens. */
         next() { const e = S.wit.events.find((x) => x.t > S.t + 1); return e ? e.t + 0.01 : S.wit.endS; },
         async setSound(on) { if (on) { const ok = await sound.start(); if (ok) { sound.play(S.playing); if (S.wit) hear(); } S.noAudio = !ok; } else sound.stop(); soundButton(); if (S.noAudio && on) $('chx-stand-sound').textContent = 'No sound here'; },
         setPace(p) { S.pace = p; note(); },
         choose({ place, hour }) { go(place ?? S.place, hour ?? S.hour); card(false); },
-        get state() { return { on: S.on, place: S.place, hour: S.hour, pace: S.pace, event: S.event, t: S.t, stripReady: !!S.stripReady, sound: sound.state, view: ground.state }; },
+        get state() { return { on: S.on, place: S.place, hour: S.hour, pace: S.pace, event: S.event, t: S.t, stripReady: !!S.stripReady, sound: sound.state, view: ground.state, rise: rise.state }; },
         get wit() { return S.wit; },
     };
     return api;
