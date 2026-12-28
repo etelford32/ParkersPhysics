@@ -24,6 +24,8 @@ MODEL = dict(url=BASE + 'Scotese2016/PALEOMAP_GlobalPlateModel.zip',
              sha256='5e776adb4e26a812f1acb97c58e9ace7e33a972e5b615ee039bbc70611cf6d27',
              member='PALEOMAP_GlobalPlateModel/PALEOMAP_PlateModel.rot')
 YUCATAN = 205
+# the plates whose places the page names on the globe (js/chicxulub/paleo-globe.js PLACES), placed by the map's OWN plate model
+NAMED = {101, 201, 301, 401, 501, 701, 801, 802}
 
 
 def fetch(spec, local):
@@ -64,7 +66,7 @@ def main():
     assert not np.isnan(z).any(), 'grid has holes'
     zi = np.rint(z[::-1, :]).astype(int)                    # north → south
     seqs = parse_rot(fetch(MODEL, arg('--model')).decode('latin-1'))
-    chain, want = [], {YUCATAN}
+    chain, want = [], {YUCATAN} | NAMED
     for _ in range(12):                                     # walk up every fixed plate the chain can reach
         add = {s[1] for s in seqs if s[0] in want} - want - {0}
         if not add:
@@ -81,7 +83,7 @@ def main():
             'frame': 'PALEOMAP (palaeomagnetic) at the map\'s age — NOT the mantle frame of the page\'s other 66 Ma positions',
             'craterPlate': YUCATAN, 'range': [int(zi.min()), int(zi.max())],
         },
-        'rotations': {'meta': {'model': 'PALEOMAP 2016 (chain of plate 205 only)'}, 'sequences': chain},
+        'rotations': {'meta': {'model': 'PALEOMAP 2016 (the chains of plate 205, the crater, and of the plates the page names)'}, 'sequences': chain},
         'z': zi.flatten().tolist(),
     }
     raw = (json.dumps(out, separators=(',', ':')) + '\n').encode()

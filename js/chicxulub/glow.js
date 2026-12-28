@@ -5,6 +5,7 @@
  * molten lining of the open cavity, and the sky itself while thrown-out rock
  * falls back through the upper air. This module gives each a TEMPERATURE or a
  * FLUX; the colour then follows from Planck's law, never from a colour pick.
+ * How bright each looks, what it lights and what the camera makes of it is light.js.
  *
  * 1. COLOUR OF A HOT BODY — exact. Planck × the CIE 1931 observer → linear
  *    sRGB (exoplanet/sky.js's `planck`, `cmf`, `xyzToLinearSrgb`: the site's
@@ -73,15 +74,8 @@ export function blackbodyRgb(T) {
     const m = Math.max(r, g, b, 1e-300);
     return { rgb: [Math.max(0, r / m), Math.max(0, g / m), Math.max(0, b / m)], xyz: [X, Y, Z], Y };
 }
+/** The temperatures the stage's colour ramp spans (light.js hotLut). */
 export const LUT_RANGE_K = Object.freeze([600, 12600]);
-/** n blackbody colours evenly spaced in temperature over LUT_RANGE_K (RGBA floats; A = 1) — the stage's colour ramp. */
-export function blackbodyLut(n = 128) {
-    const out = new Float32Array(n * 4), [a, b] = LUT_RANGE_K;
-    for (let i = 0; i < n; i++) { const c = blackbodyRgb(a + (b - a) * i / (n - 1)).rgb; out.set([c[0], c[1], c[2], 1], 4 * i); }
-    return out;
-}
-/** Radiated power relative to a body at Tref (Stefan–Boltzmann). */
-export const radiance4 = (T, Tref) => (T / Tref) ** 4;
 
 // ── 2. the fireball ─────────────────────────────────────────────────────────
 /** Collins et al.'s duration of irradiation at T*: η·E / (2π R_f² σ T*⁴), seconds. */
@@ -96,20 +90,6 @@ export function fireballTemperatureK(t) {
     const grow = Ts + (GLOW.fireballT0K - Ts) * Math.exp(-t / SKETCH.fireballRiseS);
     const fade = Math.exp(-t / SKETCH.fireballFadeS) ** 0.25;
     return Math.max(GLOW.smokeK, grow * fade);
-}
-
-/**
- * THE CAMERA'S IRIS (display, `verified: false`). A fireball out-shines the daylit ground thousands of times over; drawn at
- * daylight exposure it is a white blob that hides the one thing the reader came to see. So the stage closes down while the
- * fireball fills the picture and opens again as it fades, as any camera or eye would: gain = 1 / (1 + stops-worth of glare).
- * `cover` is how much of the view the fireball takes (0–1, the stage's own geometry); its fade and temperature are the kernel's.
- */
-export const IRIS = Object.freeze({ verified: false, close: 3.4, coverAt: 0.35 });
-export function irisGain(opacity, temperatureK, cover) {
-    // how bright it still is: its fade × T⁴ against the 3000 K at which it turns transparent
-    const bright = Math.max(0, Math.min(1, opacity)) * Math.min(1, radiance4(temperatureK, SCALING.fireballTempK));
-    const glare = bright * bright * (3 - 2 * bright) * Math.min(1, Math.max(0, cover) / IRIS.coverAt);
-    return 1 / (1 + IRIS.close * glare);
 }
 
 // ── 3. re-entering ejecta ───────────────────────────────────────────────────
@@ -165,9 +145,6 @@ export function reentryEndS() {
     for (let km = 100; km < HALF_KM; km += 100) { const p = reentryPulse(km); if (p) end = Math.max(end, p.endS); }
     return end;
 }
-/** DISPLAY: how bright the glowing sky is drawn for a flux (0–1): 1 − e^(−F/F_show). Not physics. */
-export const REENTRY_SHOW = Object.freeze({ wm2: 60000 });
-export const reentryShow = (wm2) => 1 - Math.exp(-wm2 / REENTRY_SHOW.wm2);
 /** The same flux as a brightness temperature: the blackbody that would radiate it (K). */
 export const brightnessTemperatureK = (wm2) => (wm2 > 0 ? (wm2 / SIGMA_SB) ** 0.25 : 0);
 
