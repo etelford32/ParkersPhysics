@@ -230,6 +230,7 @@ export async function installCloudRoutes(page, source) {
         });
         return log;
     }
+    await page.route('**/api/imagery/gmgsi*', r => r.fulfill({ status: 503, body: '' }));   // else the server fetches real NOAA pictures
     await page.route('**wvs.earthdata.nasa.gov/**', async route => {
         const url    = new URL(route.request().url());
         const layers = url.searchParams.get('LAYERS') ?? '';

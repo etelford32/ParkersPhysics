@@ -63,6 +63,8 @@ export async function boot(page, query, { clouds = true, lights = false, gibs = 
     // to stub (the NOAA mirror) are routed here too.
     if (open) await rememberOpen(page, open);
     for (const r of routes) await page.route(r.match, r.handle);
+    // Our own route reads NOAA from the server, past the abort-all below.
+    if (!routes.some((r) => r.match.test('/api/imagery/gmgsi'))) await page.route(/\/api\/imagery\/gmgsi/, (r) => r.fulfill({ status: 503, body: '' }));
     await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => {
         const url = route.request().url();
         if (routes.some((r) => r.match.test(url))) return route.fallback();

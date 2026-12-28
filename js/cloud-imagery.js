@@ -582,9 +582,9 @@ async function buildMosaic(opts, diag) {
         live:        !explicit,
         mosaic:      true,
         date:        successful[0]?.time?.slice(0, 10) ?? toUtcDate(base),
-        timestampMs: ages.newestMs,
+        timestampMs: ages.newestMs ?? composite?.timestampMs ?? null,
         regionTimes,
-        oldestTimestampMs: ages.oldest?.timestampMs ?? ages.newestMs,
+        oldestTimestampMs: ages.oldest?.timestampMs ?? ages.newestMs ?? composite?.timestampMs ?? null,
         requestedMs: explicit ? opts.timestampMs : null,
         layers:      successful.flatMap(s => [`${s.region.name}=${s.layerId}`, ...(s.vis ? [`${s.region.name} by day=${s.vis.layerId}`] : [])])
                         .concat(composite ? [`Africa, Europe, Indian Ocean=NOAA GMGSI ${composite.hour}Z`] : [])

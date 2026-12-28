@@ -1,6 +1,9 @@
 # EarthView — the plan for better visuals
 
-*Written 2026-12-28, from a survey of the live page over that day's satellite data. Planned, not built.*
+*Written 2026-12-28, from a survey of the live page over that day's satellite data.*
+
+**Built so far:** Steps 0.1, 0.2 and 1 (2026-12-28). 0.3 still needs a real graphics card. Results in §3; §1 and §2
+describe the page as it was before them.
 
 This file says **what looks wrong now, why, and in what order to fix it**. The engineering detail of
 each piece stays in its own plan (table in `EARTHVIEW_MARKET_LEADER_PLAN.md`); this one points there.
@@ -64,7 +67,36 @@ Sizes are rough guesses, not measurements.
 | 0.2 | **One command that repeats this survey**: ten fixed views, the satellite photo beside them, the numbers in §2 | Running it twice on stored data gives the same numbers |
 | 0.3 | **One look on a real graphics card**, with frame times at the ten views | The numbers are written here. Until then nothing below may claim to be fast |
 
+**Status.** 0.1 done: the notice is 185 px tall instead of 460, with every button on screen, on every page
+(`tests/consent-phone.spec.js`). 0.2 done: `node scripts/earthview-survey.mjs`, and `--again <dir>` repeats
+it on the stored pictures. 0.3 open: run it with `--gpu` on a computer with a graphics card.
+
 ### Step 1 — draw the clouds that are there (1–2 weeks) — the biggest change
+
+**Built 2026-12-28.** Cloud cover against NASA's own VIIRS cloud mask, on real stored frames
+(`tests/vis-cloud.mjs`). The mask replaced the cloud-thickness product as the judge: it says cloud or
+clear for every pixel, and comes a day sooner.
+
+| Where | NASA | Before (infrared alone) | Now |
+|---|---|---|---|
+| Pacific off South America, day | 53 % | 28 % | 43 % |
+| The same place, night | 84 % | 43 % | 78 % |
+| Sahara, day | 19 % | 19 % | 25 % (100 % if the ground's own brightness is ignored) |
+
+The live page read about 2 % before, most likely because its warm reference was the cloud itself; the stored
+frame has no 2 m weather field, which is kinder to the old method. What changed from the plan:
+
+- **1.1** uses NASA's daily measured ground brightness to tell desert, snow and ice from cloud, instead of
+  letting infrared decide everywhere the ground is bright.
+- **1.2** has no hourly job. An hour is built when someone first asks for it and kept, so past hours work
+  for the time slider and nothing runs when nobody looks.
+- **1.3** The two-channel method was tried and separates only about half the cases at 8 bits. Comparing the
+  infrared with NASA's daily sea temperature does the job instead, over sea. **Fog on land at night is
+  still not seen.**
+- **1.4** 4096 wide on computers with room for it; phones, software renderers and data saver keep 2048.
+- **Found on the way:** the Himawari infrared picture does not follow its own colour table (3 K cold over
+  warm sea, up to 14 K warm on storm tops). Storms over Asia and Australia were drawn too low. Corrected.
+- **Still short:** thin and broken cloud (43 against 53 %), and winter Europe, where the Sun is low.
 
 | | Do | Notes |
 |---|---|---|

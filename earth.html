@@ -13666,9 +13666,17 @@ function _tickCloudTiming(simTimeMs) {
 // strided fingerprint of the mosaic on screen — enough to tell two frames
 // apart and to say whether the observation is empty — and the wind field
 // the advection reads. Neither allocates more than a handful of numbers.
-window.__evCloudMosaic = () => {
+// `box` { s, n, w, e } instead: the share of that area with cloud in it (more
+// than a quarter strength, the measure tests/vis-cloud.mjs holds to NASA's mask).
+window.__evCloudMosaic = (box) => {
     if (!_satMosaicCPU) return null;
     const { data, w, h, hasIR, updated } = _satMosaicCPU;
+    if (box) {
+        let n = 0, c = 0;
+        for (let j = Math.floor((90 - box.n) / 180 * h); j < (90 - box.s) / 180 * h; j++)
+            for (let i = Math.floor((box.w + 180) / 360 * w); i < (box.e + 180) / 360 * w; i++) { n++; c += data[(j * w + i) * 4] > 64; }
+        return c / n;
+    }
     let cloud = 0, conf = 0, n = 0, hash = 2166136261 >>> 0;
     for (let o = 0; o < data.length; o += 4 * 97) {
         cloud += data[o]; conf += data[o + 3]; n++;

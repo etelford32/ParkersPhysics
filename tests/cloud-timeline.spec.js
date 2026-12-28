@@ -111,7 +111,7 @@ test.describe('cloud timeline', () => {
         expect(replay.frameTimeMs).toBe(floor10(t0));
         // The frame was requested BY TIMESTAMP at the scrubbed instant, and
         // no date-only reference granule was asked for on the way.
-        const replayReqs = gibs.slice(nBefore).filter(r => !/BandI5|Cloud_Optical_Thickness/.test(r.layers));   // the polar passes are daily
+        const replayReqs = gibs.slice(nBefore).filter(r => !/BandI5|Cloud_Optical_Thickness|Albedo|Sea_Surface/.test(r.layers));   // the polar passes and the ground are daily
         expect(replayReqs.length).toBeGreaterThanOrEqual(3);             // three geostationary discs
         expect(replayReqs.some(r => r.time === stamp(floor10(t0)))).toBe(true);
         expect(replayReqs.every(r => r.time.includes('T'))).toBe(true);

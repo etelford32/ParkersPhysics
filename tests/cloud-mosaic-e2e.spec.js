@@ -81,6 +81,7 @@ test.use({
 
 test('cloud mosaic pipeline: stubbed GIBS → normalized texture + diag + telemetry', async ({ page }) => {
     const gibsRequests = [];
+    await page.route('**/api/imagery/gmgsi*', r => r.fulfill({ status: 503, body: '' }));
     await page.route('**wvs.earthdata.nasa.gov/**', async route => {
         const url = new URL(route.request().url());
         const layers = url.searchParams.get('LAYERS') ?? '';
@@ -152,7 +153,11 @@ test('cloud mosaic pipeline: stubbed GIBS → normalized texture + diag + teleme
     expect(diag.polar).toBeTruthy();
     expect(diag.composite.coverage).toBeGreaterThan(0.9);   // discs + the polar passes
     expect(diag.composite.gapMaxDeg).toBeLessThan(15);      // the wedge detector stays quiet
-    expect(diag.attempts.every(a => a.ok)).toBe(true);
+    const infrared = diag.attempts.filter(a => /Band13|BandI5/.test(a.layer));
+    expect(infrared.length).toBeGreaterThanOrEqual(7);
+    expect(infrared.every(a => a.ok)).toBe(true);
+    // The stub answers every layer with an infrared (coloured) picture: as a visible one it must be refused.
+    expect(diag.attempts.filter(a => /Red_Visible/.test(a.layer)).every(a => !a.ok)).toBe(true);
 
     // ── 4. Provenance line in the wx panel ─────────────────────────────────
     await expect(page.locator('#wx-sat')).toContainText('mosaic · 3/3');
@@ -168,6 +173,7 @@ test('cloud mosaic pipeline: stubbed GIBS → normalized texture + diag + teleme
 });
 
 test('cloud mosaic pipeline: GIBS fully down → warning telemetry, no texture swap', async ({ page }) => {
+    await page.route('**/api/imagery/gmgsi*', r => r.fulfill({ status: 503, body: '' }));
     await page.route('**wvs.earthdata.nasa.gov/**', route => route.abort());
     const telemetryBatches = [];
     await page.route('**/api/telemetry/log', async route => {
@@ -195,4 +201,24 @@ test('cloud mosaic pipeline: GIBS fully down → warning telemetry, no texture s
     expect(pipeline[0].severity).toBe('warning');
     expect(pipeline[0].metadata.ok).toBe(false);
     expect(pipeline[0].metadata.mode).toBe('none');
+});
+
+test('NASA down, NOAA up: the world picture alone draws the clouds, under its own hour', async ({ page }) => {
+    await page.route('**wvs.earthdata.nasa.gov/**', route => route.abort());
+    const asked = [];
+    // Cold tops (code 190 = 228 K) in the north, warm sea (code 80 = 290 K) in the south; the newest hour is not published yet.
+    const picture = encodePng(64, 32, (x, y) => (y < 3 || y > 28 ? [0, 0, 0, 255] : [y < 16 ? 190 : 80, 0, 255, 255]));
+    await page.route('**/api/imagery/gmgsi*', async r => {
+        asked.push(new URL(r.request().url()).searchParams.get('t'));
+        await r.fulfill(asked.length === 1 ? { status: 404, body: '' } : { status: 200, contentType: 'image/png', body: picture });
+    });
+    await page.addInitScript(() => { window.addEventListener('satellite-update', e => { window.__sat ??= { frame: e.detail.frameTimeMs, sources: e.detail.sources, where: e.detail.diag.where }; }); });
+    await page.goto('/earth.html?debug=1', { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__sat, null, { timeout: 90_000 });
+    const got = await page.evaluate(() => ({ ...window.__sat, north: window.__evCloudMosaic({ s: 10, n: 50, w: -30, e: 60 }), south: window.__evCloudMosaic({ s: -50, n: -10, w: -30, e: 60 }) }));
+    expect(got.where).toBe('worker');
+    expect(got.frame).toBe(Date.parse(`${asked[1]}:00:00Z`));
+    expect(got.north).toBeGreaterThan(0.95);
+    expect(got.south).toBeLessThan(0.05);                       // upside down, these two swap
+    expect(got.sources.map(s => s.how).join()).toContain('NOAA hourly picture');
 });
