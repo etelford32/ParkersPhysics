@@ -29,8 +29,10 @@
 export const MIX = Object.freeze({ master: 0.55, breeze: 0.12, river: 0.18, surf: 0.26, rumble: 0.95, beads: 1.25, wind: 0.62, blast: 1.7, ticksHz: 26 });
 
 /** Gain of each layer for the kernel's levels (0–1 each) in a scene: the pure half, tested in node. */
-export function gainsFor(sound, scene, { under = false } = {}) {
+export function gainsFor(sound, scene, { under = false, upM = 0 } = {}) {
     const calm = Math.max(0, 1 - 1.6 * sound.wind), wet = under ? 0.12 : 1;
+    // up from the ground: what sounds near the ground is left behind within a few hundred metres; the wind of the blast thins out with the air
+    if (upM > 0) { const near = Math.exp(-upM / 160), air = Math.exp(-upM / 8400), g = gainsFor(sound, scene, { under }); return { breeze: g.breeze * near, river: g.river * near, surf: g.surf * near, rumble: g.rumble * near, beads: g.beads * near, wind: g.wind * air, ticksHz: g.ticksHz * near }; }
     return {
         breeze: MIX.breeze * calm * wet, river: scene === 'river' ? (MIX.river + 0.5 * sound.water ** 2) * calm * wet : 0, surf: scene === 'shore' ? (MIX.surf * calm + 0.6 * sound.water ** 2) * (under ? 0.5 : 1) : 0,
         rumble: MIX.rumble * sound.rumble ** 1.6 + (under ? 0.35 : 0), beads: MIX.beads * sound.beads ** 2.2 * wet, wind: MIX.wind * sound.wind ** 1.3 * wet,

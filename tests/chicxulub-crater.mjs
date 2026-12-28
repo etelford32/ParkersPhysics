@@ -10,7 +10,6 @@ import * as CR from '../js/chicxulub/crater-runs.js';
 import * as SM from '../js/chicxulub/scene-model.js';
 import * as M from '../js/chicxulub/impact-model.js';
 import * as R from '../js/chicxulub/reconstruct.js';
-import * as GL from '../js/chicxulub/glow.js';
 
 let checks = 0, failed = 0;
 const ok = (c, m) => { checks++; if (!c) { failed++; console.log(`  ✗ ${m}`); } else if (process.env.VERBOSE) console.log(`  ✓ ${m}`); };
@@ -108,10 +107,6 @@ section('4. the sea, the curtain and the fire follow the hole');
             const u = (xf - sh[i].xf) / (sh[i + 1].xf - sh[i].xf); if (u < 0 || u > 1) continue; off = Math.max(off, Math.abs(sh[i].h + (sh[i + 1].h - sh[i].h) * u - a.h) / Math.max(5, a.h)); n++; } }
     ok(n > 1000 && off < 0.05, `the curtain's sheet runs through the fragments in flight (${n} of them, within ${(off * 100).toFixed(1)} %)`);
     const s = SM.curtainSheet(tl, 30); ok(s.every((p) => p.mass >= 0 && p.mass <= 1) && near(s[0].h, 0, 0.3) && near(s[0].r, SM.craterRadiusKm(tl, 30), 0.5) && SM.curtainSheet(tl, 0.01).length === 0, 'it starts at the hole\'s edge, and there is none before the body is buried');
-    // the iris
-    ok(GL.irisGain(0, 6000, 1) === 1 && GL.irisGain(1, 6000, 0) === 1 && GL.IRIS.verified === false, 'no fire, or none in view: the camera is wide open');
-    let mono = true; for (let i = 1; i <= 20; i++) if (GL.irisGain(1, 6000, i / 20) > GL.irisGain(1, 6000, (i - 1) / 20) + 1e-12) mono = false;
-    ok(mono && near(GL.irisGain(1, 6000, 1), 1 / (1 + GL.IRIS.close), 1e-9) && GL.irisGain(0.5, 1200, 1) > 0.95, 'it closes as a bright fire fills the view, and opens again when the fire has cooled');
 }
 
 // ── 5 ───────────────────────────────────────────────────────────────────────

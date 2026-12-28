@@ -26,6 +26,9 @@
  * falling beads, leaves, water, the streaks overhead — moves at its natural
  * speed in real time, however fast the clock is running.
  *
+ * RISING (ascent.js): `setRise` lifts the eye. The land curves away with the Earth here too (a horizon that stays at eye level
+ * is the first thing one would notice), and through the hand-over the picture is laid over the planet's, drawn from the same eye.
+ *
  * No backticks inside the GLSL. Every shader ends in three's tonemapping and
  * colorspace chunks, so the renderer's one tone curve applies.
  */
@@ -96,11 +99,13 @@ function paintPlants() {
 // ── the landscapes (invented; the right kind for each place) ────────────────
 const sm = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 const wob = (x, z) => 0.5 * Math.sin(x * 0.11 + 1.3) * Math.cos(z * 0.09 + 0.4) + 0.3 * Math.sin(x * 0.027 + z * 0.021);
+/** Under the trees, farther off than `from` m: darker and greener than the open ground round the viewer, with clearings. */
+const floorOf = (x, z, from) => { const w = sm(from, 2.6 * from, Math.hypot(x, z)) * sm(-0.3, 0.25, Math.sin(x * 0.0061 + 1.7 * Math.sin(z * 0.0023)) + Math.cos(z * 0.0047 + 1.1 * Math.sin(x * 0.0031)) + 0.55); return [0.13 - 0.062 * w, 0.13 - 0.032 * w, 0.065 - 0.028 * w]; };
 const SCENES = {
     /** A plain cut by a deep river: the bank stands 11 m above the water; the far side is a point bar, as at Tanis (10.5 m of relief). */
     river: { waterY: -11, eye: [0, 0], flow: [-0.6, 0], inland: [6, 0],
         height(x, z) { const c = -58 - 20 * Math.sin(x / 165 + 0.5) + 20 * Math.sin(0.5), d = z - c; const near = sm(37, 53, d), far = sm(38, 100, -d); return -13.5 + 13.5 * Math.max(near, far) + 0.35 * wob(x, z) * Math.max(near, far); },
-        tint(x, z, y) { return y < -10.4 ? [0.13, 0.11, 0.08] : z < -70 && y < -1.2 ? [0.42, 0.36, 0.26] : y < -1 ? [0.22, 0.17, 0.12] : [0.13, 0.13, 0.065]; },
+        tint(x, z, y) { if (y < -10.4) return [0.13, 0.11, 0.08]; const f = floorOf(x, z, 90), b = sm(-0.5, -2.4, y), s = sm(-64, -74, z); return f.map((c, k) => c + ([0.22, 0.17, 0.12][k] + ([0.42, 0.36, 0.26][k] - [0.22, 0.17, 0.12][k]) * s - c) * b); },
         plants(r, add) {
             for (let i = 0; i < 1100; i++) { const a = (r() - 0.5) * 2 * Math.PI, d = 165 + 620 * r() ** 1.3, x = Math.sin(a) * d, z = -Math.cos(a) * d; const gap = Math.abs(a - 0.03) < 0.11 + 0.03 * r(); if (gap && d < 640) continue; add(x, z, r() < 0.62 ? (r() < 0.5 ? 0 : 1) : (r() < 0.5 ? 2 : 3), 17 + 16 * r()); }
             for (let i = 0; i < 420; i++) { const a = (r() - 0.5) * 2.4, d = 900 + 1500 * r(); add(Math.sin(a) * d, -Math.cos(a) * d, r() < 0.7 ? 1 : 2, 15 + 14 * r()); }
@@ -112,7 +117,7 @@ const SCENES = {
     /** A low sandy shore with the Gulf in front. */
     shore: { waterY: -2.2, eye: [0, 0], flow: [0, 0.35], inland: [0, 6], sea: true,
         height(x, z) { return z > -9 ? 0.5 * wob(x, z) + 0.9 * sm(6, 60, z) : Math.max(-9, 0.5 * wob(x, z) * sm(-26, -9, z) - 0.11 * (-9 - z)); },
-        tint(x, z, y) { return y < -1.6 ? [0.3, 0.26, 0.19] : z < 5 + 5 * wob(x, 0) ? (Math.abs(z + 5.5 + 0.8 * wob(x * 2, 3)) < 0.5 ? [0.16, 0.13, 0.09] : [0.36, 0.31, 0.225]) : [0.15, 0.15, 0.08]; },
+        tint(x, z, y) { return y < -1.6 ? [0.3, 0.26, 0.19] : z < 5 + 5 * wob(x, 0) ? (Math.abs(z + 5.5 + 0.8 * wob(x * 2, 3)) < 0.5 ? [0.16, 0.13, 0.09] : [0.36, 0.31, 0.225]) : floorOf(x, z, 40); },
         plants(r, add) {
             for (let i = 0; i < 700; i++) { const a = Math.PI * (0.52 + 0.96 * r()), d = 16 + 340 * r() ** 1.2; const x = Math.sin(a) * d, z = -Math.cos(a) * d; add(x, z, r() < 0.42 ? 4 : r() < 0.6 ? 2 : 3, 9 + 11 * r()); }
             for (const [x, z, k, h] of [[-9.5, -7.6, 4, 9], [-13.5, -6.5, 4, 12], [-20, -7.5, 4, 10], [-26, -5, 3, 12], [11.5, -7, 4, 11], [15.5, -8.2, 4, 8.5], [24, -6.5, 4, 12], [31, -5, 2, 13], [-34, -6, 4, 13], [43, -6, 4, 11], [12, 15, 4, 11]]) add(x, z, k, h);
@@ -271,7 +276,7 @@ vec3 gwHaze(vec3 col, vec3 world) {
 
 const GROUND_VERT = /* glsl */`
 attribute vec3 aTint; varying vec3 vW; varying vec3 vN; varying vec3 vTint;
-void main() { vW = position; vN = normal; vTint = aTint; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
+void main() { vec3 p = position; p.y -= dot(p.xz, p.xz) / 12742000.0; vW = p; vN = normal; vTint = aTint; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`;
 const GROUND_FRAG = /* glsl */`
 precision highp float;
 varying vec3 vW; varying vec3 vN; varying vec3 vTint; uniform float uWetY;
@@ -307,6 +312,7 @@ void main() {
     p.y = uLevel;
     // the sea: a rising tide reaches the shore last, so the water stands higher the farther out you look (uBore: start s, rise s, height m, speed m/s)
     if (uSea > 0.5 && uBore.z > 0.0) { float u = clamp((uBore.x + max(0.0, -p.z) / uBore.w) / uBore.y, 0.0, 1.0); p.y = uLevel + uBore.z * u * u * (3.0 - 2.0 * u); }
+    p.y -= d * d / 12742000.0;
     vW = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 const WATER_FRAG = /* glsl */`
@@ -325,7 +331,7 @@ void main() {
     vec3 r = reflect(v, n); r.y = abs(r.y);
     vec3 rf = normalize(vec3(toFrame(r).xy, max(r.y, 0.015)));
     float fr = 0.02 + 0.98 * pow(1.0 - max(dot(-v, n), 0.0), 5.0);
-    vec3 body = uWaterAlb * gwLit(vec3(0.0, 1.0, 0.0));
+    vec3 body = uWaterAlb * (gwLit(vec3(0.0, 1.0, 0.0)) - 0.22 * uFireE);      // (a fire on the horizon falls on level water at a glancing angle; what one sees of it there is its reflection)
     float foam = uFoam * smoothstep(0.52, 0.8, 0.6 * chxNoise(vec3(q * 0.35, t * 0.2)) + 0.4 * c);
     body = mix(body, vec3(0.55, 0.5, 0.42) * gwLit(vec3(0.0, 1.0, 0.0)), foam);
     vec3 sky = gwSky(rf).rgb + uNightSky + gwGlow(rf, 0.0);
@@ -353,7 +359,7 @@ void main() {
     vec3 off = right * position.x * iSize.x + right * (sw * v * v * iSize.y);
     float h = v * iSize.y;
     float bend = mix(v, 1.0, fall);
-    vec3 p = iPos + off + vec3(0.0, cos(ang * bend) * h, sin(ang * bend) * h);
+    vec3 p = iPos + off + vec3(0.0, cos(ang * bend) * h - dot(iPos.xz, iPos.xz) / 12742000.0, sin(ang * bend) * h);
     vUv2 = vec2((iSize.z - 4.0 * floor(iSize.z / 4.0) + clamp(position.x + 0.5, 0.004, 0.996)) / 4.0, 1.0 - (floor(iSize.z / 4.0) + 1.0 - clamp(v, 0.002, 0.996)) / 2.0);
     vW = p; vV = v; vU = position.x * 2.0; vR = right; vTo = to; vSh = 0.78 + 0.44 * iRand.y;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -401,10 +407,10 @@ const lumOf = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
  * The view. `renderer` is the stage's own. Call `enter(witness)`, then `setTime`; the stage calls `frame(now)` in place of
  * its own drawing while the view is on. `onLook` fires when the reader turns their head by hand.
  */
-export function createGround(renderer, canvas, { onLook = null, low = false } = {}) {
+export function createGround(renderer, canvas, { onLook = null, onWheel = null, low = false } = {}) {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(GROUND_DISPLAY.fovDeg, 1, 0.08, 60000);
     camera.rotation.order = 'YXZ';
-    const S = { on: false, wit: null, t: 0, yaw: 0, pitch: 9, dirty: true, last: 0, wall: 0, eye: null, now: null, playing: false, turn: null, still: matchMedia('(prefers-reduced-motion: reduce)').matches, frames: 0, cloud: true, glow: true, flowKm: 0, drift: [0, 0], travel: [0, 0, 0], zoom: 1, shakeOn: true, look: null };
+    const S = { on: false, wit: null, t: 0, yaw: 0, pitch: 9, dirty: true, last: 0, wall: 0, eye: null, now: null, playing: false, turn: null, still: matchMedia('(prefers-reduced-motion: reduce)').matches, frames: 0, cloud: true, glow: true, flowKm: 0, drift: [0, 0], travel: [0, 0, 0], zoom: 1, shakeOn: true, look: null, rise: null };
     // ── textures the kernel fills ──
     const { az: NA, el: NE } = W.VIEW, NSH = 17, NG = 512;
     const cloudPx = new Uint8Array(NA * NE * 4), shadePx = new Uint8Array(NSH * NSH * 4), glowPx = new Uint8Array(NG * 4);
@@ -435,20 +441,27 @@ export function createGround(renderer, canvas, { onLook = null, low = false } = 
     const plantMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: PLANT_VERT, fragmentShader: PLANT_FRAG, side: THREE.DoubleSide });
     const lands = new Map();
     const quad = (() => { const g = new THREE.BufferGeometry(); const seg = 5, p = [], ix = []; for (let j = 0; j <= seg; j++) p.push(-0.5, j / seg, 0, 0.5, j / seg, 0); for (let j = 0; j < seg; j++) ix.push(2 * j, 2 * j + 1, 2 * j + 2, 2 * j + 1, 2 * j + 3, 2 * j + 2); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g; })();
+    /** The open sea in front of the shore (z < 40 m), out to where the ground's last ring is. */
+    function seaGrid() {
+        const N = low ? 90 : 130, M = low ? 96 : 180, pos = [], ix = [];
+        for (let i = 0; i <= N; i++) for (let k = 0; k <= M; k++) { const d = i === 0 ? 0 : 6 * Math.exp((i - 1) / (N - 1) * Math.log(55000 / 6)), a = k / M * 2 * Math.PI; pos.push(Math.sin(a) * d, 0, Math.min(40, -Math.cos(a) * d)); }
+        for (let i = 0; i < N; i++) for (let k = 0; k < M; k++) { const a = i * (M + 1) + k, b = a + M + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); return g;
+    }
     /** Build one landscape: ground, water, plants. Made on first use and kept. */
     function land(kind) {
         if (lands.has(kind)) return lands.get(kind);
         const L = SCENES[kind], grp = new THREE.Group(); if (!U.uPlants.value) U.uPlants.value = paintPlants();
         // the ground: rings of growing width round the viewer
-        const rings = low ? 96 : 150, seg = low ? 128 : 220, pos = [], tint = [], ix = [], rOf = (i) => (i === 0 ? 0 : 0.5 * (Math.exp(i / rings * Math.log(18001)) - 1) + 0.12 * i);
+        const inner = low ? 96 : 150, rings = inner + 22, seg = low ? 128 : 220, pos = [], tint = [], ix = [], rOf = (i) => (i === 0 ? 0 : i <= inner ? 0.5 * (Math.exp(i / inner * Math.log(18001)) - 1) + 0.12 * i : (9000 + 0.12 * inner) * 6.1 ** ((i - inner) / 22));
         for (let i = 0; i <= rings; i++) for (let k = 0; k <= seg; k++) { const r = rOf(i), a = k / seg * 2 * Math.PI, x = Math.sin(a) * r, z = -Math.cos(a) * r, y = L.height(x, z); pos.push(x, y, z); tint.push(...L.tint(x, z, y)); }
         for (let i = 0; i < rings; i++) for (let k = 0; k < seg; k++) { const a = i * (seg + 1) + k, b = a + seg + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aTint', new THREE.Float32BufferAttribute(tint, 3)); g.setIndex(ix); g.computeVertexNormals();
         const n = g.attributes.normal; if (n.getY(seg * 3) < 0) for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
         const gm = new THREE.Mesh(g, groundMat); gm.material.side = THREE.DoubleSide; gm.frustumCulled = false; grp.add(gm);
         if (L.waterY > -100) {
-            const w = L.sea ? new THREE.PlaneGeometry(60000, 30000, 1, 160) : new THREE.PlaneGeometry(3000, 260, 1, 1); w.rotateX(-Math.PI / 2);
-            if (L.sea) { const p = w.attributes.position; for (let i = 0; i < p.count; i++) { const u = (p.getZ(i) + 15000) / 30000; p.setZ(i, 40 - 30040 * (1 - u) ** 3); } } else w.translate(0, 0, -70);
+            // the river is a strip; the sea lies on rings like the ground's, fine enough to follow the Earth's curve (one wide strip would hang under the sea bed)
+            const w = L.sea ? seaGrid() : new THREE.PlaneGeometry(3000, 260, 40, 1).rotateX(-Math.PI / 2).translate(0, 0, -70);
             const wm = new THREE.Mesh(w, waterMat); wm.frustumCulled = false; wm.renderOrder = 1; grp.add(wm);
         }
         const P = [], Z = [], R = [], r = rng(4027);
@@ -457,7 +470,19 @@ export function createGround(renderer, canvas, { onLook = null, low = false } = 
         const pick = (A, m) => { const o = new Float32Array(A.length); order.forEach((s, i) => { for (let k = 0; k < m; k++) o[m * i + k] = A[m * s + k]; }); return o; };
         const ig = new THREE.InstancedBufferGeometry(); ig.index = quad.index; ig.setAttribute('position', quad.attributes.position); ig.setAttribute('iPos', new THREE.InstancedBufferAttribute(pick(P, 3), 3)); ig.setAttribute('iSize', new THREE.InstancedBufferAttribute(pick(Z, 3), 3)); ig.setAttribute('iRand', new THREE.InstancedBufferAttribute(pick(R, 2), 2)); ig.instanceCount = order.length;
         const pm = new THREE.Mesh(ig, plantMat); pm.frustumCulled = false; grp.add(pm);
-        const out = { L, grp, eyeY: L.height(...L.eye) + 1.7, plants: order.length }; lands.set(kind, out); return out;
+        // the wood as it looks from above it: thousands more trees, drawn only once the eye is over them (from the ground they stand behind the others)
+        const grove = kind === 'plateau' ? null : (() => {
+            const n = low ? 1800 : 7000, q = rng(911), P2 = new Float32Array(3 * n), Z2 = new Float32Array(3 * n), R2 = new Float32Array(2 * n); let m = 0;
+            for (let g2 = 0; m < n && g2 < 9 * n; g2++) {
+                const a = q() * 2 * Math.PI, d = 75 + 3900 * q() ** 1.75, x = Math.sin(a) * d, z = -Math.cos(a) * d; const y = L.height(x, z); if (L.sea ? z < 14 : y < -1.4 || Math.abs(x) + Math.abs(z) < 90) continue;
+                const f = floorOf(x, z, L.sea ? 40 : 90); if (q() > (0.13 - f[0]) / 0.062 + 0.05) continue;
+                const k = L.sea ? (q() < 0.35 ? 4 : q() < 0.6 ? 2 : 3) : (q() < 0.6 ? (q() < 0.5 ? 0 : 1) : (q() < 0.5 ? 2 : 3)), h = L.sea ? 9 + 11 * q() : 16 + 16 * q();
+                P2.set([x, y - 0.04 * h, z], 3 * m); Z2.set([k === 2 || k === 3 ? h * 0.62 / BROAD : h * 0.6, h, k], 3 * m); R2.set([q(), q()], 2 * m); m++;
+            }
+            const g3 = new THREE.InstancedBufferGeometry(); g3.index = quad.index; g3.setAttribute('position', quad.attributes.position); g3.setAttribute('iPos', new THREE.InstancedBufferAttribute(P2, 3)); g3.setAttribute('iSize', new THREE.InstancedBufferAttribute(Z2, 3)); g3.setAttribute('iRand', new THREE.InstancedBufferAttribute(R2, 2)); g3.instanceCount = m;
+            const w = new THREE.Mesh(g3, plantMat); w.frustumCulled = false; w.visible = false; grp.add(w); return w;
+        })();
+        const out = { L, grp, grove, eyeY: L.height(...L.eye) + 1.7, plants: order.length }; lands.set(kind, out); return out;
     }
     // ── falling beads and flying litter: streaks in a box that wraps round the viewer ──
     const rain = (() => { const n = low ? 3200 : GROUND_DISPLAY.streaks, r = rng(9), sd = new Float32Array(6 * n), e = new Float32Array(2 * n), p = new Float32Array(6 * n); for (let i = 0; i < n; i++) { const a = r(), b = r(), c = r(); sd.set([a, b, c, a, b, c], 6 * i); e[2 * i + 1] = 1; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('iSeed', new THREE.BufferAttribute(sd, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(e, 1)); const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: U, vertexShader: RAIN_VERT, fragmentShader: RAIN_FRAG, transparent: true, depthWrite: false })); m.frustumCulled = false; m.renderOrder = 5; scene.add(m); return m; })();
@@ -536,17 +561,22 @@ export function createGround(renderer, canvas, { onLook = null, low = false } = 
         if (instant || S.still) { S.yaw = to[0]; S.pitch = to[1]; S.turn = null; } else S.turn = { from: [S.yaw, S.pitch], to, t0: null, s: 2.2 };
         S.redraw = true;
     }
-    function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; camera.aspect = w / h; camera.fov = (w < 620 ? GROUND_DISPLAY.fovPhoneDeg : GROUND_DISPLAY.fovDeg) * S.zoom; camera.updateProjectionMatrix(); S.redraw = true; }
+    const ownFov = () => (canvas.clientWidth < 620 ? GROUND_DISPLAY.fovPhoneDeg : GROUND_DISPLAY.fovDeg) * S.zoom;
+    function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; camera.aspect = w / h; camera.fov = ownFov(); camera.updateProjectionMatrix(); S.redraw = true; }
     function pose(dt) {
         if (S.turn) { S.turn.t0 ??= S.wall; const u = Math.min(1, (S.wall - S.turn.t0) / S.turn.s), e = u * u * (3 - 2 * u); S.yaw = S.turn.from[0] + (S.turn.to[0] - S.turn.from[0]) * e; S.pitch = S.turn.from[1] + (S.turn.to[1] - S.turn.from[1]) * e; if (u >= 1) S.turn = null; }
-        const a = S.now, L = lands.get(S.kind), k = Math.PI / 180, q = S.still || !S.shakeOn ? 0 : GROUND_DISPLAY.shakeDeg, w = S.wall, sh = a?.shake;
+        const up = S.rise ? Math.max(0, S.rise.hM - 1.7) : 0;
+        const a = S.now, L = lands.get(S.kind), k = Math.PI / 180, q = S.still || !S.shakeOn ? 0 : GROUND_DISPLAY.shakeDeg * Math.max(0, 1 - up / 20), w = S.wall, sh = a?.shake;      // (off the ground one does not feel it)
         let rx = 0, rz = 0, dy = 0;
         if (sh && q > 0) {
             const quick = Math.min(1, (S.shake ?? 0)) * (sh.waves === 'surface' ? 0.45 : 1), roll = sh.R > 0 ? sh.displacementM / Math.max(0.05, S.wit.w.displacementM) * Math.min(1, S.shake) : 0;
             rx = q * (0.35 * quick * (Math.sin(w * 23) + Math.sin(w * 31.7 + 1)) / 2 + 0.8 * roll); rz = q * (0.35 * quick * (Math.sin(w * 19.3 + 2) + Math.sin(w * 37.1)) / 2 + 1.1 * roll); dy = 0.03 * quick * Math.sin(w * 27) + 0.12 * roll;
             const jolt = S.t - S.wit.blast.arrivalS; if (jolt > 0 && jolt < 240) { const j = Math.min(1, a.sound.blast) * Math.exp(-jolt / 60); rx += 1.6 * j * Math.sin(w * 29); rz += 1.3 * j * Math.sin(w * 34 + 1); }
         }
-        camera.position.set(0, L.eyeY + dy, 0); camera.rotation.set((S.pitch + rx) * k, -S.yaw * k, rz * k); camera.updateMatrixWorld(true);
+        const yaw = S.rise ? S.rise.pose.tilt.yaw : S.yaw, pitch = S.rise ? S.rise.pose.tilt.pitch : S.pitch;
+        if (S.rise) { camera.fov = S.rise.pose.fovDeg; camera.near = Math.max(0.08, 0.05 * up); camera.updateProjectionMatrix(); }
+        if (L.grove) L.grove.visible = up > 8;
+        camera.position.set(0, L.eyeY + dy + up, 0); camera.rotation.set((pitch + rx) * k, -yaw * k, rz * k); camera.updateMatrixWorld(true);
         U.uInvVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
     }
     /** Draw one frame. `snap` skips the eye's adaptation (scrubbing while paused, tests). */
@@ -558,11 +588,28 @@ export function createGround(renderer, canvas, { onLook = null, low = false } = 
         const L = lands.get(S.kind).L, f = S.rush > 0.02 ? L.inland.map((x) => x * S.rush * (S.rising ? 1 : -0.7)) : L.flow; S.drift[0] += f[0] * dt; S.drift[1] += f[1] * dt; U.uDrift.value.set(S.drift[0] % 5000, S.drift[1] % 5000);
         for (let k = 0; k < 3; k++) S.travel[k] = (S.travel[k] + (S.vel?.[k] ?? 0) * dt) % 176; U.uTravel.value.set(...S.travel.map((x) => x + 176));
         pose(dt);
-        const te = renderer.toneMappingExposure, tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
-        renderer.setRenderTarget(lut); renderer.render(lutScene, lutCam); renderer.setRenderTarget(null);
-        renderer.toneMapping = tm; renderer.toneMappingExposure = 1;
-        renderer.render(scene, camera); renderer.toneMappingExposure = te;
+        const te = renderer.toneMappingExposure, tm = renderer.toneMapping, share = S.rise ? S.rise.ground : 1;
+        // on the way up the planet is drawn first, from the same eye; what is left of this picture goes over it
+        if (S.rise && share < 1) { const g = S.eye * GROUND_DISPLAY.exposure, nf = GROUND_DISPLAY.nightGround; S.rise.drawPlanet({ gain: g, white: shownLux(S.now) / W.LUX_PER_UNIT * g + lumOf(nf), glow: g * GROUND_DISPLAY.glowShow }); }
+        if (share > 0) {
+            renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(lut); renderer.render(lutScene, lutCam); renderer.setRenderTarget(null); renderer.toneMapping = tm; renderer.toneMappingExposure = 1;
+            if (share >= 1) renderer.render(scene, camera);
+            else {
+                const w = renderer.domElement.width, h = renderer.domElement.height; over ??= overlay(); if (over.rt.width !== w || over.rt.height !== h) over.rt.setSize(w, h);
+                renderer.setRenderTarget(over.rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
+                over.mat.uniforms.uShare.value = share; const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(over.scene, lutCam); renderer.autoClear = ac;
+            }
+        }
+        renderer.toneMappingExposure = te;
         S.redraw = false; S.frames++;
+    }
+    let over = null;
+    /** This picture as a sheet laid over another: drawn in linear light into a target of its own, then through the same tone curve, `uShare` opaque. */
+    function overlay() {
+        const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: low ? 0 : 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+        const mat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uMap: { value: rt.texture }, uShare: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+            fragmentShader: 'varying vec2 vUv; uniform sampler2D uMap; uniform float uShare; void main() { gl_FragColor = vec4(texture2D(uMap, vUv).rgb, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\ngl_FragColor.a = uShare; }' });
+        const sc = new THREE.Scene(); sc.add(Object.assign(new THREE.Mesh(tri, mat), { frustumCulled: false })); return { rt, mat, scene: sc };
     }
     // ── looking round ──
     let drag = null; const touches = new Map();
@@ -571,21 +618,25 @@ export function createGround(renderer, canvas, { onLook = null, low = false } = 
         if (!S.on || !touches.has(e.pointerId)) return;
         if (touches.size === 2) { const o = [...touches.values()].find((q) => q.pointerId !== e.pointerId), a = touches.get(e.pointerId), d0 = Math.hypot(a.clientX - o.clientX, a.clientY - o.clientY), d1 = Math.hypot(e.clientX - o.clientX, e.clientY - o.clientY); touches.set(e.pointerId, e); if (d0 > 10) { zoom(d0 / d1); } return; }
         touches.set(e.pointerId, e); if (!drag) return;
-        const k = camera.fov / canvas.clientHeight; S.yaw -= (e.clientX - drag.x) * k; S.pitch = clampPitch(S.pitch + (e.clientY - drag.y) * k); drag = { x: e.clientX, y: e.clientY }; hand();
+        const k = camera.fov / canvas.clientHeight; if (S.rise) { S.rise.onDrag((e.clientX - drag.x) * k, (e.clientY - drag.y) * k); drag = { x: e.clientX, y: e.clientY }; hand(); return; } S.yaw -= (e.clientX - drag.x) * k; S.pitch = clampPitch(S.pitch + (e.clientY - drag.y) * k); drag = { x: e.clientX, y: e.clientY }; hand();
     };
     const up = (e) => { touches.delete(e.pointerId); drag = null; };
     const hand = () => { S.turn = null; S.redraw = true; onLook?.(); };
-    function zoom(f) { S.zoom = Math.max(0.35, Math.min(1.25, S.zoom * f)); resize(); }
+    /** The lens on the ground; zooming out past it, or anywhere above the ground, is height (the page's: `onWheel` says whether it took it). */
+    function zoom(f) { if ((S.rise || (f > 1 && S.zoom >= 1)) && onWheel?.(f)) return; S.zoom = Math.max(0.35, Math.min(1.25, S.zoom * f)); resize(); }
     const wheel = (e) => { if (!S.on) return; e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); };
-    const key = (e) => { if (!S.on) return; const s = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key]; if (!s) return; e.preventDefault(); S.yaw += s[0]; S.pitch = clampPitch(S.pitch + s[1]); hand(); };
+    const key = (e) => { if (!S.on) return; const s = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key]; if (!s) return; e.preventDefault(); if (S.rise) { S.rise.onDrag(-s[0] * 1.5, s[1] * 1.5); hand(); return; } S.yaw += s[0]; S.pitch = clampPitch(S.pitch + s[1]); hand(); };
     canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('wheel', wheel, { passive: false }); canvas.addEventListener('keydown', key);
 
     return {
-        enter(wit) { S.wit = wit; S.kind = wit.place.scene; const l = land(S.kind); for (const [k, x] of lands) { if (!x.grp.parent) scene.add(x.grp); x.grp.visible = k === S.kind; } S.on = true; S.dirty = true; S.now = null; job.on = false; S.eye = null; S.look = null; S.yaw = 0; S.pitch = 9; S.zoom = 1; resize(); return l.plants; },
+        enter(wit) { S.wit = wit; S.kind = wit.place.scene; const l = land(S.kind); for (const [k, x] of lands) { if (!x.grp.parent) scene.add(x.grp); x.grp.visible = k === S.kind; } S.on = true; S.dirty = true; S.now = null; job.on = false; S.eye = null; S.look = null; S.yaw = 0; S.pitch = 9; S.zoom = 1; S.rise = null; camera.near = 0.08; resize(); return l.plants; },
         leave() { S.on = false; touches.clear(); drag = null; },
         get on() { return S.on; },
         setTime(t, { playing = false } = {}) { if (t === S.t && !S.dirty && !!playing === S.playing) return; S.t = t; S.playing = playing; S.dirty = true; },
         lookAt, resize, zoom,
+        /** Lift the eye: { hM, pose (ascent.js climbPose), ground (this picture's share), drawPlanet({ gain }), onDrag(dx°, dy°) }; null puts it back on the ground. */
+        setRise(x) { const was = !!S.rise; S.rise = x; S.redraw = true; if (!x && was) { camera.near = 0.08; resize(); } },
+        get ownFovDeg() { return ownFov(); },
         /** One animation frame. Everything near moves all the time, so the view is drawn every frame it is seen. */
         frame(now) {
             const dt = S.last ? Math.min(0.1, (now - S.last) / 1000) : 0.016; S.last = now;

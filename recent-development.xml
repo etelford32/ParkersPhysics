@@ -11,12 +11,52 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Sun, 27 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 28 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Chicxulub: rise from the ground to orbit in one move</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-climb</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-climb</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Stand on the river bank at Tanis, the Gulf shore or India’s lava plateaus, press Rise to orbit, and go straight up until the whole planet is in view, with the clock held at that one moment.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;One unbroken move: the trees drop away, the horizon bends, the sky goes black, the crater comes over the edge of the planet.&lt;/li&gt;&lt;li&gt;You rise through the thrown-out rock that has just put out the Sun, and see from outside how much of the planet it covers.&lt;/li&gt;&lt;li&gt;Nineteen minutes in at Tanis, the burning sky overhead becomes a glowing floor beneath you.&lt;/li&gt;&lt;li&gt;Stop anywhere, play the clock at any height, or set the height yourself with the scale beside the picture, the wheel or a pinch.&lt;/li&gt;&lt;li&gt;The rock’s thickness is this page’s own calculation, and the land seen from a few hundred metres to about 100 km up is invented. The page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html?stand=tanis&quot;&gt;Open Stand at Tanis&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: rock you can believe</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-rock</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-rock</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The crater’s walls now show the rock they are made of, taken from the published simulation: the old sea floor bent upright on the outside, the Earth’s crust behind it, melt inside. Then the wall slides back in.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The landslide is the simulation’s own: the broken edge of the sea floor slides about 17 km back into the hole in two and a half minutes, at up to about 200 m/s. Broken blocks ride down with it.&lt;/li&gt;&lt;li&gt;The pool of melt cools as you watch. While the floor heaves it stays torn open and yellow-hot; left alone, it grows a dark crust with glowing cracks.&lt;/li&gt;&lt;li&gt;What is left of the asteroid lies on top of the melt, up to a few kilometres thick.&lt;/li&gt;&lt;li&gt;The asteroid has craters and glows where it meets the air. It had been drawn with the planet’s shader by mistake, so it looked like a flat blob.&lt;/li&gt;&lt;li&gt;The rock types and the slide come from published work. The fine texture, the blocks’ sizes and the asteroid’s surface are invented, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the first minutes, lit by the fire</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-one-light</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-one-light</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;For the first few minutes the fireball is far brighter than the Sun, and now it lights everything you see: the sea, the crater walls, the sky and the planet from space. The scene looks like the same event from every distance.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;It used to turn brown, violet or pale pink at the same moment depending on where you stood, because the shadow of the dust was taken at the camera. Each place now has its own light.&lt;/li&gt;&lt;li&gt;The first flash burns out white for a moment, as it would in a camera. The readout says how many times brighter than full daylight it is where you are looking from.&lt;/li&gt;&lt;li&gt;300 km away the fire outshines the Sun for about two and a half minutes. That is only as sure as the fireball’s temperature, which is a sketch.&lt;/li&gt;&lt;li&gt;The fire is now mirrored in the sea, and it lights the curtain of thrown-out rock.&lt;/li&gt;&lt;li&gt;What the camera does with the light (exposure, colour balance, glare) is a choice, and the page lists it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the planet of 66 million years ago</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-real-planet</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-real-planet</guid>
+      <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Pull back from the impact and you now see the world as it was mapped for the end of the Cretaceous: a Gulf open to the sky, shallow seas, real coasts, and the tsunami crossing the same sea it was calculated on.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The wave used to run over the continents, because the land and the wave came from two different maps. They are one map now, and 99.9 % of the sea the wave crossed is drawn as sea.&lt;/li&gt;&lt;li&gt;The flooded coast round the Gulf is painted on the land and fades after the hours we calculated. It used to be a pink fence that stood for ever.&lt;/li&gt;&lt;li&gt;Fixed: “antipode” and “Deccan Traps” were printed on the near side of the globe. Places round the back have no label now.&lt;/li&gt;&lt;li&gt;The dust is drawn at its true height, a thin skin on the planet, not a bubble around it.&lt;/li&gt;&lt;li&gt;The heights are published (Scotese and Wright, 2018), one every 111 km. The colours and the fine detail of the coasts are drawn, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Chicxulub: the evidence, checked against the papers</title>
@@ -476,46 +516,6 @@
       <category>New layer / feature</category>
       <category>Earth</category>
       <description>&lt;p&gt;Zoom out on the Chicxulub stage and the planet now shows where the plate model puts the continents at the moment of impact, with today&amp;#39;s coastlines carried back on their plates. India sits far south of Asia, and the Deccan Traps marker lands on it. The shapes are continental crust, much of it under shallow sea then.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Rotating the plates keeps the continents&amp;#39; total area exactly, and a test checks it.&lt;/li&gt;&lt;li&gt;Switch the continents off with the new Show continents button.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the dusty Earth seen from space, and a faster page</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-veil-from-space</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-veil-from-space</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;From space the dust veil is now lit by the full Sun, with a day side and a night side, because the darkness is under the dust. The page opens faster and scrubbing late in the timeline is three times quicker, with identical results. Lofting with seasons still clears the sky in about 6.4 years, not 15.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The impactor estimate is worked out 40 % faster, with byte-identical numbers.&lt;/li&gt;&lt;li&gt;The stage skips work when the crater has stopped changing.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the stratosphere&#39;s circulation follows the seasons</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-overturning-seasons</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-overturning-seasons</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The slow circulation that carries the dust now sinks over whichever pole is in winter, stays shallow on the summer side and swings twice as strong in northern winter. A new chart follows it for three years. It brings dust down a little faster: the darkness ends about six weeks sooner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each winter pole sinks up to 1.2 mm/s (north) and 0.6 (south), against 0.5 all year before.&lt;/li&gt;&lt;li&gt;The summer cell stopping near 20 km and the twofold swing are supported by search results; the share of sinking at the winter pole is a sketch.&lt;/li&gt;&lt;li&gt;Measured at 18, 36 and 72 latitude bands: the result does not depend on the grid.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the dust and vortex numbers, checked</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Every recalled number behind the dust and polar-vortex models now has its own row on the Chicxulub page, with the evidence found for it. Eight of sixteen are supported by published values; eight are still from memory, and the page says which.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Supported: the tropopause heights, the tropical upwelling, the vertical mixing, the rain-out time, the cooling times, and the vortex edge and lag.&lt;/li&gt;&lt;li&gt;Not found: how fast dust mixes between latitudes, and how tightly the vortex holds it, so those results lean on memory.&lt;/li&gt;&lt;li&gt;The dust&amp;#39;s albedo is at the dark end of what desert dust measures. At the typical value the stratosphere warms half as much, and the darkness does not change.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the polar vortexes after the impact</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-polar-vortex</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-polar-vortex</guid>
-      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The dust model now has a polar vortex in each hemisphere: a ring of fast wind that forms over the pole every winter, slows air and dust crossing it, and breaks up in spring. A new chart follows both vortexes for ten years, and the latitude slice and the 3-D globe show the ring as it comes and goes.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;It is a real barrier: over one winter, dust held inside the northern polar cap stays 87 % put with the vortex and 51 % without it.&lt;/li&gt;&lt;li&gt;It barely changes the darkness, because the impact spread the dust evenly and a barrier only holds back a difference. The poles stay dark for the same 6.85 years either way.&lt;/li&gt;&lt;li&gt;The dust heats the sunlit stratosphere but not the dark pole, so it adds up to 3 °C to the contrast that drives the vortex and keeps it standing a few days longer each winter.&lt;/li&gt;&lt;li&gt;The vortex&amp;#39;s timing and strength are recalled numbers, not solved ones, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

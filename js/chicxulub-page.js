@@ -15,6 +15,7 @@ import * as Q from './chicxulub/seismic.js';
 import * as V from './chicxulub/volcanism.js';
 import * as AT from './chicxulub/atmosphere.js';
 import * as GL from './chicxulub/glow.js';
+import * as RK from './chicxulub/rock.js';
 import * as DC from './chicxulub/dust-column.js';
 import * as DZ from './chicxulub/dust-zonal.js';
 import { PALEO_SITES, PALEO_BEARING_SHIFT_DEG } from './chicxulub/paleo-sites.js';
@@ -23,6 +24,7 @@ import { azimuthal } from './chicxulub/paleo-map.js';
 import * as SA from './chicxulub/sea-air.js';
 import * as CR from './chicxulub/crater-runs.js';
 import * as RU from './chicxulub/run-up.js';
+import * as PG from './chicxulub/paleo-globe.js';
 import { markRows } from './chicxulub/marks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -357,7 +359,7 @@ function renderTsunami() {
     $('chx-tsu-tiles').innerHTML = tiles.join('');
     drawTsuProfile(local);
     drawTsuMap(); drawTsuChart(); renderTsuCheck(e0); renderRunUp();
-    $('chx-tsu-note').innerHTML = `<b>What is computed.</b> For the first half hour the wave is a kilometre high in a sea a few kilometres deep, so it is run with the full nonlinear shallow-water equations along 120 lines out from the crater: it steepens into a bore, and the bore destroys energy. Its state at 30 minutes is then laid on a grid of the whole ocean (¼°, 75° S to 75° N) and run for 40 hours: the wave's speed follows the depth, so it bends over the sea floor, goes round continents, squeezes through straits and bounces off coasts. Both solvers are checked against closed-form cases and against each other. <b>What is not.</b> The first ten minutes (a sketch between two published points); <b>dispersion</b> (real waves this short trail off into a train and lose height faster, so far heights here lean high); the Earth's rotation; breaking after the first half hour; and, in the planet-wide run, flooding of land: there a coast is a wall, so "against a coast" is the water piled against that wall in a cell 28 km wide. The flooding itself is run separately, one line at a time: the table "On land" above. The width of the starting ring (50 km, read as full width at half height) is our reading of one phrase. <b>Sea floor and coasts:</b> Scotese &amp; Wright 2018, PALEOMAP PaleoDEM at the K–Pg boundary, known at 1° (CC BY 4.0). It is a different reconstruction from the plate model the globe's continents come from; the two are lined up at the crater, so far coasts on the globe and in this run differ by a few degrees. Within 2.5° of the crater the stage's own sea is used.`;
+    $('chx-tsu-note').innerHTML = `<b>What is computed.</b> For the first half hour the wave is a kilometre high in a sea a few kilometres deep, so it is run with the full nonlinear shallow-water equations along 120 lines out from the crater: it steepens into a bore, and the bore destroys energy. Its state at 30 minutes is then laid on a grid of the whole ocean (¼°, 75° S to 75° N) and run for 40 hours: the wave's speed follows the depth, so it bends over the sea floor, goes round continents, squeezes through straits and bounces off coasts. Both solvers are checked against closed-form cases and against each other. <b>What is not.</b> The first ten minutes (a sketch between two published points); <b>dispersion</b> (real waves this short trail off into a train and lose height faster, so far heights here lean high); the Earth's rotation; breaking after the first half hour; and, in the planet-wide run, flooding of land: there a coast is a wall, so "against a coast" is the water piled against that wall in a cell 28 km wide. The flooding itself is run separately, one line at a time: the table "On land" above. The width of the starting ring (50 km, read as full width at half height) is our reading of one phrase. <b>Sea floor and coasts:</b> Scotese &amp; Wright 2018, PALEOMAP PaleoDEM at the K–Pg boundary, known at 1° (CC BY 4.0). It is the map the globe above is drawn from, so the wave and the coasts are one. Within 2.5° of the crater the stage's own sea is used, blending into the map by 5°.`;
 }
 /** The run-up table (run-up.js, baked): the kernel's own bands; nothing is worked out here. */
 function renderRunUp() {
@@ -367,7 +369,7 @@ function renderRunUp() {
     body.innerHTML = RU.BANDS.map((b) => { const d = ru.bands[b.key]; return `<tr><td>${b.label}</td><td>${d.n}</td><td>${rng(d.runupM, metres)}</td><td>${rng(d.inlandKm, kmf)}</td><td>${rng(d.flowMs, (v) => `${Math.round(v)} m/s`)}</td><td>${d.clipped} of ${d.n}</td></tr>`; }).join('');
     const dry = ru.sites.filter((s) => !s.direct && !(s.runupM > 0)).length, driven = ru.sites.filter((s) => !s.direct), wet = driven.filter((s) => s.runupM > 0 && s.incidentM > 0);
     const amp = wet.map((s) => s.runupM / s.incidentM).sort((a, b) => a - b)[Math.floor(wet.length / 2)];
-    note.innerHTML = `Each cell gives the typical line and, in brackets, the range most lines fall in. <b>How to read it.</b> The heights are the sturdier numbers: on the far coasts the water climbs to about ${amp ? amp.toFixed(1) : '2'} times the height of the wave that arrives, which is what a long wave does at any shore. The distances are only as good as the land: it is the PaleoDEM's, known every 1° (about 110 km), so a coastal plain is one or two points and its real slope, valleys and ridges are missing; distance goes as one over that slope. Where the water reached the end of the land on its line (another sea, or the 600 km the line is run for) the numbers are lower bounds. ${dry} of the ${driven.length} far lines stayed dry: the shore there rises too steeply in the PaleoDEM for half a metre of water to get onto land. One line knows nothing of water spreading sideways or funnelling up a valley; friction is one value for all land (Manning n = ${ru.settings.manningN}, chosen). The solver is held to two textbook run-up results in the page's tests (a solitary wave on a plane beach, a sine wave on a shelf and beach), both written from memory. On the map above and on the globe, flooded land is drawn ${`<span style="display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;background:${SM.RUNUP_RAMP[0]}"></span>`} to ${`<span style="display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;background:${SM.RUNUP_RAMP[1]}"></span>`} (3 m to 300 m of run-up); the strips' length is the run's, their width is drawn.`;
+    note.innerHTML = `Each cell gives the typical line and, in brackets, the range most lines fall in. <b>How to read it.</b> The heights are the sturdier numbers: on the far coasts the water climbs to about ${amp ? amp.toFixed(1) : '2'} times the height of the wave that arrives, which is what a long wave does at any shore. The distances are only as good as the land: it is the PaleoDEM's, known every 1° (about 110 km), so a coastal plain is one or two points and its real slope, valleys and ridges are missing; distance goes as one over that slope. Where the water reached the end of the land on its line (another sea, or the 600 km the line is run for) the numbers are lower bounds. ${dry} of the ${driven.length} far lines stayed dry: the shore there rises too steeply in the PaleoDEM for half a metre of water to get onto land. One line knows nothing of water spreading sideways or funnelling up a valley; friction is one value for all land (Manning n = ${ru.settings.manningN}, chosen). The solver is held to two textbook run-up results in the page's tests (a solitary wave on a plane beach, a sine wave on a shelf and beach), both written from memory. On the map above, flooded land is drawn ${`<span style="display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;background:${SM.RUNUP_RAMP[0]}"></span>`} to ${`<span style="display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;background:${SM.RUNUP_RAMP[1]}"></span>`} (3 m to 300 m of run-up); the strips' length is the run's, their width is drawn. On the globe the flooded ground round the Gulf is painted darker, and each far line is a dot in the same colours.`;
 }
 function drawTsuProfile(local) {
     const Wd = 900, H = 250, m = { l: 56, r: 12, t: 26, b: 38 }, gap = 34, pw = (Wd - m.l - m.r - gap) / 2, ph = H - m.t - m.b;
@@ -1239,14 +1241,25 @@ function renderStageText() {
     for (const b of $('chx-clock-marks').children) b.dataset.past = Number(b.dataset.t) <= W.t ? '1' : '0';
     const front = (f) => (W.t <= 0 ? '—' : f.done ? 'right round the planet' : kmRound(f.km));
     const rows = [
-        ['Asteroid', W.t <= 0 ? `${fx(st.altitudeKm, 0)} km up · ${fx(Math.hypot(st.east, st.north), 0)} km away along the ground` : st.remaining > 0 ? `${Math.round((1 - st.remaining) * 100)} % consumed` : 'gone — vapour and melt'],
+        ['Asteroid', W.t <= 0 ? `${fx(st.altitudeKm, 0)} km up · ${fx(Math.hypot(st.east, st.north), 0)} km away along the ground` : st.remaining > 0 ? `${Math.round((1 - st.remaining) * 100)} % consumed` : (() => { const left = TL.runs && W.t >= 8 && W.t <= 600 ? RK.asteroidLeftKm(TL, W.t).mostKm : 0; return `gone — vapour and melt${left >= 0.5 ? `. In the published run what is left of it lies on top of the melted rock, up to ${fx(left, 0)} km thick` : ''}`; })()],
         ['Hole', W.t <= 0 ? '—' : `${fx(2 * SM.craterRadiusKm(TL, W.t), 0)} km across · centre ${fx(SM.surfaceHeightKm(TL, 0, W.t), 1)} km`],
         ['Reached so far', W.t <= 0 ? '—' : `debris ${front(fr.debris)} · blast ${front(fr.blast)} · tsunami ${front(fr.tsunami)}`],
         ['Seismic waves', W.t <= 0 ? '—' : (() => { const wf = Q.wavefrontsAt(W.t), r = wf.R; return `P ${front(wf.P)} · S ${front(wf.S)} · surface ${r.orbit === 1 ? kmRound(r.km) : r.orbit === 2 ? 'through the antipode, coming back' : r.orbit === 3 ? 'back past the crater, fading' : 'died away'}`; })()],
     ];
+    // the wall sliding back in and the melt's crust (rock.js)
+    if (TL.runs && W.t > 0) {
+        const sl = RK.slideNow(TL, W.t), m = RK.meltFace(TL, W.t);
+        if (sl.movedKm > 0.5 && !sl.over) rows.push(['Landslide', `the broken edge of the sea floor has slid ${fx(sl.movedKm, 0)} km back into the hole${sl.ms >= 20 ? `, now at about ${Math.round(sl.ms / 10) * 10} m/s (${Math.round(sl.ms * 3.6 / 50) * 50} km/h)` : ''}, in the published run`]);
+        else if (sl.over && local) rows.push(['Landslide', `over: ${fx(sl.movedKm, 0)} km of sea floor slid in, in the published run`]);
+        const K = (x) => (Math.round(x / 50) * 50).toLocaleString('en-US');
+        if (W.t >= 5 && local) rows.push(['Melt', RK.dryShare(TL, W.t) < 0.02 ? `the returning sea has covered it and put out its glow; under a chilled face it is still about ${K(m.bulkK)} K` : m.open > 0.7 ? `about ${K(m.bulkK)} K at its face, torn open faster than it can crust over` : `a crust at about ${K(m.skinK)} K, with ${K(m.bulkK)} K melt showing through ${m.open >= 0.1 ? Math.round(m.open * 100) : (m.open * 100).toFixed(m.open >= 0.01 ? 0 : 1)} % of it`]);
+    }
     // what glows (glow.js): the fireball's temperature, and the heat of thrown-out rock coming back into the air
     const fbNow = SM.fireballState(TL, W.t);
     if (W.t > 0 && fbNow.opacity > 0.02) rows.push(['Fireball', `${fx(2 * fbNow.radiusKm, 0)} km across · about ${(Math.round(GL.fireballTemperatureK(W.t) / 100) * 100).toLocaleString('en-US')} K`]);
+    // the light where the reader looks from (light.js cameraLight, worked out by the stage for its exposure)
+    const days = st0?.air && W.t > 0 ? st0.cameraDays : 1;
+    if (days > 1.2) rows.push(['Light', `${days < 10 ? days.toFixed(1) : Number(days.toPrecision(days < 100 ? 2 : 1)).toLocaleString('en-US')} times full daylight where you are looking from, nearly all of it from the fire; the exposure is closed to match`]);
     const re = W.t > 0 ? GL.reentryPeakAt(W.t) : null;
     if (re && re.wm2 > 500) rows.push(['Falling rock', `heating the sky most ${kmRound(re.rKm)} away: up to ${fx(re.wm2 / 1000, re.wm2 < 10000 ? 1 : 0)} kW/m² at the top of the air, ${fx(re.solar, re.solar < 10 ? 1 : 0)}× full sunlight (an upper bound; the ground got less)`]);
     // where the sea, the hot rock and the air meet (sea-air.js)
@@ -1257,8 +1270,8 @@ function renderStageText() {
     if (rn && rn.rateMmH >= 0.1) rows.push(['Rain', `the steam is coming back down: about ${rn.rateMmH >= 10 ? Math.round(rn.rateMmH).toLocaleString('en-US') : rn.rateMmH.toFixed(1)} mm an hour within ${fx(rn.radiusKm, rn.radiusKm < 10 ? 1 : 0)} km of the column, from a cloud ${fx(2 * cl.radiusKm, 0)} km across and ${fx(cl.baseKm, 0)} km up (all of it taken to fall: an upper bound)`]);
     if (local && W.t > 0) { const u = SA.underVeil(COL.run ?? DUST0, W.t, fr.debris.km, 0); if (u.covered > 0) rows.push(['Sky here', u.light < 0.001 ? 'under the cloud of thrown-out dust: less than 0.1 % of the sunlight gets through (drawn dim, not black)' : `the dust is arriving overhead: ${Math.round(u.light * 100)} % of the sunlight left`]); }
     if (!local) rows.push(['Sky', `${sky.light < 0.001 ? 'less than 0.1' : sky.light < 0.1 ? (sky.light * 100).toFixed(1) : Math.round(sky.light * 100)} % of normal sunlight · ${sky.tempK > -0.05 ? 'no cooling yet' : `${Math.abs(sky.tempK).toFixed(1)} °C colder`}`]);
-    if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km (veil drawn ×${DC.VEIL_HEIGHT_X} higher) · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
-    if (!local) rows.push(['Continents', !st0?.land ? 'hidden' : W.landState === 'loaded' ? 'where the plate model puts them 66 million years ago — continental crust, much of it under shallow sea; pale lines are today\'s coastlines carried back' : W.landState === 'failed' ? 'the 66 Ma map did not load — plain globe' : 'loading the 66 Ma map…']);
+    if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
+    if (!local) rows.push(['Continents', !st0?.land ? 'hidden' : W.landState === 'loaded' ? 'the land and sea floor of 66 million years ago (Scotese & Wright 2018), the map the tsunami was run over; colours and fine coastline are drawn' : W.landState === 'crust' ? 'the elevation map did not load — a plate model\'s continental crust instead, much of it under shallow sea; pale lines are today\'s coastlines carried back' : W.landState === 'failed' ? 'the 66 Ma map did not load — plain globe' : 'loading the 66 Ma map…']);
     $('chx-stage-kv').innerHTML = rows.filter(([, v]) => v !== '—').map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     renderFarKey();
     drawProfile();
@@ -1280,14 +1293,17 @@ function setView(v, { instant = false } = {}) {
     for (const x of $('chx-view').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.v === v));
     W.stage?.fly(v, { instant });
 }
+/** The bytes of a .gz file, unpacked — unless the host already did (it says so by the missing magic number, not by the name). */
+async function gunzip(buf) {
+    const bytes = new Uint8Array(buf);
+    return bytes[0] === 0x1f && bytes[1] === 0x8b ? new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) : bytes;
+}
 // the cut along the asteroid's path: the published run's rock (data/chicxulub/crater-section.*), fetched on the first press
 async function loadSection() {
     if (W.section) return W.section;
     const [head, bin] = await Promise.all([fetch('data/chicxulub/crater-section.json').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
         fetch('data/chicxulub/crater-section.bin.gz').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })]);
-    let bytes = new Uint8Array(bin);
-    if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());   // (a host may already have unpacked it)
-    return (W.section = CR.decodeSection(bytes, head));
+    return (W.section = CR.decodeSection(await gunzip(bin), head));
 }
 /** What the colours on the cut face are; shown only while it is on. */
 function renderCutKey() {
@@ -1329,7 +1345,7 @@ function setStageTime(t, { fromSlider = false } = {}) {
     if (STAND) {
         STAND.setTime(W.t, { playing: W.playing });
         // the far view beside the ground runs on the same clock; what it shows moves slowly, so a few times a second is enough
-        const now = performance.now(); if (!W.playing || now - (W.farAt ?? 0) > 200) { W.farAt = now; W.stage.setTime(W.t); renderFarKey(); }
+        const now = performance.now(); if (!W.playing || now - (W.farAt ?? 0) > 200) { W.farAt = now; W.stage.setTime(W.t); STAND.moment(); renderFarKey(); }
         return;
     }
     W.stage?.setTime(W.t);
@@ -1371,7 +1387,7 @@ async function setStand(on, { place, hour, ask = true } = {}) {
         await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));        // (so the button's words are on the screen first)
         W.mainT = W.t; W.mainFollow = W.follow;
         standKit ??= createStand({ stage: W.stage, canvas: $('chx-stage'), tl: TL, quake: quakeBundle().q, dust: () => COL.run ?? DUST0, low: W.stage.state.airQuality === 'low',
-            hooks: { onLook: () => { if (W.follow) setFollow(false); }, onPlace: (p) => { if (W.playing) setPlaying(false); W.t = -Infinity; $('chx-time').value = 0; W.stage.setYou(p); } } });
+            hooks: { onLook: () => { if (W.follow) setFollow(false); }, hold: () => setPlaying(false), onMoment: (t) => W.stage.setTime(t), onPlace: (p) => { if (W.playing) setPlaying(false); W.t = -Infinity; $('chx-time').value = 0; W.stage.setYou(p); } } });
         $('chx-watch').dataset.stand = '1'; STAND = standKit; window.__chicxulub.stand = standKit;
         if (!W.follow) setFollow(true);
         standKit.enter({ place, hour, ask }); setStageTime(standKit.clock.startS);
@@ -1388,6 +1404,7 @@ $('chx-stand').addEventListener('click', () => setStand(!STAND));
 $('chx-stand-loud').addEventListener('click', async () => { await STAND?.setSound(true); setPlaying(true); });
 $('chx-stand-mute').addEventListener('click', () => { STAND?.setSound(false); setPlaying(true); });
 $('chx-stand-sound').addEventListener('click', () => STAND?.setSound(!STAND.state.sound.on));
+$('chx-rise').addEventListener('click', () => STAND?.rise.press());
 $('chx-stand-next').addEventListener('click', () => { if (STAND) setStageTime(STAND.next()); });
 $('chx-stand-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.t)); });
 $('chx-stand-place').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ place: b.dataset.v }); setStageTime(STAND.clock.startS); });
@@ -1421,15 +1438,22 @@ async function bootStage() {
         const { q, places } = quakeBundle();
         // ?air=0 draws the stage without the sky, the haze and the emission march (the old look: the A/B); ?airq=high|low forces a rung
         const qp = new URLSearchParams(location.search), airq = qp.get('airq');
-        W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); }, quake: q, air: qp.get('air') !== '0', quality: airq === 'high' || airq === 'low' ? airq : null,
+        W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); }, onSettle: () => renderStageText(), quake: q, air: qp.get('air') !== '0', quality: airq === 'high' || airq === 'low' ? airq : null,
             sites: places.filter((p) => p.key === 'deccan' || p.key === 'tanis').map((p) => ({ key: p.key, label: p.key === 'deccan' ? 'Deccan Traps' : 'Tanis', rKm: p.rKm, bearingDeg: p.bearingDeg })) });
         if (COL.run) W.stage.setDust(COL.run);
         W.stage.setOverview($('chx-overview'), { onChange: renderFarKey, onPress: swapViews });
         W.stage.setTime(W.t);
-        // the 66 Ma continents (plate model, baked): a failed load leaves the plain ocean-blue globe and says so
+        // the planet of 66 Ma: the elevation map the tsunami was run over (paleo-globe.js); if it fails, the plate model's crust; if that fails
+        // too, a plain ocean-blue globe — and the readout says which
         W.landState = 'loading';
-        fetch('data/chicxulub/paleo-map-66.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-            .then((j) => { W.stage.setPaleoMap(j); W.landState = 'loaded'; }, (e) => { W.landState = 'failed'; console.warn('[chicxulub] 66 Ma map unavailable:', e?.message ?? e); })
+        const json = (r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)));
+        fetch('data/chicxulub/paleodem-66.json.gz').then(async (r) => (r.ok ? JSON.parse(new TextDecoder().decode(await gunzip(await r.arrayBuffer()))) : Promise.reject(new Error(`HTTP ${r.status}`))))
+            .then((dem) => { W.stage.setPlanet(dem, PG.frameFor(dem, PALEO_SITES.chicxulub.today, PALEO_BEARING_SHIFT_DEG)); W.landState = 'loaded'; })
+            .catch((e) => {
+                console.warn('[chicxulub] 66 Ma elevation map unavailable:', e?.message ?? e);
+                return fetch('data/chicxulub/paleo-map-66.json').then(json).then((j) => { W.stage.setPaleoMap(j); W.landState = 'crust'; });
+            })
+            .catch((e) => { W.landState = 'failed'; console.warn('[chicxulub] 66 Ma map unavailable:', e?.message ?? e); })
             .finally(() => { renderStageText(); window.__chicxulub.landState = W.landState; });
         // the tsunami run across the 66 Ma oceans (baked): a failed load keeps the round estimate on the globe and says so
         loadTsunami().then(() => {
@@ -1437,7 +1461,7 @@ async function bootStage() {
             // every cell's place on the stage's globe: its distance from the crater, and its bearing turned from the run's frame into the stage's
             const n = run.nx * run.ny, dDeg = new Float32Array(n), bDeg = new Float32Array(n), k = run.meta.crater66, turn = PALEO_BEARING_SHIFT_DEG - run.meta.bearingShiftDeg;
             for (let c = 0; c < n; c++) { const [d, b] = azimuthal(run.latS + (Math.floor(c / run.nx) + 0.5) * run.stepDeg, run.lon0 + (c % run.nx + 0.5) * run.stepDeg, k.latDeg, k.lonDeg); dDeg[c] = d; bDeg[c] = b + turn; }
-            W.stage.setTsunami({ nx: run.nx, ny: run.ny, dDeg, bDeg, maxM: run.maxM, arriveS: run.arriveS, depthM: run.depthM, runup: run.runup ? run.runup.sites.map((s) => ({ ...s, b0: s.b0 + turn, b1: s.b1 + turn })) : null });
+            W.stage.setTsunami({ nx: run.nx, ny: run.ny, latS: run.latS, lon0: run.lon0, stepDeg: run.stepDeg, dDeg, bDeg, maxM: run.maxM, arriveS: run.arriveS, depthM: run.depthM, runup: run.runup ? run.runup.sites.map((s) => ({ ...s, b0: s.b0 + turn, b1: s.b1 + turn })) : null });
             renderStageText();
         });
     } catch (err) {

@@ -8,6 +8,7 @@
 | Piece | State |
 |---|---|
 | Evidence table (59 rows, each saying how it was checked — §AC) | built |
+| The planet of 66 Ma (one map for the land and the wave — §AD) | built |
 | Forward scaling: crater, ejecta, quake, fireball, blast, tsunami, iridium | built — coefficients from memory |
 | Backward: impactor posterior, escape hyperbola, orbit family by hour of day | built |
 | Constraint lab: 7 fitted rows, 5 held out, sensitivities, stiff/loose directions | built |
@@ -265,6 +266,126 @@ hour" and "flooded within the first day". The stage draws the sea on the ground'
 stretching up the wall; the grid's winding makes "up" its BACK face, so the water's normal is −y (an up normal
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
+
+### AE. The first minutes in one light — *built 2026-12-28*
+
+Plan 2 of the zoom review. At T+2 min 50 s the scene read muted brown, violet or washed-out pink depending on where the
+camera stood, because the dust's shadow was taken at the camera and the exposure followed the clock. `js/chicxulub/light.js`
+(PURE) → `stage-air.js` (every material, the sky, the haze, the sea's mirror) and `stage.js` (exposure); gate
+`tests/chicxulub-light.mjs` (37) and one test in `tests/chicxulub-page.spec.js`.
+
+- **The light has no camera in it.** What is left of the Sun, the glowing sky and the melt by distance from the crater, plus
+  the fire as an even ball (exact closed form, horizon included). One spot 175 km south of the centre, exposure held open,
+  T+170 s: brightness 142 / 139 / 136 from 80, 240 and 700 km; its red varied ×1.6 before, ×1.05 now.
+- **The fire is as bright as its temperature says.** On level ground it outshines the Sun for 4.2 min at 100 km and 2.4 min at
+  300 km; at T+10 s it is 2.5 times daylight 27,000 km out. The temperatures are still a sketch, so these are too.
+- **The camera** closes for the light where it stands (0.58 of daylight's brightness), follows the fire's colour part of the
+  way, needs a moment (the first instant is white; not with reduced motion) and holds back what would still burn out. In
+  daylight every term is exactly 1: the sea at T−5 s matches the old page to the digit. All display, on the page.
+- **Also redrawn:** the hot tunnel, the billows and the smoke; the fire whole across the horizon (its upper half was at half
+  strength against the sky); the fire in the water as a reflection of the drawn ball, not a smear; the curtain and fragments
+  lit by the fire. The clock and the credit have a dark backing (they were unreadable over a white fire).
+- **Measured cost** (SwiftShader, 640×448, old and new alternated): approach ×1.10, crater T+20 s ×1.35, T+170 s ×1.23, 2 h
+  ×1.00, region ×1.07, planet ×1.15.
+- **Not modelled:** shadows cast in the fire's light, an uneven fireball, light scattered by the smoke onto the ground.
+- **Open:** never seen on a GPU. Next in the review: plan 3 (rock you can believe), plan 4 (one unbroken pull-back).
+
+### AG. One unbroken pull-back, from a person to the planet — *built 2026-12-28*
+
+**Asked for:** "Start plan 4": start beside a person at Tanis or on the Gulf shore and rise to orbit in a single move, all at the same moment.
+
+**The problem.** Two pictures existed: a landscape in metres seen from 1.7 m (§AA) and a planet in kilometres (§AC–AF). Neither can stand
+in for the other, and between them (a few hundred metres to ~100 km) there was nothing.
+
+**Built.** `js/chicxulub/ascent.js` (PURE) → `stage-climb.js` (renderer) → `rise.js` (button, height scale, wheel, drag, captions).
+- *One height*, `u` from 0 (1.7 m) to 1 (17,600 km on a 16:9 picture), even in the logarithm: 27 s up, 17 s down, never more than 1.2 % a frame. The
+  camera moves in the one plane through the place, the crater and the Earth's centre, so it never rolls, and ends over a point
+  halfway between them (at most 60° from the place: India is 132° away).
+- *Hand-over at 70–700 m.* Both pictures are drawn from the same eye with the same lens, horizon and Sun, and one is laid over the other in
+  linear light. The brightness is met there and let go by 60 km (`meetShare`).
+- *The hour on the planet.* The reader chooses the hour, so the planet takes the Sun of that place at that hour (`sunInStage`, the same as
+  `witness.js sunAt` to 1e-5°), through a table of light by the Sun's height that is exactly 1 at the stage's own Sun.
+- *The rock overhead.* `witness.js`'s cloud (the grid that hides the Sun at Tanis) is drawn and marched at its calculated thickness. MEASURED, not
+  chosen: ten minutes in it is an opaque umbrella (τ ≈ 44 over 20° from the crater) with a clear hole over the crater itself, and it hides the
+  Sun from ~80 % of the day side at 19 minutes; an hour in one sees through it. Half of the rock in flight is above 2,500 km at 10 minutes.
+  Its shadow falls on the planet: it reaches Tanis at 300 s on the map and by the direct sum. Before ~2–4 minutes the same material is the
+  stage's glowing plume, so the grains fade in as that goes out (`grainsShown`, display).
+- *The land between* is INVENTED (`stage-climb.js LAND_GLSL`: woods, clearings, rivers, coves, lava steps) and fades as the pixels outgrow it.
+- *The crater's own scene* is laid on the sphere on the climb (`uBend`); flat, its edge stands over the horizon (`setBend(false)`, the control).
+
+**Found on the way.**
+1. The burning sky's picture in the sea was far brighter than the sky itself, because only the sky was rolled off. Both are now.
+2. When the ground scene was curved with the Earth, its sea, one strip 60 km wide, sank 70 m below its own sea bed and the Gulf became
+   sand. The sea lies on rings now, and the browser test looks for blue water.
+3. Pixel directions taken from a matrix that held the camera's position lost their last digits at the horizon and drew it dashed. They come from the
+   camera's rotation alone now.
+
+**Not done.** The sky over the Gulf at 19 minutes is grey with falling beads in the ground scene and clear in the planet's, so it clears as one
+rises through 70–700 m. The fireball is a dome from the ground and a plume from the planet; for two seconds one sees both. Nobody has seen it on
+a real graphics card.
+
+### AF. Rock you can believe — *built 2026-12-28*
+
+**Asked for:** "Start plan 3": crater walls that show the published rock layers, broken blocks, landslides, cooling melt, and an
+asteroid that looks like one.
+
+**What was measured first.** The section raster of the 60° run (§Z) already holds which rock is where. Reading it level line by level line:
+the outside of the standing wall is the old sea floor on 48 of 48; the crust stands behind it; the skin facing the hole is melt only on
+the side the asteroid was heading for (10 of 13) and smeared sea-floor rock on the side it came from (23 of 23) — the first draft of
+the page said "melt" for both and the gate caught it. The movie draws the asteroid in the crust's own grey; the grey between the melt
+and the sky adds up to 53 → 23 % of the asteroid's own volume at 15–30 s, which is why it is read as what is left of it.
+
+**The landslide is the run's.** The inner edge of the sea-floor rock (one piece with the undisturbed layer) goes out to 44.9 km and comes
+back to 27.6 on the uprange side: 17.3 km in 2½ minutes, at up to 213 m/s over 20 s; 12 km on the other side. It ends under the peak ring.
+
+**Built.** `scripts/build-chicxulub-surface-rock.mjs` (`--check`) → `js/chicxulub/rock-data.js` (derived, 28 KB) → `js/chicxulub/rock.js` (PURE:
+`groundRock`, `wallSlide`, `slideNow`, `meltFace`, `slideBlocks`, `flyingBlocks`, `asteroidMap`) → `js/chicxulub/stage-rock.js` (renderer).
+- *Walls*: four rock shares per vertex; in the shader noise decides which rock a pixel is, in proportion to its share. The pattern is
+  carried with the sliding edge and climbs the wall by its own length (`climb`), so it does not smear on a cliff.
+- *Melt*: a half-space skin (ε σ T⁴ = k ΔT / √(π κ age)), whose age is renewed as the floor moves (d age/dt = 1 − age·v/L). Checked against a
+  stepped conducting column to 5 %. It reproduces the glow the page used to sketch to 9 % for the first eight minutes; `light.js meltAt` uses it now.
+- *Blocks*: 1 900 (800 without a graphics card). Those on the slide go where the run's rock goes; those in the air fly `ejectaFragments`' arcs.
+- *Asteroid*: an invented relief map (260 craters, N ∝ width⁻²).
+
+**Found on the way.**
+1. three.js keys compiled programs by the patch function's text, and `applyAir`'s is the same for every material: the asteroid was drawn with
+   the PLANET's shader from §AD on, so it had neither relief nor its glowing front. `applyAir` now sets `customProgramCacheKey`.
+2. The air-blast band was drawn inside the hole, as a glassy ring; it starts outside it now.
+3. three's `computeVertexNormals` and a hole lookup per sea point were most of each step of the clock. With both replaced, a step costs less than
+   before this change (58 → 33 ms at 60 s, 37 → 25 ms at 150 s on the build machine), although it does more.
+4. The melt went on glowing, and lighting the bowl, under the sea that had come back over it (seen when a browser test that took "brighter than
+   the bare floor" for steam failed: the bare floor is brighter now). `rock.js dryShare` puts the glow out as the sheet crosses the floor
+   (468 s, for ~10 minutes) and no point under water glows.
+
+**Not done.** The run's rock is one slice, so nothing here knows how the wall differs round the circle beyond its two ends. The blocks do not
+collide or pile up. Dust off the landslide is not drawn. Nobody has seen it on a real graphics card.
+
+### AD. The planet of 66 Ma, one map for the land and the wave — *built 2026-12-27*
+
+Plan 1 of the zoom review (pictures at ten distances; the weakest were 1,000 km and out). `js/chicxulub/paleo-globe.js`
+(PURE) → `PLANET_GLSL` in the globe's own material and the local sea's; gate `tests/chicxulub-globe.mjs` (29) and two
+tests in `tests/chicxulub-page.spec.js`.
+
+- **The bug under it.** The wave was run over Scotese & Wright's PaleoDEM and drawn over Müller et al.'s continental
+  crust: 14.1 % of the sea it crossed lay under a drawn continent (the gate's control). Now 99.9 % of it is drawn as sea.
+- **The authors' 0.2° grid was fetched and MEASURED OUT**: 193 m rms from the 1° grid, different along nearly every
+  coast. The 1° grid (60 KB, replacing 382 KB of crust polygons on the page) is read through a cubic B-spline;
+  Catmull–Rom, which keeps every node, broke a diagonal trench in Mexico into a chain of round lakes.
+- **Two plate models.** A mark on the globe stands where the MAP's model puts it (`placesOn`): the page's own has the
+  Deccan 407 km away, under 1.3 km of this map's sea, and Tanis 82 km away. Distances and arrival times are unchanged.
+- **The join.** The map has ~270 m of land at the crater. The local sea floor holds to 2.5° and gives way by 5°
+  (tsunami.js `JOIN`, as in the run); the local disc's ground fades out over 320–375 km and its sea over 370–450 km —
+  both at once let the dark sea floor through as a ring.
+- **The wave** is painted from the run's arrival times, land cells filled from their sea neighbours first (unfilled,
+  2,637 coastal cells read "never"). **Flooded land** is painted by bearing from the run-up lines (near) and dotted
+  (far), and fades after each run's last hour: the marks used to stand for ever, ten years on.
+- **Labels**: none for a place over the horizon; the less important of two that overlap is left out.
+- **The dust** at its own height (it was ×20), its opacity following the slant of the line of sight.
+- **Cost** on a software renderer (1000×700, `airq=low`, main's own hook aimed at the planet first — un-aimed it timed an
+  empty frame at 21 ms): planet 114 ms against 110, two hours in 130 against 149, region 434 against 367, crater 585
+  against 551. The mesh was part of it: 160×100 segments, not 256×160.
+- Left over: sites' glow and the P/S/surface rings use Müller distances, so at the Deccan a ring and the mark are up
+  to 400 km apart; vegetation, ice and clouds are not drawn; the look is unchecked on a real graphics card.
 
 ### AC. The evidence table, checked against the papers — *built 2026-12-27*
 

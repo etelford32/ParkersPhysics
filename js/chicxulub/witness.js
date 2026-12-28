@@ -215,7 +215,7 @@ export function debrisCloud({ grainMm = CLOUD.grainMm, kgM2 = GL.LAYER_KG_M2, el
         for (let k = 1; k <= n; k++) { const u = k / n, s1 = far * u * u * u, m = (s + s1) / 2; sum += density(p[0] + d[0] * m, p[1] + d[1] * m, p[2] + d[2] * m) * (s1 - s); s = s1; }
         return sum * kap;
     };
-    const api = { at, where, density, tau, paths, totalKg: total, kap, get aloftKg() { return S.aloftKg; }, get t() { return S.t; },
+    const api = { at, where, density, tau, paths, totalKg: total, kap, grid: { D, NT, NH, H0, AH }, get aloftKg() { return S.aloftKg; }, get t() { return S.t; },
         massOnGrid() { let m = 0; for (let k = 0; k < D.length; k++) m += D[k] * vol[k]; return m; } };
     return api;
 }
