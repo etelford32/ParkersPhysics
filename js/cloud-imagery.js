@@ -40,6 +40,16 @@
  *     ships it to telemetry (kind 'data_pipeline'). When this pipeline
  *     misbehaves in the field, that event is the evidence — keep it.
  *
+ *   • BY DAY THE VISIBLE PICTURE IS ADDED (js/vis-cloud.js, 2026-12-28): each
+ *     disc's red-band frame of the same minute, judged against the clear ground
+ *     there (NASA's daily albedo) — infrared alone misses the low sheets. Over
+ *     sea the infrared is judged against NASA's daily sea temperature.
+ *   • Africa, Europe and the Indian Ocean come from NOAA's hourly composite
+ *     through our own /api/imagery/gmgsi (js/gmgsi.js); the polar passes keep
+ *     the poles and its holes, and stand in when it is down.
+ *   • Everything but the texture runs in a worker (js/cloud-mosaic-worker.js),
+ *     inline when there is none.
+ *
  * Public API (unchanged shape, plus `timestampMs`, `regionTimes`,
  * `oldestTimestampMs` + `diag`):
  *   fetchCloudImagery(THREE, opts?) → Promise<{
@@ -63,10 +73,13 @@
 
 import {
     productKind, MosaicAccumulator, gibsTimeCandidates, toUtcDate, isBlankFrame,
-    discCoversBounds, discOwnsBounds,
+    discCoversBounds, discOwnsBounds, GLOBAL_BOUNDS,
 } from './cloud-mosaic-core.js';
 import { discAges } from './cloud-time.js';
-import { lookWeight, passTimeMs } from './ir-brightness.js';
+import { lookWeight, passTimeMs, buildSeaTemp, REF } from './ir-brightness.js';
+import { visCodingOf, looksVisible, buildGround, visibleFolder } from './vis-cloud.js';
+import { COMPOSITE, compositeHours, hourMs } from './gmgsi.js';
+import { subSolarPoint } from './sun-altitude.js';
 
 const GIBS_BASE = 'https://wvs.earthdata.nasa.gov/api/v1/snapshot';
 
@@ -80,24 +93,25 @@ const GIBS_BASE = 'https://wvs.earthdata.nasa.gov/api/v1/snapshot';
 // and thin haze both saturate — and Asia, Africa, Europe and the poles had no
 // observation at all and were drawn from invented cover. GIBS publishes no
 // Meteosat layer; Africa, Europe and the Indian Ocean come from VIIRS below.
-// Infrared leads: it is the same measurement by day and by night.
+// Infrared leads: it is the same measurement by day and by night. `visible` is
+// the red band of the same satellite, used where the Sun is up.
 const GEO_REGIONS = [
     {
-        name: 'GOES-East',
+        name: 'GOES-East', visible: 'GOES-East_ABI_Band2_Red_Visible_1km',
         layers: [
             { id: 'GOES-East_ABI_Band13_Clean_Infrared', subLon: -75.2 },
             { id: 'GOES-East_ABI_GeoColor',              subLon: -75.2 },
         ],
     },
     {
-        name: 'GOES-West',
+        name: 'GOES-West', visible: 'GOES-West_ABI_Band2_Red_Visible_1km',
         layers: [
             { id: 'GOES-West_ABI_Band13_Clean_Infrared', subLon: -137.2 },
             { id: 'GOES-West_ABI_GeoColor',              subLon: -137.2 },
         ],
     },
     {
-        name: 'Himawari',
+        name: 'Himawari', visible: 'Himawari_AHI_Band3_Red_Visible_1km',
         layers: [
             { id: 'Himawari_AHI_Band13_Clean_Infrared',  subLon: 140.7 },
         ],
@@ -109,6 +123,13 @@ const GEO_REGIONS = [
 // is drawn from its newest look, so nothing is older than about half a day plus the
 // hours GIBS needs to publish.
 const IR_FILL = { day: 'VIIRS_NOAA20_Brightness_Temp_BandI5_Day', night: 'VIIRS_NOAA20_Brightness_Temp_BandI5_Night' };
+
+// What clear ground looks like today: how bright the land is, how warm the sea.
+// Both are a day or so behind, which is nothing for ground.
+const GROUND_LAYERS = { albedo: 'MODIS_Combined_L3_Black_Sky_Albedo_Daily', sea: 'GHRSST_L4_MUR25_Sea_Surface_Temperature' };
+const GROUND_W = 2048, SEA_W = 1024;
+const WATER_URL = new URL('../assets/earth/water-2k.webp', import.meta.url).href;
+const COMPOSITE_ROUTE = '/api/imagery/gmgsi', COMPOSITE_TIMEOUT_MS = 15_000;
 
 // Cloud optical thickness, only if no infrared fill loads at all. Transparent
 // = "no cloud retrieved", which the normalizer treats as observed-clear at
@@ -134,6 +155,8 @@ const IMG_TIMEOUT_MS = 20000;
 // 2048×1024 images is ~10M pixel visits; chunking keeps the main thread
 // responsive during the 10-minute refresh instead of freezing a frame.
 const CHUNK_ROWS = 128;
+/** The infrared is 2 km at best and read at 2048; only the visible picture gains from a wider mosaic. */
+const IR_WIDTH = 2048;
 
 function buildSnapshotUrl(time, layer, width, height, bbox = '-90,-180,90,180') {
     // PNG preserves the alpha channel GIBS uses to flag no-data pixels.
@@ -152,19 +175,23 @@ function buildSnapshotUrl(time, layer, width, height, bbox = '-90,-180,90,180') 
     return `${GIBS_BASE}?${p.toString()}`;
 }
 
-/** Load a cross-origin image → HTMLImageElement promise. Resolves null on failure. */
-function loadImage(url) {
-    return new Promise(resolve => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        const to = setTimeout(() => {
-            img.src = '';
-            resolve(null);
-        }, IMG_TIMEOUT_MS);
-        img.onload  = () => { clearTimeout(to); resolve(img); };
-        img.onerror = () => { clearTimeout(to); resolve(null); };
-        img.src = url;
-    });
+const canvasOf = (w, h) => {
+    if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
+};
+
+/** Load an image, here or in a worker. Resolves null on failure; `say.status` then tells a 404 from an outage. */
+async function loadImage(url, timeoutMs = IMG_TIMEOUT_MS, say = null) {
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), timeoutMs);
+    try {
+        const r = await fetch(url, { signal: stop.signal });
+        if (say) say.status = r.status;
+        if (!r.ok) return null;
+        const blob = await r.blob();
+        // Untouched values: no colour management, no multiplying by alpha.
+        try { return await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
+        catch { return await createImageBitmap(blob); }
+    } catch { return null; } finally { clearTimeout(t); }
 }
 
 // Thumbnail readback for the blank-200 check: 256×128 is 32k pixels, cheap
@@ -173,17 +200,15 @@ function loadImage(url) {
 // disc into alpha 0, and a fully transparent PNG stays fully transparent.
 const BLANK_PROBE_W = 256, BLANK_PROBE_H = 128;
 let _blankProbe = null;
-function isBlankSnapshot(image) {
+/** `visible`: also refuse a picture that is not grey (the service answering with something else). */
+function isBlankSnapshot(image, visible = false) {
     try {
-        if (!_blankProbe) {
-            _blankProbe = document.createElement('canvas');
-            _blankProbe.width = BLANK_PROBE_W;
-            _blankProbe.height = BLANK_PROBE_H;
-        }
+        _blankProbe ??= canvasOf(BLANK_PROBE_W, BLANK_PROBE_H);
         const ctx = _blankProbe.getContext('2d', { willReadFrequently: true });
         ctx.clearRect(0, 0, BLANK_PROBE_W, BLANK_PROBE_H);
         ctx.drawImage(image, 0, 0, BLANK_PROBE_W, BLANK_PROBE_H);
-        return isBlankFrame(ctx.getImageData(0, 0, BLANK_PROBE_W, BLANK_PROBE_H).data);
+        const px = ctx.getImageData(0, 0, BLANK_PROBE_W, BLANK_PROBE_H).data;
+        return isBlankFrame(px) || (visible && !looksVisible(px));
     } catch {
         // A tainted or unreadable canvas cannot prove blankness — treat the
         // frame as a hit, exactly the pre-check behaviour.
@@ -203,7 +228,7 @@ async function loadFirstCandidate(candidates, width, height, diag, regionName) {
         const url = buildSnapshotUrl(cand.time, cand.layerId, width, height);
         const t0  = performance.now();
         const image = await loadImage(url);
-        const blank = !!image && isBlankSnapshot(image);
+        const blank = !!image && isBlankSnapshot(image, !!visCodingOf(cand.layerId));
         const ms  = Math.round(performance.now() - t0);
         diag.attempts.push({
             region: regionName,
@@ -268,14 +293,100 @@ function dailyCandidates(layerIds, baseDate) {
 let _scratch = null;
 function readPixels(image, width, height) {
     if (!_scratch || _scratch.width < width || _scratch.height < height) {
-        _scratch = document.createElement('canvas');
-        _scratch.width  = width;
-        _scratch.height = height;
+        _scratch = canvasOf(width, height);
     }
     const ctx = _scratch.getContext('2d', { willReadFrequently: true });
     ctx.clearRect(0, 0, width, height);
     ctx.drawImage(image, 0, 0, width, height);
     return ctx.getImageData(0, 0, width, height).data;
+}
+
+/** The image as if it were W×H, a band of rows at a time — a 4096-wide picture whole is 33 MB. */
+function rowReader(image, W, H) {
+    const c = canvasOf(W, CHUNK_ROWS), ctx = c.getContext('2d', { willReadFrequently: true });
+    return (j0, j1) => {
+        const n = j1 - j0;
+        ctx.clearRect(0, 0, W, n);
+        ctx.drawImage(image, 0, (j0 * image.height) / H, image.width, (n * image.height) / H, 0, 0, W, n);
+        return ctx.getImageData(0, 0, W, n).data;
+    };
+}
+
+// ── The ground under the cloud ───────────────────────────────────────────────
+let _ground = null;          // { key, promise } — one a day
+/** { ground, sea, dates } for the day of `baseMs`; either may be null when its picture did not load. */
+function loadGround(baseMs, diag) {
+    const key = toUtcDate(baseMs);
+    if (_ground?.key === key) return _ground.promise;
+    const daily = (id) => [1, 2, 3, 4, 5].map((back) => ({ layerId: id, time: toUtcDate(baseMs - back * 86_400_000) }));
+    const promise = (async () => {
+        const [water, albedo, sea] = await Promise.all([
+            loadImage(WATER_URL),
+            loadFirstCandidate(daily(GROUND_LAYERS.albedo), GROUND_W, GROUND_W / 2, diag, 'Ground brightness'),
+            loadFirstCandidate(daily(GROUND_LAYERS.sea), SEA_W, SEA_W / 2, diag, 'Sea temperature'),
+        ]);
+        const read = (im, w) => Uint8ClampedArray.from(readPixels(im, w, w / 2));
+        return {
+            ground: water ? buildGround(albedo ? read(albedo.image, GROUND_W) : null, read(water, GROUND_W), GROUND_W, GROUND_W / 2) : null,
+            sea: sea ? buildSeaTemp(read(sea.image, SEA_W), SEA_W, SEA_W / 2) : null,
+            dates: { albedo: albedo?.time ?? null, sea: sea?.time ?? null },
+        };
+    })();
+    _ground = { key, promise };
+    // A failed day is asked for again next time.
+    promise.then((g) => { if (!g.ground || !g.sea) _ground = null; }, () => { _ground = null; });
+    return promise;
+}
+
+/** NOAA's composite for the hour at or before `baseMs`: { image, hour, timestampMs } or null. */
+async function loadComposite(baseMs, explicit, diag) {
+    const until = performance.now() + COMPOSITE_TIMEOUT_MS;
+    for (const hour of compositeHours(baseMs, explicit)) {
+        const t0 = performance.now(), say = {};
+        const image = await loadImage(new URL(`${COMPOSITE_ROUTE}?t=${hour}`, self.location.origin).href, Math.max(1, until - t0), say);
+        const ok = !!image && !isBlankSnapshot(image);
+        diag.attempts.push({ region: 'NOAA composite', layer: 'GMGSI', time: hour, ms: Math.round(performance.now() - t0), ok });
+        if (ok) return { image, hour, timestampMs: hourMs(hour) };
+        // Only "not published yet" is worth an older hour; an outage must not hold up the other clouds.
+        if (say.status !== 404 && say.status !== 200) return null;
+    }
+    return null;
+}
+
+/** Can this satellite see enough daylight for its visible picture to be worth fetching? */
+function sunReaches(subLon, whenMs) {
+    const d = Math.abs(((subLon - subSolarPoint(new Date(whenMs)).lon + 540) % 360) - 180);
+    return d < 135;
+}
+/** The disc's visible frame: the infrared's own minute, or up to 30 minutes before it. */
+function loadVisible(region, hit, width, height, diag) {
+    if (!region.visible || !Number.isFinite(hit?.timestampMs) || !sunReaches(hit.subLon, hit.timestampMs)) return null;
+    const cands = [0, 10, 20, 30].map((back) => {
+        const ms = hit.timestampMs - back * 60_000;
+        return { layerId: region.visible, subLon: hit.subLon, time: new Date(ms).toISOString().slice(0, 19) + 'Z', timestampMs: ms };
+    });
+    return loadFirstCandidate(cands, width, height, diag, `${region.name} visible`);
+}
+
+/** 2 m temperature as a small grid (what a worker can be sent) and back to a function. */
+export function surfaceToGrid(surfaceK) {
+    if (!surfaceK) return null;
+    const { cols, rows } = REF, g = new Float32Array(cols * rows);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        g[j * cols + i] = surfaceK(90 - ((j + 0.5) * 180) / rows, -180 + ((i + 0.5) * 360) / cols) ?? NaN;
+    }
+    return g;
+}
+export function surfaceFromGrid(g) {
+    if (!g) return null;
+    const { cols, rows } = REF;
+    return (lat, lon) => {
+        const x = ((lon + 180) / 360) * cols - 0.5, y = Math.min(rows - 1, Math.max(0, ((90 - lat) / 180) * rows - 0.5));
+        const xf = Math.floor(x + 1e-6), y0 = Math.floor(y + 1e-6), fx = Math.max(0, x - xf), fy = Math.max(0, y - y0);
+        const a = ((xf % cols) + cols) % cols, b = (a + 1) % cols, y1 = Math.min(rows - 1, y0 + 1);
+        const v = (g[y0 * cols + a] * (1 - fx) + g[y0 * cols + b] * fx) * (1 - fy) + (g[y1 * cols + a] * (1 - fx) + g[y1 * cols + b] * fx) * fy;
+        return Number.isFinite(v) ? v : null;
+    };
 }
 
 /**
@@ -338,7 +449,7 @@ function ageMinutes(timestampMs, now) {
 
 /** Every GIBS layer this module asks for (tests/ir-brightness.mjs holds them to NASA's own list). */
 export const REQUESTED_LAYERS = Object.freeze([
-    ...GEO_REGIONS.flatMap((r) => r.layers.map((l) => l.id)), ...Object.values(IR_FILL), ...POLAR_LAYERS, ...MODIS_FALLBACK_LAYERS,
+    ...GEO_REGIONS.flatMap((r) => [...r.layers.map((l) => l.id), r.visible]), ...Object.values(GROUND_LAYERS), ...Object.values(IR_FILL), ...POLAR_LAYERS, ...MODIS_FALLBACK_LAYERS,
 ]);
 
 /** The VIIRS composites that can hold a look at or before `baseMs`. */
@@ -355,9 +466,10 @@ const fillLookW = (f, baseMs, live) => (lon) => lookWeight(passTimeMs(f.time, f.
 
 // ── Geostationary mosaic ─────────────────────────────────────────────────────
 
-async function fetchGeostationaryMosaic(THREE, opts, diag) {
-    const width  = Math.min(4096, Math.max(512, opts.width ?? DEFAULT_WIDTH));
-    const height = opts.height ?? (width / 2 | 0);
+/** Everything up to the texture; no THREE, so it runs in a worker. */
+async function buildMosaic(opts, diag) {
+    const outW = Math.min(4096, Math.max(512, opts.width ?? DEFAULT_WIDTH)), outH = opts.height ?? (outW / 2 | 0);
+    const width = Math.min(outW, IR_WIDTH), height = outW === width ? outH : (width / 2 | 0);
     // An explicit `timestampMs` (the time scrubber) is a request for THAT
     // instant; `date` / nothing means "the freshest frame there is".
     const explicit = Number.isFinite(opts.timestampMs);
@@ -365,18 +477,22 @@ async function fetchGeostationaryMosaic(THREE, opts, diag) {
     const now    = base.getTime();
     diag.requestedMs = explicit ? opts.timestampMs : null;
 
+    const wantVisible = opts.visible !== false;
+    const compositePromise = loadComposite(now, explicit, diag);
+    const groundPromise = loadGround(now, diag);
     const fillPromise = Promise.all(irFillCandidates(now).map((f) =>
         loadFirstCandidate([{ ...f, subLon: null, timestampMs: null }], width, height, diag, `VIIRS ${f.half}`)));
     const regionResults = await Promise.all(GEO_REGIONS.map(region =>
         loadFirstCandidate(geoCandidates(region, base, explicit), width, height, diag, region.name)
-            .then(hit => hit ? { region, ...hit } : null)
+            .then(async hit => hit ? { region, ...hit, vis: wantVisible ? await loadVisible(region, hit, outW, outH, diag) : null } : null)
     ));
+    const [composite, under] = [await compositePromise, await groundPromise];
     const irFills = (await fillPromise).filter(Boolean);
-    const polarHit = irFills.length ? null : await loadFirstCandidate(
+    const polarHit = irFills.length || composite ? null : await loadFirstCandidate(
         dailyCandidates(POLAR_LAYERS, base), width, height, diag, 'Polar');
 
     const successful = regionResults.filter(Boolean);
-    if (successful.length < 2 && !polarHit && !irFills.length) {
+    if (successful.length < 2 && !polarHit && !irFills.length && !composite) {
         // One lone disc leaves three quarters of the globe procedural —
         // the MODIS fallback reads better. Caller decides.
         return null;
@@ -401,12 +517,40 @@ async function fetchGeostationaryMosaic(THREE, opts, diag) {
     }
     for (const f of irFills) await accumulateRegion(acc, f, 'fill', width, height, 0, fillLookW(f, now, !explicit));
     if (polarHit) await accumulateRegion(acc, polarHit, 'fill', width, height);
+    let compRGB = null;
+    if (composite) {
+        compRGB = Uint8ClampedArray.from(readPixels(composite.image, width, height));
+        const age = ages.newestMs == null ? 0 : (ages.newestMs - composite.timestampMs) / 60_000;
+        acc.addCompositeRows(compRGB, 0, height, age);
+        diag.regions.push({ name: 'NOAA composite', layer: 'GMGSI', time: composite.hour, ageMin: ageMinutes(composite.timestampMs, now), behindNewestMin: Math.round(age) });
+    }
     const newestFill = irFills[0] ?? polarHit;
     if (newestFill) diag.polar = { layer: shortLayerId(newestFill.layerId), date: newestFill.time };
 
     const t0 = performance.now();
-    const { data, stats, clearSky } = acc.finalize(null, { surfaceK: opts.surfaceK ?? null, whenMs: now });
+    const surfaceK = opts.surfaceK ?? null;
+    let { data, stats, clearSky } = acc.finalize(null, { surfaceK, seaTemp: under.sea, whenMs: now });
+    let visibleShare = 0;
+    if (wantVisible && under.ground && (successful.some(s => s.vis) || compRGB)) {
+        const folded = new Uint8ClampedArray(outW * outH * 4);
+        const folder = visibleFolder({
+            out: folded, W: outW, H: outH, ir: { data, w: width, h: height }, bounds: GLOBAL_BOUNDS, ground: under.ground, sea: under.sea, surfaceK,
+            discs: successful.map(s => ({ subLon: s.subLon, timeMs: s.vis?.timestampMs ?? null, coding: s.vis ? visCodingOf(s.vis.layerId) : null, rows: s.vis ? rowReader(s.vis.image, outW, outH) : null })),
+            fill: composite ? { rows: rowReader(composite.image, outW, outH), timeMs: composite.timestampMs, subLons: COMPOSITE.satLons } : null,
+        });
+        for (let j = 0; j < outH; j += CHUNK_ROWS) {
+            folder.rows(j, Math.min(outH, j + CHUNK_ROWS));
+            await new Promise(r => setTimeout(r, 0));
+        }
+        data = folded;
+        ({ visibleShare } = folder.stats());
+    }
+    const dataW = data.length === outW * outH * 4 ? outW : width, dataH = dataW === outW ? outH : height;
+    for (const h of [...successful, ...successful.map(s => s.vis), ...irFills, polarHit, composite]) h?.image?.close?.();
     diag.composite = {
+        width:          dataW,
+        visibleShare:   Number(visibleShare.toFixed(3)),
+        ground:         under.dates,
         clearSky:       stats.clearSkyBasis,
         coverage:       Number(stats.coverage.toFixed(3)),
         meanCloudiness: Number(stats.meanCloudiness.toFixed(3)),
@@ -416,7 +560,7 @@ async function fetchGeostationaryMosaic(THREE, opts, diag) {
     };
 
     return {
-        texture:     makeTexture(THREE, data, width, height),
+        data, width: dataW, height: dataH,
         // What this frame IS, per source — the regional window (Tier B,
         // fetchRegionalCloudImagery) re-asks for exactly these layers at
         // exactly these times, so the two can never show different instants.
@@ -427,7 +571,10 @@ async function fetchGeostationaryMosaic(THREE, opts, diag) {
             time:        s.time,
             timestampMs: s.timestampMs ?? null,
             ageMin:      ages.discs.find(d => d.name === s.region.name)?.ageMin ?? 0,
+            visible:     s.vis ? { layerId: s.vis.layerId, time: s.vis.time, timestampMs: s.vis.timestampMs } : null,
         })),
+        composite:   composite ? { hour: composite.hour, timestampMs: composite.timestampMs,
+            ageMin: ages.newestMs == null ? 0 : (ages.newestMs - composite.timestampMs) / 60_000 } : null,
         fills:       irFills.length ? irFills.map((f) => ({ layerId: f.layerId, time: f.time, half: f.half }))
                          : polarHit ? [{ layerId: polarHit.layerId, time: polarHit.time }] : [],
         clearSky,                        // the regional window must judge cloud against the SAME ground
@@ -439,7 +586,8 @@ async function fetchGeostationaryMosaic(THREE, opts, diag) {
         regionTimes,
         oldestTimestampMs: ages.oldest?.timestampMs ?? ages.newestMs,
         requestedMs: explicit ? opts.timestampMs : null,
-        layers:      successful.map(s => `${s.region.name}=${s.layerId}`)
+        layers:      successful.flatMap(s => [`${s.region.name}=${s.layerId}`, ...(s.vis ? [`${s.region.name} by day=${s.vis.layerId}`] : [])])
+                        .concat(composite ? [`Africa, Europe, Indian Ocean=NOAA GMGSI ${composite.hour}Z`] : [])
                         .concat(newestFill ? [`Polar=${newestFill.layerId}`] : []),
         regions:     successful.map(s => s.region.name),
         polar:       !!newestFill,
@@ -450,7 +598,7 @@ async function fetchGeostationaryMosaic(THREE, opts, diag) {
 
 // ── Single-layer MODIS fallback ──────────────────────────────────────────────
 
-async function fetchSingleLayerFallback(THREE, opts, diag) {
+async function buildSingleLayer(opts, diag) {
     const width  = Math.min(4096, Math.max(512, opts.width ?? DEFAULT_WIDTH));
     const height = opts.height ?? (width / 2 | 0);
     const base   = opts.date ?? new Date();
@@ -475,8 +623,9 @@ async function fetchSingleLayerFallback(THREE, opts, diag) {
     };
 
     return {
-        texture:     makeTexture(THREE, data, width, height),
+        data, width, height,
         discs:       [],
+        composite:   null,
         fills:       [{ layerId: hit.layerId, time: hit.time }],
         clearSky,
         whenMs:      base.getTime(),
@@ -498,30 +647,22 @@ async function fetchSingleLayerFallback(THREE, opts, diag) {
 /**
  * The same snapshots as the global frame, cropped to a regional box at the
  * instrument's resolution (plan from cloud-mosaic-core planRegionalDetail).
- * `discs` / `fills` / `clearSky` are the GLOBAL result's own: the window re-asks
- * for those layers at those times and folds them through the same decode and
- * compositor with the same per-disc ages, so it is a finer sample of the
- * frame on screen, never a different one. A disc whose feather cannot reach
- * the box is not fetched; the polar fill unless one disc owns the box.
- * Resolves null when nothing loaded or `isStale()` says the plan was
- * superseded mid-flight (images cannot be cancelled, results can be dropped).
- *
- * @param {object} THREE
- * @param {{ plan:object, discs:Array, fills:Array, clearSky:object|null, whenMs:number, live:boolean, isStale?:()=>boolean }} o
+ * `discs` / `fills` / `composite` / `clearSky` are the GLOBAL result's own: the
+ * window re-asks for those layers at those times and folds them through the
+ * same decode and compositor with the same per-disc ages, so it is a finer
+ * sample of the frame on screen, never a different one. A disc whose feather
+ * cannot reach the box is not fetched; the fills unless one disc owns the box.
+ * Returns { data: null } when nothing loaded.
  */
-export async function fetchRegionalCloudImagery(THREE, { plan, discs = [], fills = [], clearSky = null, whenMs = Date.now(), live = true, isStale = () => false }) {
-    if (!plan) return null;
-    const t0 = performance.now();
+async function buildRegional({ plan, discs = [], fills = [], composite = null, clearSky = null, whenMs = Date.now(), live = true, surfaceK = null, visible = true }, diag) {
     const { width, height, bounds } = plan;
     const latMax = bounds.latMin + bounds.latSpan;
-    const diag = { v: 1, mode: 'regional', key: plan.key, attempts: [], used: [], ms: 0 };
+    const tick = () => new Promise(r => setTimeout(r, 0));
 
     // One image per source, stitched from the plan's segments (two when the
     // box straddles the antimeridian — a BBOX cannot run past ±180°).
     const loadSource = async (name, layerId, time) => {
-        const canvas = document.createElement('canvas');
-        canvas.width = width; canvas.height = height;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const ctx = canvasOf(width, height).getContext('2d', { willReadFrequently: true });
         for (const seg of plan.segments) {
             const bbox = `${bounds.latMin},${seg.lonMin},${latMax},${seg.lonMax}`;
             const url  = buildSnapshotUrl(time, layerId, seg.w, height, bbox);
@@ -537,46 +678,91 @@ export async function fetchRegionalCloudImagery(THREE, { plan, discs = [], fills
         let r = 0, a = 0, m = 0;
         for (let o = 0; o < rgba.length; o += 4 * 101) { r += rgba[o]; a += rgba[o + 3]; m++; }
         (diag.srcStats ??= {})[name] = { meanR: Math.round(r / m), meanA: Math.round(a / m) };
-        return isBlankFrame(rgba, { stride: 16 }) ? null : rgba;
+        return isBlankFrame(rgba, { stride: 16 }) || (visCodingOf(layerId) && !looksVisible(rgba, 16)) ? null : rgba;
+    };
+    // NOAA's composite has no finer version: the window is cut out of the hour already in use.
+    const cutComposite = async () => {
+        const img = await loadImage(new URL(`${COMPOSITE_ROUTE}?t=${composite.hour}`, self.location.origin).href, COMPOSITE_TIMEOUT_MS);
+        if (!img) return null;
+        const ctx = canvasOf(width, height).getContext('2d', { willReadFrequently: true });
+        for (const seg of plan.segments) {
+            const kx = img.width / 360, ky = img.height / 180;
+            ctx.drawImage(img, (seg.lonMin + 180) * kx, (90 - latMax) * ky, (seg.lonMax - seg.lonMin) * kx, bounds.latSpan * ky, seg.x0, 0, seg.w, height);
+        }
+        return ctx.getImageData(0, 0, width, height).data;
     };
 
     const wanted = discs.filter(d => discCoversBounds(bounds, d.subLon));
-    const jobs = wanted.map(d => loadSource(d.name, d.layerId, d.time).then(rgba => rgba && { d, rgba }));
-    // The discs' feather is only fully opaque near their centres; the fill
-    // shows through everywhere else, so it is needed unless a disc owns the box.
     const covered = wanted.some(d => discOwnsBounds(bounds, d.subLon));
-    const fillJobs = covered ? [] : fills.map(f => loadSource(`Polar ${f.half ?? ''} ${f.time}`, f.layerId, f.time).then(rgba => rgba && { f, rgba }));
-    const [hits, fillHits] = await Promise.all([Promise.all(jobs), Promise.all(fillJobs)]);
-    if (isStale()) return null;
-    const got = hits.filter(Boolean);
-    const gotFills = fillHits.filter(Boolean);
-    if (!got.length && !gotFills.length) { diag.ms = Math.round(performance.now() - t0); return { texture: null, diag }; }
+    const [hits, fillHits, comp, under] = await Promise.all([
+        Promise.all(wanted.map(async (d) => {
+            const [rgba, vis] = await Promise.all([loadSource(d.name, d.layerId, d.time),
+                visible && d.visible ? loadSource(`${d.name} visible`, d.visible.layerId, d.visible.time) : null]);
+            return rgba && { d, rgba, vis };
+        })),
+        // The discs' feather is only fully opaque near their centres; the fills
+        // show through everywhere else, so they are needed unless a disc owns the box.
+        Promise.all((covered ? [] : fills).map(f => loadSource(`Polar ${f.half ?? ''} ${f.time}`, f.layerId, f.time).then(rgba => rgba && { f, rgba }))),
+        covered || !composite ? null : cutComposite(),
+        loadGround(whenMs, diag),
+    ]);
+    const got = hits.filter(Boolean), gotFills = fillHits.filter(Boolean);
+    if (!got.length && !gotFills.length && !comp) return { data: null, used: [] };
 
-    const acc = new MosaicAccumulator(width, height, bounds);
+    const acc = new MosaicAccumulator(width, height, bounds), used = [];
     for (const { d, rgba } of got) {
         const kind = productKind(d.layerId);
         for (let row = 0; row < height; row += CHUNK_ROWS) {
             acc.addRegionRows(rgba, kind, d.subLon, 'primary', row, Math.min(height, row + CHUNK_ROWS), d.ageMin ?? 0);
-            await new Promise(r => setTimeout(r, 0));
-            if (isStale()) return null;
+            await tick();
         }
-        diag.used.push(d.name);
+        used.push(d.name);
     }
     for (const { f, rgba: fillRgba } of gotFills) {
         const kind = productKind(f.layerId);
         const lookW = f.half ? fillLookW(f, whenMs, live) : null;
         for (let row = 0; row < height; row += CHUNK_ROWS) {
             acc.addRegionRows(fillRgba, kind, null, 'fill', row, Math.min(height, row + CHUNK_ROWS), 0, lookW);
-            await new Promise(r => setTimeout(r, 0));
-            if (isStale()) return null;
+            await tick();
         }
-        if (!diag.used.includes('Polar')) diag.used.push('Polar');
+        if (!used.includes('Polar')) used.push('Polar');
     }
-    const { data } = acc.finalize(null, { clearSky, whenMs });
+    if (comp) { acc.addCompositeRows(comp, 0, height, composite.ageMin); used.push('NOAA composite'); }
+    let { data } = acc.finalize(null, { clearSky, seaTemp: under.sea, whenMs });
+    if (visible && under.ground && (got.some(g => g.vis) || comp)) {
+        const band = (px) => (px ? (j0, j1) => px.subarray(j0 * width * 4, j1 * width * 4) : null);
+        const folded = new Uint8ClampedArray(width * height * 4);
+        const folder = visibleFolder({
+            out: folded, W: width, H: height, ir: { data, w: width, h: height }, bounds, ground: under.ground, sea: under.sea, surfaceK,
+            discs: got.map(({ d, vis }) => ({ subLon: d.subLon, timeMs: vis ? d.visible.timestampMs : null, coding: vis ? visCodingOf(d.visible.layerId) : null, rows: band(vis) })),
+            fill: comp ? { rows: band(comp), timeMs: composite.timestampMs, subLons: COMPOSITE.satLons } : null,
+        });
+        for (let row = 0; row < height; row += CHUNK_ROWS) { folder.rows(row, Math.min(height, row + CHUNK_ROWS)); await tick(); }
+        data = folded;
+        diag.visibleShare = Number(folder.stats().visibleShare.toFixed(3));
+    }
+    return { data, used };
+}
+
+/**
+ * @param {object} THREE
+ * @param {{ plan:object, discs:Array, fills:Array, composite:object|null, clearSky:object|null, whenMs:number, live:boolean, isStale?:()=>boolean }} o
+ * Resolves null when `isStale()` says the plan was superseded mid-flight
+ * (images cannot be cancelled, results can be dropped).
+ */
+export async function fetchRegionalCloudImagery(THREE, { plan, isStale = () => false, surfaceK = null, ...src }) {
+    if (!plan) return null;
+    const t0 = performance.now();
+    const { bounds, width, height } = plan;
+    const job = { plan, ...src, surface: surfaceToGrid(surfaceK) };
+    const r = await runJob('regional', job);
+    if (isStale()) return null;
+    const diag = { ...r.diag, used: r.used, ms: Math.round(performance.now() - t0) };
+    if (!r.data) return { texture: null, diag };
 
     // Only ever MAGNIFIED (it is fetched for the footprint it covers), so no
     // mipmaps — which also keeps the shader's in-branch tap derivative-free.
-    const tex = new THREE.DataTexture(new Uint8Array(data.buffer), width, height, THREE.RGBAFormat);
+    const tex = new THREE.DataTexture(new Uint8Array(r.data.buffer), width, height, THREE.RGBAFormat);
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     // The accumulator's row 0 is the box's NORTH edge (like every GIBS
     // frame) while the shared insetUV convention puts v = 0 at latMin —
@@ -591,8 +777,60 @@ export async function fetchRegionalCloudImagery(THREE, { plan, discs = [], fills
     tex.generateMipmaps = false;
     tex.colorSpace = THREE.NoColorSpace;   // physical fractions, not colours (see makeTexture)
     tex.needsUpdate = true;
+    return { texture: tex, bounds, plan, used: r.used, diag };
+}
+
+// ── The jobs, and where they run ─────────────────────────────────────────────
+
+/** One job, start to finish, with nothing in it a worker cannot do or send back. */
+export async function cloudJob(op, job) {
+    const surfaceK = surfaceFromGrid(job.surface);
+    if (op === 'regional') {
+        const diag = { v: 2, mode: 'regional', key: job.plan.key, attempts: [], ms: 0 };
+        return { ...(await buildRegional({ ...job, surfaceK }, diag)), diag };
+    }
+    const t0 = performance.now(), diag = newDiag('mosaic'), opts = { ...job, surfaceK };
+    let result = null;
+    try {
+        result = await buildMosaic(opts, diag);
+        // The single-layer MODIS net is a DAILY composite: fine as the
+        // last resort for "live", wrong under an explicit scrubbed instant
+        // (an hourly label over a day-long average). An explicit request
+        // that the geostationary archive cannot serve is reported as a miss
+        // and the caller (satellite-feed.js) maps it to 'unavailable'.
+        if (!result && !Number.isFinite(opts.timestampMs)) result = await buildSingleLayer(opts, diag);
+    } catch (e) { diag.error = String(e?.message ?? e); }
+    if (!result) diag.mode = 'none';
     diag.ms = Math.round(performance.now() - t0);
-    return { texture: tex, bounds, plan, used: diag.used, diag };
+    return { result: result && { ...result, diag: undefined }, diag };
+}
+
+let _worker = null, _workerDead = typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined', _nextId = 1;
+const _waiting = new Map();
+function workerDied(why) {
+    _workerDead = true;
+    for (const w of _waiting.values()) w.reject(new Error(why));
+    _waiting.clear();
+    try { _worker?.terminate(); } catch { /* already gone */ }
+    _worker = null;
+}
+/** In the worker when there is one; here when there is not, or it fails (`?cloudworker=0` is the A/B). */
+async function runJob(op, job) {
+    if (!_workerDead && new URLSearchParams(self.location?.search ?? '').get('cloudworker') !== '0') {
+        try {
+            if (!_worker) {
+                _worker = new Worker(new URL('./cloud-mosaic-worker.js', import.meta.url), { type: 'module' });
+                _worker.onmessage = ({ data: m }) => { const w = _waiting.get(m.id); _waiting.delete(m.id); if (m.error) w?.reject(new Error(m.error)); else w?.resolve(m.out); };
+                _worker.onerror = (e) => workerDied(e?.message || 'cloud worker error');
+            }
+            const out = await new Promise((resolve, reject) => { const id = _nextId++; _waiting.set(id, { resolve, reject }); _worker.postMessage({ id, op, job }); });
+            out.diag.where = 'worker';
+            return out;
+        } catch (e) { console.warn('[clouds] working on the main thread instead:', e?.message ?? e); }
+    }
+    const out = await cloudJob(op, job);
+    out.diag.where = 'page';
+    return out;
 }
 
 // ── Public entry point ───────────────────────────────────────────────────────
@@ -603,26 +841,12 @@ export async function fetchRegionalCloudImagery(THREE, { plan, discs = [], fills
  * pass opts.onDiag to still receive it for telemetry).
  */
 export async function fetchCloudImagery(THREE, opts = {}) {
-    const t0   = performance.now();
-    const diag = newDiag('mosaic');
-
-    let result = null;
-    try {
-        result = await fetchGeostationaryMosaic(THREE, opts, diag);
-        // The single-layer MODIS net is a DAILY composite: fine as the
-        // last resort for "live", wrong under an explicit scrubbed instant
-        // (an hourly label over a day-long average). An explicit request
-        // that the geostationary archive cannot serve is reported as a miss
-        // and the caller (satellite-feed.js) maps it to 'unavailable'.
-        if (!result && !Number.isFinite(opts.timestampMs)) {
-            result = await fetchSingleLayerFallback(THREE, opts, diag);
-        }
-    } finally {
-        if (!result) diag.mode = 'none';
-        diag.ms = Math.round(performance.now() - t0);
-        try { opts.onDiag?.(diag); } catch { /* diagnostics must never break the feed */ }
-    }
-    return result;
+    const { surfaceK = null, onDiag, ...rest } = opts;
+    const { result, diag } = await runJob('mosaic', { ...rest, surface: surfaceToGrid(surfaceK) });
+    try { onDiag?.(diag); } catch { /* diagnostics must never break the feed */ }
+    if (!result) return null;
+    const { data, width, height, ...hit } = result;
+    return { ...hit, diag, texture: makeTexture(THREE, data, width, height) };
 }
 
 /**

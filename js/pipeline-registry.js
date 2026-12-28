@@ -465,6 +465,13 @@ export const PIPELINES = [
       warnAgeS: 24 * 3600, critAgeS: 72 * 3600,
       notes: 'Capability probe, not a data feed: the no-coordinate form lists the Front Range square (13SDD) for the current period and reads its newest scene\'s SCL header. Amber = the bucket did not answer or its newest scene is > 12 days old; EarthView then draws the 30 m HLS composite alone. r2_not_configured means tiles are built on every request instead of once. Tiles are immutable per period (the 1st/16th), cached for a year.' },
 
+    { id: 'cloud-composite', label: 'EarthView clouds over Africa, Europe, Indian Ocean (NOAA)',
+      endpoint: '/api/imagery/gmgsi',
+      category: 'weather', upstream: 'NOAA GMGSI hourly composite (noaa-gmgsi-pds.s3.amazonaws.com)',
+      cadence_s: 3600, prewarm: null, probeTimeoutMs: 20_000,
+      warnAgeS: 150 * 60, critAgeS: 6 * 3600,
+      notes: 'Probe: the newest hour NOAA has published. An hour is built the first time someone looks and kept in R2; there is no schedule. Down = EarthView draws those places from polar passes up to 12 h old and says so.' },
+
     { id: 'climalytix-aq-field', label: 'Climalytix air-quality field (CAMS, bootstrap)',
       endpoint: '/api/climalytix/aq-field',
       // Requires ?lat&lon. One Open-Meteo request of 289 locations through js/open-meteo-request.js.

@@ -69,9 +69,10 @@ export class RegionalCloudDetail {
     setSources(detail) {
         const discs = Array.isArray(detail?.discs) ? detail.discs : [];
         const fills = Array.isArray(detail?.fills) ? detail.fills : [];
-        const key = discs.map(d => `${d.name}@${d.time}`).join('|') + `|fill@${fills.map(f => f.time + (f.half ?? '')).join(',') || '-'}`;
+        const composite = detail?.composite ?? null;
+        const key = discs.map(d => `${d.name}@${d.time}${d.visible ? '+' + d.visible.time : ''}`).join('|') + `|${composite?.hour ?? ''}` + `|fill@${fills.map(f => f.time + (f.half ?? '')).join(',') || '-'}`;
         if (this._sources?.key === key) return;
-        this._sources = { discs, fills, clearSky: detail?.clearSky ?? null, whenMs: detail?.whenMs, live: detail?.live, key };
+        this._sources = { discs, fills, composite, clearSky: detail?.clearSky ?? null, whenMs: detail?.whenMs, live: detail?.live, surfaceK: detail?.surfaceK ?? null, key };
         // Rule 1: never draw a window from another instant over this frame.
         if (this._shown && this._shown.sourceKey !== key) this._hide('waiting');
         this._replan();
@@ -136,7 +137,7 @@ export class RegionalCloudDetail {
         let res = null;
         try {
             res = await this._fetch(this.THREE, {
-                plan, discs: src.discs, fills: src.fills, clearSky: src.clearSky, whenMs: src.whenMs, live: src.live,
+                plan, discs: src.discs, fills: src.fills, composite: src.composite, clearSky: src.clearSky, surfaceK: src.surfaceK, whenMs: src.whenMs, live: src.live,
                 isStale: () => gen !== this._gen,
             });
         } catch (e) {

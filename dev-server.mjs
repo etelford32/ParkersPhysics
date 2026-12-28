@@ -98,6 +98,7 @@ const MIME = {
 // a missing entry here is the main reason a route 404s locally but works in
 // prod, which makes smoke-testing harder than it needs to be.
 const API_ROUTES = {
+    '/api/imagery/gmgsi':          'api/imagery/gmgsi.js',
     '/api/solar-wind/wind-speed':  'api/solar-wind/wind-speed.js',
     '/api/solar-wind/latest':      'api/solar-wind/latest.js',
     '/api/solar-wind/ingest':      'api/solar-wind/ingest.js',

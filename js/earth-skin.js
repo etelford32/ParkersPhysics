@@ -1029,6 +1029,7 @@ ${PATCH_GLSL_CORE}
 ${PATCH_GLSL_CLOUDS}
 ${SAT_DETAIL_GLSL}
 
+#define OBS_ALPHA_POWER 1.9
 // ── Mosaic advection (mirror of js/cloud-time.js advectDirection) ───────────
 // The observed frame stands in for an instant it was not taken at; the cloud
 // that is over n NOW was upstream by lead × wind THEN. Local east / north in
@@ -1533,7 +1534,11 @@ void main() {
         // confidence. It used to be one voice of several (0.82 low, 0.6–0.8
         // aloft), which laid 5° blobs of model cloud over every clear sky the
         // satellite saw. Noise only breaks up PARTIAL cover, below a texel.
-        float satShape = smoothstep(0.02, 0.92, satCloud);
+        // The power: this frame is blended in LINEAR light, where a half-opaque
+        // white already looks nearly white. Without it every thin sheet the
+        // visible pictures brought back was drawn as a solid one (2026-12-28:
+        // 70 % of bright cloud near white, 8 % in NASA's photograph).
+        float satShape = pow(smoothstep(0.02, 0.98, satCloud), OBS_ALPHA_POWER);
         #define SAT_DETAIL(n) clamp(satShape + (n - 0.5) * 1.6 * satShape * (1.0 - satShape), 0.0, 1.0)
 
         // ── IR deck routing (Phase 2.5) ──────────────────────────────────

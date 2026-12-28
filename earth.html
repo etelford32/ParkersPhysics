@@ -11487,6 +11487,7 @@ function _updateLayerTooltips() {
     const satTip = sat
         ? `Source: ${sat.source}\n` +
           (sat.goesTime ? `Frame: ${_timeAgo(sat.goesTime)} (newest disc; 10-min cadence, follows the time scrubber)\n` : '') +
+          (sat.sources ?? []).map(x => `${x.where}: ${x.how}, ${x.at}\n`).join('') +
           (sat.discAges ? `${sat.discAges}\n` : '') +
           (sat.modisDate ? `MODIS: ${sat.modisDate} (daily composite)\n` : '') +
           (_satTiming.describe ? `${_satTiming.describe}\n` : '') +
@@ -12816,7 +12817,12 @@ setTimeout(_paintFlowLearner, 500);
 // ═══════════════════════════════════════════════════════════════
 //  SATELLITE FEED — NASA GIBS GOES-16 + MODIS cloud imagery
 // ═══════════════════════════════════════════════════════════════
-const satFeed = new SatelliteFeed();
+// The 4096-wide mosaic is for a real graphics card with memory to spare; phones
+// and software renderers keep 2048. `?cloudwide=1|0` forces it.
+const _cloudWide = { 1: true, 0: false }[new URLSearchParams(location.search).get('cloudwide')]
+    ?? (!_softwareGL && !matchMedia('(pointer: coarse)').matches && renderer.capabilities.maxTextureSize >= 8192
+        && !(Number.isFinite(navigator.deviceMemory) && navigator.deviceMemory < 8));
+const satFeed = new SatelliteFeed({ large: _cloudWide });
 satFeed.start();
 // The mosaic follows the SAME shared clock as the weather grid, the sun and
 // the NASA daily layers (see js/satellite-feed.js setTime): a scrubbed
@@ -13742,6 +13748,7 @@ window.addEventListener('satellite-update', e => {
         goesTime:  goesTime ?? null,
         modisDate: modisDate ?? null,
         discAges:  e.detail.discAges ?? null,   // names the oldest disc (Phase 0.6)
+        sources:   e.detail.sources ?? null,    // visible light / infrared / age, per region
         updated:   new Date(),
     };
     _updateLayerTooltips();
@@ -14015,11 +14022,12 @@ function renderSatelliteProvenance(detail) {
         ? ` · cov ${(diag.composite.coverage * 100).toFixed(0)}%`
         : '';
     const headline = detail.mosaic
-        ? `mosaic · ${regions.length}/3 sat${diag?.polar ? '+polar' : ''} · ${whenStr}${covStr}`
+        ? `mosaic · ${regions.length}/3 sat${detail.composite ? '+NOAA' : ''}${diag?.polar ? '+polar' : ''} · ${whenStr}${covStr}`
         : `${detail.source ?? 'satellite'} · ${whenStr}${covStr}`;
     el.textContent = headline;
 
-    const titleLines = Array.isArray(detail.layers) ? [...detail.layers] : [];
+    const titleLines = (detail.sources ?? []).map(s => `${s.where}: ${s.how}, ${s.at}`);
+    if (Array.isArray(detail.layers)) titleLines.push(...detail.layers);
     if (diag?.composite) {
         titleLines.push(`coverage ${(diag.composite.coverage * 100).toFixed(1)}% · mean cloud ${(diag.composite.meanCloudiness * 100).toFixed(0)}%`);
         if (diag.composite.gapMaxDeg >= 15) {
