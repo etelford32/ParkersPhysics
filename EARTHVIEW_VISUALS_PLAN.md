@@ -84,6 +84,16 @@ clear for every pixel, and comes a day sooner.
 | The same place, night | 84 % | 43 % | 78 % |
 | Sahara, day | 19 % | 19 % | 25 % (100 % if the ground's own brightness is ignored) |
 
+On the live page the next survey (2026-12-28 17:00 UTC, a day the method was not tuned on), EarthView against
+NASA's mask of the last pass: Pacific off Peru 68 / 64 %, North Atlantic 83 / 85, South Atlantic 32 / 44,
+Namibia and Angola coast 35 / 46, Sahara 41 / 35, Mediterranean 50 / 52, southern Africa 71 / 70, Indian Ocean
+53 / 57. The pass can be hours away from the picture, so a few points mean nothing.
+
+![Satellite photo, 3-D clouds, flat clouds, after Step 1](docs/earthview-visuals/after-step-1-2026-12-28.jpg)
+
+The clouds are in the right places and still **too white and too solid**: that is Step 2. In this survey
+46–59 % of bright cloud over the Americas is near white, 8 % in the photograph.
+
 The live page read about 2 % before, most likely because its warm reference was the cloud itself; the stored
 frame has no 2 m weather field, which is kinder to the old method. What changed from the plan:
 
