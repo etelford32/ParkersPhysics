@@ -143,7 +143,7 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
-    { id: 'chicxulub-real-planet', date: '2026-12-27', pr: null,
+    { id: 'chicxulub-real-planet', date: '2026-12-27', pr: 1137,
       title: 'Chicxulub: the planet of 66 million years ago', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',
       summary: 'Pull back from the impact and you now see the world as it was mapped for the end of the Cretaceous: a Gulf open to the sky, shallow seas, real coasts, and the tsunami crossing the same sea it was calculated on.',
