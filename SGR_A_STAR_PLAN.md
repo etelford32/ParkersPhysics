@@ -1,0 +1,119 @@
+# Sagittarius A*: a page constrained by data
+
+Status: **planned, 2026-12-29.** The model is prototyped and measured (`scripts/sgra_spike/`). The live page is unchanged.
+
+Goal (owner, 2026-12-29): make sagittarius.html realistic and real time, with its look constrained by real-world data.
+
+## 1. What is wrong today (measured)
+
+| On the page | Measured |
+|---|---|
+| "S2 — Live" | Every star starts at closest approach when the page loads. No date is used. |
+| S2 today | Should be 1,943 AU out at 490 km/s, just past its farthest point (epoch 2026.99). |
+| Black hole size | Drawn about 2,400× too large beside the orbits, so S2's closest approach falls inside it. |
+| Shadow and ring | A dark sphere with glowing tori. No light is bent. The catalogue blurb says "ray-marched Kerr spacetime". |
+| Orbits | S1 has the wrong eccentricity and period. S62's 9.9-year orbit is contradicted by GRAVITY (arXiv:2011.03058), which found S29 at that position. |
+| Flares | Random numbers on a timer. The 10–20 min X-ray delay is credited to Dodds-Eden 2009; not checked yet. |
+| HUD | `10&sup6;` and `10³&sup5;` print as raw text. |
+
+`rust-sstar` feeds the **Galaxy Map** and has its own errors:
+
+- Its axes are swapped. The comments say x = East, y = North; x is North. Swapped back, S2 lands within 3 mas and S38 within 7 mas of GRAVITY 2024.
+- S29 and S55 use old or wrong elements. They are 281 and 216 mas from their true positions.
+
+## 2. What the data fix, and what they do not
+
+All values were read in the papers' own LaTeX sources on arXiv.
+
+| Quantity | Value | Source |
+|---|---|---|
+| Mass, distance | 4.2996 ± 0.0118 ×10⁶ M☉, 8275.9 ± 8.6 pc | GRAVITY 2024, 2409.12261 |
+| Orbits of S2, S29, S38, S55 | full elements with errors | same |
+| Orbits of about 36 more stars | full elements with errors | Gillessen 2017, 1611.09144 |
+| Ring diameter, width/diameter, asymmetry | 51.8 ± 2.3 μas, 30–50 %, 0.04–0.3 | EHT I, 2311.08680 |
+| First visibility minimum; 6–8 Gλ amplitude | 2.5–3.5 Gλ; below 8 % after descattering | EHT V, 2311.09478 |
+| 230 GHz flux and its variation | 2.43 Jy, σ 0.29 Jy, τ about 8 h (τ poorly constrained) | Wielgus 2022, 2207.06829 |
+| 86 GHz flux and size | 2.0 ± 0.2 Jy (2σ), 146 +11/−12 μas | EHT V |
+| Near-infrared flux, 5/14/50/86/95 % | 0.28 / 0.4 / 1.1 / 3.4 / 6.9 mJy | GRAVITY 2020, 2004.07185 |
+| Hot-spot orbit | 8.9 r_g, 60 ± 3 min, inclination 155 ± 5°, clockwise | GRAVITY 2023, 2307.11821 |
+| Scattering blur at 1.3 mm | 23.6 × 12.1 μas at PA 82° | EHT II, 2311.08679 |
+
+**Not fixed by data, and the page must say so:**
+
+- **Spin.** The prototype fits at spin 0, 0.5 and 0.94 about equally well. The EHT's preferred models are 0.5 and 0.94.
+- **Which side of the ring is bright.** The EHT gives no orientation.
+- **The gas pattern at this moment.** Nobody images it continuously.
+- **Colour.** The image is a radio map. The colour scale is a display choice.
+
+## 3. What "real time" can honestly mean
+
+There is no live feed of Sgr A*. The Swift telescope, which monitored it in X-rays, made its last observation on 20 October 2026.
+
+| Layer | Claim |
+|---|---|
+| Stars | **Computed for now** from measured orbits, with the error bar for today |
+| Clock | **True speed.** GM/c³ = 21.16 s, so gas at the innermost stable orbit circles in 33, 20 or 8.5 min for spin 0, 0.5 or 0.94 |
+| Sgr A* in your sky | **Computed for now**, plus which EHT sites have it above their horizon |
+| Gas pattern, flares, brightness | **A possible Sgr A\*.** Random, with the measured statistics, seeded by the UTC date so everyone sees the same one. Never labelled as today's observation |
+
+## 4. Prototype results
+
+Method: null geodesics from the site's gated Kerr kernel (`js/observatory3d/geodesic.js`), a thick sub-Keplerian flow, thermal synchrotron emission and absorption, then the image measured the way the EHT measured theirs.
+
+Checks with nothing fitted:
+
+| | Prototype | Reference |
+|---|---|---|
+| Angular size of GM/c² | 5.124 μas | 5.125 (GRAVITY) |
+| Shadow width, spin 0 | 10.41 M | 10.39 M (2√27) |
+| Orbital period at 8.9 r_g | 60.0 min | 60 ± 3 min |
+
+One fit (spin 0.94, inclination 150°, five shape parameters plus the density scale):
+
+| | Model | Data |
+|---|---|---|
+| 230 GHz flux | 2.41 Jy | 2.4 ± 0.2 |
+| Ring diameter | 52.4 μas | 51.8 ± 2.3 |
+| Width / diameter | 0.55 | 0.3–0.5 (**slightly wide**) |
+| Asymmetry | 0.24 | 0.04–0.3 |
+| First minimum | 2.8 Gλ | 2.5–3.5 |
+| 6–8 Gλ amplitude | 2.3 % | < 8 % |
+| 86 GHz flux | 2.10 Jy | 2.0 ± 0.2 |
+| 86 GHz size | 133 μas | 146 +11/−12 (**slightly small**) |
+
+**Against the EHT's own measurements** (1,822 two-minute amplitudes from 7 April 2017, up to 8.6 Gλ, scattering applied). The model was fitted only to the published summary numbers above. Here only its rotation on the sky and total flux were free.
+
+| Picture | Miss (rms, dex) | Flux it needs | Free in this test |
+|---|---|---|---|
+| Gaussian blob | 0.303 | 1.6 Jy | size, flux |
+| Uniform disc | 0.253 | 2.9 Jy | size, flux |
+| Plain blurred ring | 0.204 | 2.0 Jy | diameter, blur, flux |
+| Model, spin 0 / 0.5 / 0.94 | 0.218 / 0.203 / 0.206 | 2.5–2.6 Jy | rotation, flux |
+
+What it shows:
+
+- The data demand a ring. Fitted freely, the plain ring comes out at 56 μas, close to the EHT's 51.8 ± 2.3.
+- The model beats the blob and the disc and **ties** with the plain ring. Amplitudes alone do not prove the plasma physics. Closure phases, not used yet, are the next test.
+- Rotation on the sky is weakly preferred (0.206 at best against 0.229 typical), so the bright side is not known.
+
+Known faults:
+
+- With turbulence added, asymmetry rises to 0.30–0.31, and the blurred crescent looks more one-sided than the EHT's.
+- The fit prefers cooler, denser gas than the EHT's one-zone estimate (Θe 4 against 10, 10⁷ against 10⁶ cm⁻³), and its temperature sits near the edge of the search range.
+- Thermal electrons give no near-infrared light, so flares need a separate non-thermal population.
+
+## 5. Build order
+
+1. **Stars.** `js/sgra/orbits.js` (pure): the 2024 and 2017 elements with errors, precession, light delay, redshift. Correct `rust-sstar` and check the Galaxy Map. Gate: S2's published period, closest approach and precession; old elements as the negative control.
+2. **Flow model.** `js/sgra/flow.js` + `observables.js` (pure) and a fit script that writes the shipped parameters. Gate: the table in §4, with a ring drawn without light bending as the negative control.
+3. **The page.** One true-scale zoom from the star cluster (1″) down to the shadow (100 μas). A switch between *sharp* and *as the EHT sees it*. Every number marked measured, computed, modelled or invented. A low-cost rung for software renderers.
+4. **Time.** Date-seeded brightness, turbulence and hot spots at true speed, with 60× and 600×. Gate: variability against the ALMA values.
+5. **The EHT's own visibilities.** Draw the model over the real 2017 measurements, baseline by baseline, then add closure phases. The data are in hand: Zenodo record 10004402 carries a copy of the EHT release (DOI 10.25739/m140-ct59). Check the release's reuse terms before baking any of it into the site.
+
+New files: `js/sgra/*`, `tests/sgra-*.mjs`, one browser spec. Rewritten: `sagittarius.html`. Retired once nothing uses it: `js/sgr-a-star.js`.
+
+## 6. Rules
+
+- The page never says "live" for anything except the clock, the star positions and your sky.
+- Spin is a control with "not measured" beside it, not a fact.
+- A row that misses its published range is shown as a miss.
