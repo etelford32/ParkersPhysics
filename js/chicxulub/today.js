@@ -13,8 +13,8 @@
  *   DRAWN     the buried crater between the wells (`buriedM`), after the published section (Morgan et al. 2022, Fig. 2, read); its hills;
  *     how fast the hole filled where no layer is dated (`coverM`); that every place filled in step with the drill site.
  *
- * The buried crater here is the one the WELLS find. The one the page's own reconstruction leaves is deeper: by 0.7 km in the middle even
- * with no sea over it, by 1.7 with the kilometre of sea the page assumes (`freshM`, `compareFloor`). A miss of ours, shown and not repaired.
+ * The buried crater here is the one the WELLS find. The one the page's own reconstruction leaves is deeper: by 0.8 km in the middle even
+ * with no sea over it, by 1.8 with the kilometre of sea the page assumes (`freshM`, `compareFloor`). A miss of ours, shown and not repaired.
  */
 import * as SM from './scene-model.js';
 import { AGE, CRATER } from './observations.js';
@@ -65,9 +65,11 @@ export function decodeToday(bytes, head) {
 export const RINGS = Object.freeze([
     { key: 'peak', name: 'ring of peaks', radiusKm: 40, how: 'seismic lines at sea', verified: true, source: 'Morgan et al. 2022' },
     { key: 'terrace', name: 'top of the slumped rim', radiusKm: 75, how: 'seismic lines at sea', verified: true, source: 'Morgan et al. 2022' },
-    { key: 'cenotes', name: 'ring of sinkholes (cenotes)', radiusKm: 82.5, pm: 2.5, how: 'more than 200 sinkholes on land', verified: 'search', source: 'Pope, Ocampo & Duller 1993' },
+    { key: 'cenotes', name: 'ring of sinkholes (cenotes)', radiusKm: 82.5, pm: 2.5, how: 'more than 200 sinkholes on land', verified: true, source: 'Pope, Ocampo & Duller 1993' },
     { key: 'scarp', name: 'outer step in the rock', radiusKm: 95, how: 'seismic lines at sea', verified: true, source: 'Morgan et al. 2022' },
 ]);
+/** Where that paper centres the ring of sinkholes: on the coast 17 km east of Progreso. Found from satellite pictures of the sinkholes, not from heights: a check on `ringAnswer`, never put into it. */
+export const CENOTE_CENTRE = Object.freeze((() => { const p = TOWNS.find((t) => t.key === 'progreso'); return { E: p.E + 17, N: p.N }; })());
 /** A running-window blur of a masked field (three box passes ≈ a Gaussian of `sKm`). */
 function blur(F, ok, n, sPx) {
     const r = Math.max(1, Math.round((Math.sqrt(4 * sPx * sPx + 1) - 1) / 2)); let A = new Float64Array(n * n), W = new Float64Array(n * n); for (let k = 0; k < n * n; k++) { W[k] = ok[k]; A[k] = ok[k] ? F[k] : 0; }
@@ -110,15 +112,17 @@ export function grooveAlong(map, ring, { reachKm = 3, overM = 1.5 } = {}) {
 // ── under the ground ────────────────────────────────────────────────────────
 /** The crater's own middle as the seismic survey has it, 5 km from the catalogue's (the drill site then lies 45 km out, as published). */
 export const BURIED_CENTRE = Object.freeze({ ...fromLatLon(21.30, -89.54) });
-/** How deep the crater's rock lies in the wells (m below the ground or the sea floor), and how far they are from the middle (km). `verified` is the depth's. */
+/** How deep the crater's rock lies in the wells (m below the ground or the sea floor), and how far they are from the middle (km). `verified`: the depth, read where `source` says ('search': seen quoted only).
+ *  The oil company's three are at the coordinates that paper prints, measured from `BURIED_CENTRE`; the others at the distances published. Older readings of the oil wells' logs put the rock 40 to 170 m higher. */
+const URRUTIA25 = 'Urrutia-Fucugauchi et al. 2025', URRUTIA11 = 'Urrutia-Fucugauchi et al. 2011', fromMiddle = (la, lo) => { const p = fromLatLon(la, lo); return Math.round(Math.hypot(p.E - BURIED_CENTRE.E, p.N - BURIED_CENTRE.N)); };
 export const WELLS = Object.freeze([
-    { key: 'C1', name: 'Chicxulub-1', rKm: 28, depthM: 1100, verified: 'search' }, { key: 'S1', name: 'Sacapuc-1', rKm: 33, depthM: 1000, verified: 'search' },
-    { key: 'M0077', name: 'M0077, 2016', rKm: 45, depthM: 617.33, verified: true }, { key: 'Y6', name: 'Yucatán-6', rKm: 50, depthM: 1060, verified: 'search' },
-    { key: 'Yax1', name: 'Yaxcopoil-1', rKm: 61, depthM: 795, verified: 'search' }, { key: 'U5', name: 'UNAM-5', rKm: 110, depthM: 332, verified: 'search' },
-    { key: 'U7', name: 'UNAM-7', rKm: 126, depthM: 222.2, verified: 'search' }, { key: 'U6', name: 'UNAM-6', rKm: 151, depthM: 282.8, verified: 'search' },
+    { key: 'C1', name: 'Chicxulub-1', rKm: fromMiddle(21.125, -89.5283), depthM: 1080, verified: true, source: URRUTIA25 }, { key: 'S1', name: 'Sacapuc-1', rKm: fromMiddle(21.1428, -89.3397), depthM: 1000, verified: true, source: URRUTIA25 },
+    { key: 'M0077', name: 'M0077, 2016', rKm: 45, depthM: 617.33, verified: true, source: 'Gulick et al. 2017' }, { key: 'Y6', name: 'Yucatán-6', rKm: fromMiddle(20.8572, -89.7542), depthM: 1060, verified: true, source: URRUTIA25 },
+    { key: 'Yax1', name: 'Yaxcopoil-1', rKm: 62, depthM: 794, verified: true, source: URRUTIA11 }, { key: 'U5', name: 'UNAM-5', rKm: 110, depthM: 332, verified: true, source: URRUTIA11 },
+    { key: 'U7', name: 'UNAM-7', rKm: 127, depthM: 222.2, verified: 'search', source: 'in search results' }, { key: 'U6', name: 'UNAM-6', rKm: 152, depthM: 282.8, verified: 'search', source: 'in search results' },
 ]);
 /** Top of the crater's rock by distance (km → m, sea level 0): through the wells; the ring's crest, the trough and the rim after the seismic lines (read off Fig. 2 of Morgan et al. 2022, to about 100 m). */
-export const BURIED_KNOTS = Object.freeze([[0, -1040], [15, -1080], [28, -1100], [33, -1000], [37, -740], [41, -560], [45.1, -637], [48, -900], [51, -1090], [55, -1130], [61, -800], [68, -700], [75, -610], [79, -470], [86, -420], [95, -350], [110, -325], [126, -215], [151, -270], [230, -270]]);
+export const BURIED_KNOTS = Object.freeze([[0, -1040], [12, -1070], [20, -1080], [27, -1000], [33, -950], [37, -740], [41, -560], [45.1, -637], [48, -900], [50.5, -1060], [54, -1070], [57, -1040], [62, -794], [68, -700], [75, -610], [79, -470], [86, -420], [95, -350], [110, -325], [127, -215], [152, -270], [230, -270]]);
 const wob = (az, seed) => 0.5 * Math.sin(3 * az + seed) + 0.3 * Math.sin(7 * az + 2.1 * seed) + 0.2 * Math.sin(13 * az + 3.7 * seed);
 const smoothKnots = (r) => { let s = 0, w = 0; for (let k = -2; k <= 2; k++) { const g = Math.exp(-k * k / 2.5); s += g * between(BURIED_KNOTS, Math.abs(r + k * 0.8)); w += g; } return s / w; };
 const AT_DRILL = Math.hypot(DRILL.E - BURIED_CENTRE.E, DRILL.N - BURIED_CENTRE.N);
@@ -142,7 +146,7 @@ export const EARLY_SEA_M = Object.freeze({ lo: 600, hi: 700, verified: true, sou
 /** Held out: how deep our crater's floor and ring stand against what the wells and the fossils say. */
 export function compareFloor(tl) {
     const inner = WELLS.filter((w) => w.key === 'C1' || w.key === 'S1'), well = inner.reduce((s, w) => s + w.depthM, 0) / inner.length;
-    return { ringOursM: -freshM(tl, AT_DRILL), ringThenM: [EARLY_SEA_M.lo, EARLY_SEA_M.hi], ringNowM: CRATER.drillSite.suevite[0] + DRILL.seaM, floorOursM: -freshM(tl, 30), floorWellsM: well, rimOursM: freshM(tl, 76) + SM.SEA_LEVEL_KM * 1000, assumedSeaM: SM.SEA_LEVEL_KM * 1000 };
+    return { ringOursM: -freshM(tl, AT_DRILL), ringThenM: [EARLY_SEA_M.lo, EARLY_SEA_M.hi], ringNowM: CRATER.drillSite.suevite[0] + DRILL.seaM, floorOursM: -freshM(tl, 24), floorWellsM: well, rimOursM: freshM(tl, 76) + SM.SEA_LEVEL_KM * 1000, assumedSeaM: SM.SEA_LEVEL_KM * 1000 };
 }
 
 // ── how the hole filled ─────────────────────────────────────────────────────

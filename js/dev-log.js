@@ -151,7 +151,7 @@ export const DEV_LOG = [
           'We tried 331,449 circles on a map of the hollows in the ground, all over the northern peninsula, with nothing said about a crater. The best one is centred 4 km from the crater’s known centre: a groove 2 to 4 m deep that bends round it for 140 km.',
           'Down the drill hole: 12 real photographs of the core, from sea-floor mud through the rock laid down on the day of the impact to shattered granite from deep in the crust.',
           'For its first 13 million years the crater gained only 11 m of mud. The first 111 m are dated by fossils; the rest is drawn at a steady pace, and marked.',
-          'A miss, shown on the page: wells find the crater’s floor at least 0.7 km higher than the crater this page works out.',
+          'A miss, shown on the page: wells find the crater’s floor about 0.8 km higher than the crater this page works out, even if there had been no sea.',
       ],
       links: [{ href: 'chicxulub.html?today=ground', label: 'Find the ring in the ground' }, { href: 'chicxulub.html?today=hole', label: 'Go down the drill hole' }, { href: 'chicxulub.html' }] },
     { id: 'chicxulub-years-after', date: '2026-12-29', pr: null,

@@ -306,14 +306,16 @@ camera stood, because the dust's shadow was taken at the camera and the exposure
 
 **The ring in the ground, measured.** 331,449 circles, centres on a 5 km grid over 480 × 330 km, radii 40–140 km, nothing about a crater put in. Best: centre 3.6 km from the catalogue's, radius 86.5 km. Twelve ways of measuring
 (smoothing, disc, window, clipping): 1.0–4.2 km off, 84–87 km, each 1.2–3.0 ahead of the best circle elsewhere. A blind point falls that near once in ~3,000. The page's own second program, on the
-300 km square, picks (0, 0) and 84 km. The groove is followed for 143 km, 2.1–3.7 m deep. Published: a ring of more than 200 sinkholes at 82.5 ± 2.5 km.
+300 km square, picks (0, 0) and 84 km. The groove is followed for 143 km, 2.1–3.7 m deep. **Held-out check, read on the same day:** Pope, Ocampo &
+Duller 1993 traced a ring of more than 200 sinkholes on satellite pictures: 82.5 ± 2.5 km, centred on the coast 17 km east of Progreso, 8 km from the centre found here from heights alone. A radar track read hollows of
+5–10 m where it crossed that ring; our map, smoothed over 800 m, reads 2–4.
 **Why the first try failed** (review of 2026-12-28: "circles moved by 20 km scored about as well"): it used medians of height over 2 km rings and wide arcs. The groove is 2 km wide, and what marks it is depth against the
 ground beside it, not height.
 
 **Corrections of our own.**
 1. The review said the groove "carries on from our calculated rim". It does not: it runs 12 km outside it (74 km), between two steps the seismic lines find (75 and 95 km).
-2. **Our crater is too deep, held out.** Wells reach its rock 1.0–1.1 km down in the middle; ours is 2.7 km down with the kilometre of sea the page assumes, 1.7 with none. The published runs leave it as deep at 400 s, before the sea
-   comes back; Collins et al.'s depth law gives the finished 1.8. No well finds a rim. Not tuned; the picture of today starts from the wells' crater and says so. OPEN: how much of the 0.7–1.7 km is infill on the first day
+2. **Our crater is too deep, held out.** Wells reach its rock 1.0–1.1 km down in the middle; ours is 2.8 km down with the kilometre of sea the page assumes, 1.8 with none. The published runs leave it as deep at 400 s, before the sea
+   comes back; Collins et al.'s depth law gives the finished 1.8. No well finds a rim. Not tuned; the picture of today starts from the wells' crater and says so. OPEN: how much of the 0.8–1.8 km is infill on the first day
    (130 m measured on the ring), how much erosion of the rim, how much the assumed sea.
 3. Gravity was asked the same question and gave no clear centre (a horseshoe low on a slope): nothing rests on it.
 
@@ -328,7 +330,10 @@ north-west, past the shelf's edge (`underM`). (3) Contour lines on an 8-bit grav
 
 **Speed** (no graphics card, 1050 × 548): 90–220 ms a frame, like the page's other views.
 
-**Not done.** A cenote seen from the ground; the planet's drift on the globe; UNAM's and Pemex's wells read at the source (the hosts are blocked: `'search'`). Never seen on a real graphics card.
+**The wells, read at the source** (the owner allowed the hosts the same day). Six of eight are now read. Chicxulub-1 had been put 28 km from the middle off a figure; its printed coordinates say 19, and its contact is 1,080 m, not
+1,100. With that the drawn surface meets the seven other wells within 17 m (it was up to 56 m off), and our crater's miss grew from 0.7 to 0.8 km. Older readings of the oil wells' logs put the rock 40–170 m higher still.
+
+**Not done.** A cenote seen from the ground; the planet's drift on the globe; the depths of UNAM-6 and -7 one by one (read only as "between 222 and 332 m"). Never seen on a real graphics card.
 
 ### AI. The years after — *built 2026-12-29*
 

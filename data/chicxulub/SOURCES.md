@@ -58,9 +58,10 @@ search-confirmed; its width in the fit (a factor of 2.5) was left alone on purpo
 - **Seen from space**: Landsat WELD annual true colour 1998–2000 (the middle of three years at each point) with Blue Marble's large-scale colour, both NASA GIBS.
 - **The core**: photographs out of the PDFs of the Expedition 364 Proceedings (Gulick et al. 2017, chapters 105, 106 and 107; **CC BY 4.0, credit on the page**), turned so that down is down. Unit boundaries and the 17 fossil dates: the same,
   read. Section tops and densities: PANGAEA 862027 and 883480 (CC BY 3.0).
-- **Wells** (`today.js WELLS`): M0077 read. Chicxulub-1 (~1,100 m), Sacapuc-1 (~1,000 m), Yucatán-6 (1,040–1,080 m), Yaxcopoil-1 (795 m), UNAM-5, -6, -7 (332.0, 282.8, 222.2 m): seen in search results only; the hosts that
-  hold them (frontiersin.org, scielo.org.mx) are blocked here. Their distances from the middle were read off Fig. 2 of Morgan et al. 2022.
-- **Rings** (`today.js RINGS`): 40, 75 and 95 km read in Morgan et al. 2022; the cenotes' 165 ± 5 km (diameter) is Pope, Ocampo & Duller 1993 in a search result.
+- **Wells** (`today.js WELLS`): M0077 in the expedition's report. Chicxulub-1 (1,080 m), Sacapuc-1 (1,000 m), Yucatán-6 (1,040–1,080 m), with their coordinates: Urrutia-Fucugauchi et al. 2025 (doi 10.3389/feart.2025.1550746), **read**; the
+  oil company's own reports had put the breccia at 910–938, 925 and 1,000 m. Yaxcopoil-1 (794 m, 62 km out) and UNAM-5 (332 m, 110 km): Urrutia-Fucugauchi et al. 2011, Geofísica Internacional, **read**; it gives the three UNAM wells as
+  "between 222 and 332 m". UNAM-6 and -7 one by one (282.8, 222.2 m) in search results only; their distances (152, 127 km) read in the 2025 paper.
+- **Rings** (`today.js RINGS`): 40, 75 and 95 km read in Morgan et al. 2022; the sinkholes' ring, 165 ± 5 km across, more than two hundred of them, centred on the coast 17 km east of Progreso, read in Pope, Ocampo & Duller 1993 (NASA-CR-204937).
 - **Water over the ring just after the impact**: 600–700 m, Lowery et al. 2018, read.
 - **How it was found** (oil surveys in the 1970s, shocked rock from old wells in 1990): search results.
 
