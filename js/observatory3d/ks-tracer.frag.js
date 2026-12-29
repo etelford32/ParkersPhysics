@@ -20,28 +20,8 @@ layout(location=0) in vec2 aPos;
 out vec2 vNdc;
 void main() { vNdc = aPos; gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
-export const KS_TRACER_FRAG = /* glsl */ `#version 300 es
-precision highp float;
-
-in vec2 vNdc;
-out vec4 o;
-
-uniform float uAspect;       // width / height
-uniform float uTanHalfFov;   // tan(fov_y / 2)
-uniform vec3  uCamPos;       // world, in M
-uniform mat3  uCamBasis;     // columns: right, up, forward
-uniform float uM;            // hole mass (1 in the prototype)
-uniform float uSpin;         // a/M, spin along +z
-uniform int   uMaxSteps;
-uniform float uFar;          // escape radius, in M
-uniform int   uShowGrid;     // celestial lat/lon grid on the background
-uniform int   uShowSource;   // bright compact source at direction (-1,0,0)
-
-const float H_K   = 0.045;   // step = H_K * r  (curvature ~ M/r^3)
-const float H_MIN = 0.03;
-const float H_MAX = 8.0;
-
-// Kerr radial coordinate, f, and k-field (geodesic.js fkOf)
+/** The metric, the right-hand side and the start momentum: reads uM and uSpin. Also interpolated by js/sgra/march.js. */
+export const KERR_GLSL = /* glsl */ `// Kerr radial coordinate, f, and k-field (geodesic.js fkOf)
 void kerrFK(vec3 x, out float r, out float f, out vec3 k) {
     float a  = uSpin, a2 = a * a;
     float q  = dot(x, x) - a2;
@@ -92,7 +72,30 @@ vec3 nullMomentum(vec3 x, vec3 dir) {
     return dir / (-pt);
 }
 
-// ── procedural celestial sphere ──────────────────────────────────────────
+`;
+
+export const KS_TRACER_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vNdc;
+out vec4 o;
+
+uniform float uAspect;       // width / height
+uniform float uTanHalfFov;   // tan(fov_y / 2)
+uniform vec3  uCamPos;       // world, in M
+uniform mat3  uCamBasis;     // columns: right, up, forward
+uniform float uM;            // hole mass (1 in the prototype)
+uniform float uSpin;         // a/M, spin along +z
+uniform int   uMaxSteps;
+uniform float uFar;          // escape radius, in M
+uniform int   uShowGrid;     // celestial lat/lon grid on the background
+uniform int   uShowSource;   // bright compact source at direction (-1,0,0)
+
+const float H_K   = 0.045;   // step = H_K * r  (curvature ~ M/r^3)
+const float H_MIN = 0.03;
+const float H_MAX = 8.0;
+
+${KERR_GLSL}// ── procedural celestial sphere ──────────────────────────────────────────
 float hash13(vec3 p3) {
     p3 = fract(p3 * 0.1031);
     p3 += dot(p3, p3.zyx + 31.32);

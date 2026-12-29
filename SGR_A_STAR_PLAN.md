@@ -139,4 +139,27 @@ Closure phases do not favour the direction taken from the flares: 64–93° rms,
 
 **Bugs worth remembering.** Light delay counted from the camera wound the gas pattern into rings. Slots shared between the near and far side of the disc drew false streaks beside the photon ring. A light hash left neighbouring random draws 17 % correlated.
 
-**Open.** A non-thermal electron tail (steady infrared, wider spectrum). Magnetic field structure and polarisation, which is where GRAVITY and ALMA constrain the flares best. A time-variable fit to the closure phases. Tilts below 120° (the packed map streaks near edge-on). How it looks and runs on a real GPU has not been seen.
+**Open.** A non-thermal electron tail (steady infrared, wider spectrum). Magnetic field structure and polarisation, which is where GRAVITY and ALMA constrain the flares best. A time-variable fit to the closure phases. How it looks and runs on a real GPU has not been seen.
+
+## 8. In three dimensions (2026-12-29)
+
+The owner asked for 3D and films of it turning.
+
+**Any direction.** From Earth the page still draws the map traced once. From anywhere else `march.js` traces one light ray per pixel on the graphics card, with the same spacetime, gas motion, glow and absorption. Checked against `flow.js` at 70 points from each of four cameras:
+
+| Camera | Miss | Quick setting | Gas without height (control) | Mirrored (control) |
+|---|---|---|---|---|
+| From Earth | 0.47 % | 0.60 % | 8 % | 36 % |
+| Level with the disc | 0.48 % | 0.66 % | 24 % | 131 % |
+| Above it | 0.44 % | 0.70 % | 13 % | 98 % |
+| Close in | 0.44 % | 0.35 % | 13 % | 114 % |
+
+**Gas with height.** The pattern was one flat sheet stretched up and down, which from the side is a curtain. It is now two independent layers blended by height; one scale height up the gas is alike by 0.36 (assumed). Nothing was retuned: the 230 GHz light now varies 4.2 % within 3 hours (it was 4.4 %; ALMA's median is 4.0 %).
+
+**What is real from the side.** The stars (their orbits are measured in three dimensions) and the bending of light. The gas is as simulated as before. Nobody can check that view, and the page says so. The brighter stars behind the hole are the S-stars where they stand today; the faint ones are invented and labelled.
+
+The traced-once map from Earth is within 2.3 % on the same points (it averages the gas inside each slot).
+
+**Films.** `js/sgra/films.js` holds the camera moves, the page draws each frame, `scripts/capture-sgra-videos.mjs` films it: once round the hole, the view from Earth, and the stars from 1995 to 2055.
+
+**Closed by this:** tilts below 120°. **Still open:** how fast the 3D view runs on a real graphics card. It starts at 60 % sharpness and climbs or drops by itself.

@@ -7,6 +7,8 @@
  *   gas pattern   a random field in (ln r, azimuth) that every ring carries
  *                 round at the flow's own speed, forgets and renews. Shear winds
  *                 it into trailing spirals; nothing draws a spiral on purpose.
+ *                 Two independent layers, blended by height, make it a pattern in
+ *                 space instead of a flat one stretched into curtains
  *   230 GHz flux  mean, spread and memory of ALMA's light curves (Wielgus 2022)
  *   infrared      red noise given exactly the brightness distribution GRAVITY
  *                 measured in 2017–19; its high points are the flares
@@ -30,14 +32,15 @@ export function normals(seed, stream, i, out) {
 }
 export const SEED = 0x5a67a;
 
-/** FIELD.sigma: spread of ln(brightness of the gas), the one tuned number (to ALMA's 3-hour variation; tests/sgra-variability.mjs). Memory and mode slope are assumptions. */
-export const FIELD = Object.freeze({ nr: 72, r0: 1.05, r1: 40, modes: 24, nphi: 128, memory: 2.2, slope: 1.35, sigma: 0.55, dt: 1, maxMemory: 120, spread: 0.06, corr: 0.22 });
+/** FIELD.sigma: spread of ln(brightness of the gas), the one tuned number (to ALMA's 3-hour variation; tests/sgra-variability.mjs). Memory, mode slope and lift are assumptions. lift: gas z scale heights apart is alike by cos(lift·z), so one scale height up it is mostly different gas. */
+export const FIELD = Object.freeze({ nr: 72, r0: 1.05, r1: 40, modes: 24, nphi: 128, memory: 2.2, slope: 1.35, sigma: 0.55, dt: 1, maxMemory: 120, spread: 0.06, corr: 0.22, lift: 1.2 });
 
 /** Steps run before the first one shown: seven memories, so the start is forgotten. */
 export const BURN = 840;
 
 export class GasField {
-    constructor({ a, mix: mx }, seed = SEED) {
+    /** base: the layer below; its measured steadying (gain) is shared, its random numbers are not. */
+    constructor({ a, mix: mx }, seed = SEED, base = null) {
         const F = FIELD, n = F.nr, M = F.modes; this.seed = seed; this.a = a;
         const rh = horizon(a) * F.r0, L0 = Math.log(rh), L1 = Math.log(F.r1); this.l0 = L0; this.dl = (L1 - L0) / (n - 1);
         const rate = gasFlow(a, mx).rate; this.om = new Float64Array(n); this.keep = new Float64Array(n); this.diff = new Float64Array(n);
@@ -49,7 +52,7 @@ export class GasField {
         this.cs = new Float64Array((M + 1) * F.nphi); this.sn = new Float64Array((M + 1) * F.nphi); for (let m = 0; m <= M; m++) for (let p = 0; p < F.nphi; p++) { this.cs[m * F.nphi + p] = Math.cos(TAU * m * (p + 0.5) / F.nphi); this.sn[m * F.nphi + p] = Math.sin(TAU * m * (p + 0.5) / F.nphi); }
         this.r0 = new Float64Array(n * (M + 1)); this.i0 = new Float64Array(n * (M + 1));
         this.step = null; this.gain = new Float64Array(n).fill(1); this.tex = new Float32Array(n * F.nphi);
-        this._calibrate();
+        if (base) this.gain = base.gain; else { this._calibrate(); this.up = new GasField({ a, mix: mx }, seed ^ 0x3c6ef372, this); }
     }
     /** Steady-state spread per ring, measured once, so the field has unit variance everywhere. */
     _calibrate() {
@@ -76,8 +79,9 @@ export class GasField {
         }
         this.step = s;
     }
-    /** Field at time t (GM/c³ since 1970) into this.tex: rows ln r, columns azimuth, unit variance. */
+    /** Field at time t (GM/c³ since 1970) into this.tex (and the second layer into this.up.tex): rows ln r, columns azimuth, unit variance. */
     at(t) {
+        this.up?.at(t);
         const { nr: n, modes: M, nphi: Np, dt } = FIELD, W = M + 1, s = Math.floor(t / dt), f = t / dt - s, T = this.tex;
         // two neighbouring steps, each carried to t and blended, so nothing jumps between steps
         if (this.step == null || s + 1 < this.step || s > this.step + BURN) this._reset(s - BURN);
@@ -92,10 +96,11 @@ export class GasField {
         }
         return T;
     }
-    /** How much brighter than average the gas at (ln r, φ) is, from the field last made: log-normal, mean 1. */
-    glow(lr, phi) {
-        const { nr: n, nphi: Np, sigma } = FIELD, y = Math.min(n - 1.001, Math.max(0, (lr - this.l0) / this.dl)), x = (((phi / TAU) % 1 + 1) % 1) * Np - 0.5, j = Math.floor(y), v = y - j, i0 = (Math.floor(x) + Np) % Np, i1 = (i0 + 1) % Np, u = x - Math.floor(x), T = this.tex;
-        const q = (T[j * Np + i0] * (1 - u) + T[j * Np + i1] * u) * (1 - v) + (T[(j + 1) * Np + i0] * (1 - u) + T[(j + 1) * Np + i1] * u) * v;
+    /** How much brighter than average the gas at (ln r, φ), z scale heights above the disc's middle, is, from the field last made: log-normal, mean 1. */
+    glow(lr, phi, z = 0) {
+        const { nr: n, nphi: Np, sigma, lift } = FIELD, y = Math.min(n - 1.001, Math.max(0, (lr - this.l0) / this.dl)), x = (((phi / TAU) % 1 + 1) % 1) * Np - 0.5, j = Math.floor(y), v = y - j, i0 = (Math.floor(x) + Np) % Np, i1 = (i0 + 1) % Np, u = x - Math.floor(x);
+        const at = (T) => (T[j * Np + i0] * (1 - u) + T[j * Np + i1] * u) * (1 - v) + (T[(j + 1) * Np + i0] * (1 - u) + T[(j + 1) * Np + i1] * u) * v;
+        const q = Math.cos(lift * z) * at(this.tex) + Math.sin(lift * z) * at(this.up.tex); // cos² + sin² = 1: unit variance at every height
         return Math.exp(sigma * q - sigma * sigma / 2);
     }
 }

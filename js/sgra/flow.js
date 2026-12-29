@@ -70,6 +70,8 @@ export function gasFlow(a, mix) {
  * One ray. alpha to the right, beta up along the hole's spin as it appears on
  * the sky, both in GM/c². inc: 0 = spin axis toward us, > 90° = we see the far
  * pole, so the gas runs CLOCKWISE.
+ * tr.from(x, dir, t0) starts a ray anywhere instead (x in GM/c², spin along +z,
+ * dir the way it is traced, t0 its clock): the view from a camera near the hole.
  * Returns {captured, n, path} with path rows of STRIDE numbers:
  *   r, cosθ, ν_gas/ν_seen, dλ, φ (horizon-penetrating, unwrapped), delay
  * delay is how much earlier the light left than light from the plane through the
@@ -87,15 +89,14 @@ export function makeTracer({ a, inc, mix, rmax = 60, dist = 1000, fine = 1, bend
     const phiC = a > 1e-6 ? (r) => a / gap * Math.log((r - rh) / (r - rm)) : () => 0;
     const timeC = (r) => (gap > 1e-9 ? 2 / gap * (rh * Math.log((r - rh) / 2) - rm * Math.log((r - rm) / 2)) : 2 * Math.log(r - 1) - 2 / (r - 1));
     const buf = new Float64Array(4096 * STRIDE);
-    return (alpha, beta) => {
-        const x = [n[0] * dist + up[0] * beta, alpha, n[2] * dist + up[2] * beta];
+    const from = (x, dir, t0) => {
         const p = nullMomentumKS(x, dir, holes), P = p.p || p;
         Y[0] = x[0]; Y[1] = x[1]; Y[2] = x[2]; Y[3] = P[0]; Y[4] = P[1]; Y[5] = P[2];
-        const L = Y[0] * Y[4] - Y[1] * Y[3]; let m = 0, captured = false, t = -dist, ph = Math.atan2(Y[1], Y[0]);
+        const L = Y[0] * Y[4] - Y[1] * Y[3]; let m = 0, captured = false, t = t0, ph = Math.atan2(Y[1], Y[0]);
         for (let step = 0; step < 6000 && m < 4090; step++) {
             const R2 = Y[0] * Y[0] + Y[1] * Y[1] + Y[2] * Y[2], qd = R2 - a * a, r2 = 0.5 * (qd + Math.sqrt(qd * qd + 4 * a * a * Y[2] * Y[2])), r = Math.sqrt(r2);
             if (r < rh * 1.01) { captured = true; break; }
-            if (r > rmax * 1.2 && Y[0] * n[0] + Y[2] * n[2] < 0) break;
+            if (r > rmax * 1.2 && Y[0] * dir[0] + Y[1] * dir[1] + Y[2] * dir[2] > 0) break;
             const h = (r > rmax * 1.5 ? Math.min(0.15 * r, (r - rmax) * 0.7 + 1) : Math.min(Math.max(0.05 * r, 0.03), 2.5)) / fine;
             const kx = (r * Y[0] - a * Y[1]) / (r2 + a * a), ky = (r * Y[1] + a * Y[0]) / (r2 + a * a), kz = Y[2] / r;
             const kp = Y[3] * kx + Y[4] * ky + Y[5] * kz, f = 2 * r2 * r / (r2 * r2 + a * a * Y[2] * Y[2]);
@@ -113,6 +114,7 @@ export function makeTracer({ a, inc, mix, rmax = 60, dist = 1000, fine = 1, bend
         }
         return { captured, n: m, path: buf.slice(0, m * STRIDE) };
     };
+    const tr = (alpha, beta) => from([n[0] * dist + up[0] * beta, alpha, n[2] * dist + up[2] * beta], dir, -dist); tr.from = from; return tr;
 }
 
 // ── thermal synchrotron ────────────────────────────────────────────────
@@ -136,6 +138,8 @@ export function emissivity(nu, ne, Th, B) {
 }
 export const planck = (nu, Th) => 2 * H * nu ** 3 / (C * C) / Math.expm1(H * nu / (Th * ME * C * C));
 
+/** Height above the disc's middle in scale heights of the Gaussian below. */
+export const heights = (H, cth) => cth / (H * Math.sqrt(Math.max(1 - cth * cth, 1e-6)));
 /** Plasma at a point. m = {n0, pn, T0, pT, H, beta}; null where there is effectively nothing. */
 export function plasma(m, r, cth) {
     const s2 = Math.max(1 - cth * cth, 1e-6), z = cth * cth / (2 * m.H * m.H * s2); if (z > 12) return null;

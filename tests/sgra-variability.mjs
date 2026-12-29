@@ -18,7 +18,7 @@ const M3 = (z) => { const m = z.reduce((a, b) => a + b) / z.length; return Math.
 if (!isMainThread) { // light curves in three threads
     const map = L.buildMap(opt, f.m, 230e9, L.mapSpec({ nIn: 24, nOut: 56, nPsi: 56, K: 10 })), sp = map.spec, A = []; for (let j = 0; j < sp.nRow; j++) for (let c = 0; c < sp.nPsi; c++) A.push(L.cellArea(map, j, c));
     const G = new V.GasField(opt), px = (F.RG_MUAS * F.MUAS_RAD) ** 2 / F.JY, flux = (g) => { let q = 0, i = 0; for (let j = 0; j < sp.nRow; j++) for (let c = 0; c < sp.nPsi; c++) q += A[i++] * L.sumSlots(map, j, c, g); return q * px; };
-    const still = flux(), out = []; for (let w = workerData; w < 24; w += 3) { const t0 = 1.79e9 + w * 86400 * 3.3, x = [], y = []; for (let q = 0; q < 18; q++) { G.at((t0 + q * 600) / F.TG_S); const v = flux((lr, ph) => G.glow(lr, ph)); x.push(v); y.push(v / still * V.slowFlux(t0 + q * 600)); } out.push([M3(x), M3(y), y.reduce((a, b) => a + b) / 18]); }
+    const still = flux(), out = []; for (let w = workerData; w < 24; w += 3) { const t0 = 1.79e9 + w * 86400 * 3.3, x = [], y = []; for (let q = 0; q < 18; q++) { G.at((t0 + q * 600) / F.TG_S); const v = flux((lr, ph, z) => G.glow(lr, ph, z)); x.push(v); y.push(v / still * V.slowFlux(t0 + q * 600)); } out.push([M3(x), M3(y), y.reduce((a, b) => a + b) / 18]); }
     parentPort.postMessage({ still, out });
 } else {
     let n = 0; const ok = (m) => { n++; console.log('  ✓', m); };
@@ -34,6 +34,10 @@ if (!isMainThread) { // light curves in three threads
         // spread 1 everywhere it shines
         const { nr, nphi } = V.FIELD, vr = new Float64Array(nr); for (let k = 0; k < 160; k++) { const T = a.at(t + 40 * k); for (let j = 0; j < nr; j++) for (let p = 0; p < nphi; p++) vr[j] += T[j * nphi + p] ** 2 / nphi / 160; }
         assert.ok(vr.every((q) => q > 0.5 && q < 1.7), [...vr].map((q) => q.toFixed(2)).join(' ')); ok('the gas pattern is smooth in time and equally rough at every radius');
+        { // height: the same spread at every height, and gas z scale heights apart is alike by cos(lift·z); without the second layer it would be one curtain from top to bottom
+            const ln = (z, k) => { const lr = Math.log(3 + (k % 17)), p = k * 0.7; return Math.log(a.glow(lr, p, z)) / V.FIELD.sigma + V.FIELD.sigma / 2; }, Z = [0, 0.5, 1, 2], s = Z.map(() => [0, 0]); let N = 0; for (let q = 0; q < 120; q++) { a.at(t + 40 * q); for (let k = 0; k < 90; k++) { N++; const u = ln(0, k); Z.forEach((z, i) => { const v = ln(z, k); s[i][0] += u * v; s[i][1] += v * v; }); } }
+            Z.forEach((z, i) => { assert.ok(Math.abs(s[i][1] / N - 1) < 0.2, `spread at height ${z}: ${s[i][1] / N}`); assert.ok(Math.abs(s[i][0] / N - Math.cos(V.FIELD.lift * z)) < 0.12, `height ${z}: ${s[i][0] / N} vs ${Math.cos(V.FIELD.lift * z)}`); }); ok(`the gas changes with height: alike by ${(s[2][0] / N).toFixed(2)} one scale height up (${Math.cos(V.FIELD.lift).toFixed(2)} intended, 1 would be a curtain)`); a.at(t);
+        }
         // turning: the pattern at 8 GM/c² goes round at the flow's rate
         const j = Math.round((Math.log(8) - a.l0) / a.dl), A = Float32Array.from(a.at(t)).slice(j * nphi, (j + 1) * nphi), B = a.at(t + 6).slice(j * nphi, (j + 1) * nphi); let best = [-9, 0]; for (let s = -40; s <= 40; s++) { let c = 0; for (let p = 0; p < nphi; p++) c += A[p] * B[(p + s + nphi * 2) % nphi]; if (c > best[0]) best = [c, s]; }
         const want = F.gasFlow(f.a, f.mix).rate(8) * 6 / (2 * Math.PI) * nphi; assert.ok(Math.abs(best[1] - want) < 2.5, `${best[1]} vs ${want}`); ok(`gas at 8 GM/c² is carried round at the flow's own speed (${best[1]} cells, ${want.toFixed(1)} expected)`);

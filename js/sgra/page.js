@@ -7,11 +7,14 @@ import { makeStars, skyAt, skySigmaMas, nextPericentre, yearOfMs, msOfYear, MAS_
 import { FITS, DEFAULT_SPIN } from './fit-data.js';
 import { CONSTRAINTS as K, verdict } from './constraints.js';
 import { NU, INC, SPIN_PA, RING_BLUR_MUAS, makeRasters } from './model.js';
-import { TG_S, raster, orbitMinutes } from './flow.js';
+import { TG_S, RG_MUAS, raster, orbitMinutes } from './flow.js';
+import * as C from './camera.js';
 import { blur } from './observables.js';
-import { mapRaster } from './lens-map.js';
+import { mapRaster, brightAt } from './lens-map.js';
+import { createFrameGovernor } from '../frame-governor.js';
 import { GasField, FIELD, slowFlux, nirFlux, flareAt, FLARE_MJY, flaresBetween } from './variability.js';
 import { createStage, telescopeBlur } from './stage.js';
+import { MARCH } from './march.js';
 import { createTracer } from './tracer.js';
 import { createOverlay, sizeText, auText } from './overlay.js';
 import { SCORES } from './eht-scores.js';
@@ -26,7 +29,7 @@ export const SGRA_RA = 266.41684, SGRA_DEC = -29.00781; // J2000
 const VIEWS = { stars: 1.5e6, near: 3.2e5, orbit: 2600, ring: 135 }, SPAN = [60, 5e6];
 /** Faster than this the gas cannot be followed by eye, so its average is drawn. */
 const GAS_MAX_RATE = 3600;
-const S = { span: VIEWS.stars, yaw: 0, pitch: 0, clock: liveClock(Date.now()), freq: 'mm', tel: false, spin: DEFAULT_SPIN, inc: INC, gas: true, guides: true, orbits: true, edge: false, sel: 'S2', sigma: 0, fly: null, map: null, stage: '', gain: 1, blurGain: 1 };
+const S = { span: VIEWS.stars, q: C.HOME, circle: false, clock: liveClock(Date.now()), freq: 'mm', tel: false, spin: DEFAULT_SPIN, inc: INC, gas: true, guides: true, orbits: true, edge: false, grid: false, sky: true, sel: 'S2', sigma: 0, fly: null, map: null, stage: '', gain: 1, blurGain: 1, peak: 1 };
 const stars = makeStars(STARS), over = createOverlay(stars), stage = createStage($('sg-gl'), $('sg-over'), { detail: q.get('detail') }), tracer = createTracer();
 let field = null, fieldKey = '', dirty = true;
 const fit = () => FITS.find((f) => f.a === S.spin), opt = () => ({ a: S.spin, inc: S.inc, mix: fit().mix });
@@ -35,41 +38,58 @@ const rate = () => (S.clock.paused ? 0 : S.clock.live ? 1 : S.clock.rate), gasFo
 
 // ── tracing ──────────────────────────────────────────────────────────
 function retrace() {
-    const o = opt(), wide = S.freq === 'mm3', nir = S.freq === 'nir', key = `${S.spin}`; S.stage = ''; $('sg-trace').textContent = 'Tracing light round the hole…';
+    const o = opt(), wide = S.freq === 'mm3', nir = S.freq === 'nir', nu = nir ? NU.mm : NU[S.freq], key = `${S.spin}`; S.stage = ''; $('sg-trace').textContent = 'Tracing light round the hole…';
     if (fieldKey !== key) { field = new GasField(o); fieldKey = key; }
-    tracer.build({ opt: wide ? { ...o, rmax: 110 } : o, m: fit().m, nu: nir ? NU.mm : NU[S.freq], smax: wide ? 13 : 4.2, fine: stage.soft ? { nIn: 26, nOut: 66, nPsi: 72, K: 9 } : {} }, (map, step) => {
+    const gas = { opt: o, m: fit().m, nu, rmax: wide ? 110 : MARCH.rmax }; S.expose = null; tracer.expose(gas.opt, gas.m, nu, wide).then((e) => { if (gas.m === fit().m && nu === (S.freq === 'nir' ? NU.mm : NU[S.freq])) { S.expose = e; dirty = true; } });
+    tracer.build({ opt: wide ? { ...o, rmax: 110 } : o, m: gas.m, nu, smax: wide ? 13 : 4.2, fine: stage.soft ? { nIn: 26, nOut: 66, nPsi: 72, K: 9 } : {} }, (map, step) => {
         // exposure: a display choice, set once per picture from its own time average
         const im = mapRaster(map, 80, wide ? 130 : 40), top = [...im.I].sort((a, b) => b - a), peak = top[Math.floor(im.I.length * 0.006)] || 1, b = telescopeBlur(nir ? NU.mm : NU[S.freq]);
-        S.blurGain = peak / Math.max(...blur(im, 2.3548 * Math.sqrt(b.maj * b.min)).I); stage.setMap(map, peak); S.map = map; S.stage = step; dirty = true; $('sg-trace').textContent = step === 'fine' ? '' : 'Sharpening…';
+        S.blurGain = peak / Math.max(...blur(im, 2.3548 * Math.sqrt(b.maj * b.min)).I); stage.setMap(map, peak); stage.setGas({ ...gas, peak }); S.map = map; S.peak = peak; if (!stage.soft) stage.build3(); S.stage = step; dirty = true; $('sg-trace').textContent = step === 'fine' ? '' : 'Sharpening…';
     }).catch((e) => { $('sg-trace').textContent = `The hole could not be drawn (${e.message}).`; });
 }
 
+const P = new Map(); // fingers and buttons on the picture
 // ── camera ───────────────────────────────────────────────────────────
 const clampSpan = (x) => Math.min(SPAN[1], Math.max(SPAN[0], x)), smooth = (x) => x * x * x * (x * (6 * x - 15) + 10);
 function setSpan(x, keep) { S.span = clampSpan(x); if (!keep) S.fly = null; dirty = true; }
-function flyTo(span, ms) { if (still) { setSpan(span); S.yaw = S.pitch = 0; return; } S.fly = { a: Math.log(S.span), b: Math.log(span), yaw: S.yaw, pitch: S.pitch, t0: performance.now(), ms: ms || 900 + 260 * Math.abs(Math.log(span / S.span)) }; }
-function camera(t) { const f = S.fly; if (f) { const x = Math.min(1, (t - f.t0) / f.ms), e = smooth(x); S.span = Math.exp(f.a + (f.b - f.a) * e); S.yaw = f.yaw * (1 - e); S.pitch = f.pitch * (1 - e); dirty = true; if (x >= 1) S.fly = null; } if (S.span < 2e4 && (S.yaw || S.pitch) && !f) { S.yaw *= 0.8; S.pitch *= 0.8; if (Math.hypot(S.yaw, S.pitch) < 0.002) S.yaw = S.pitch = 0; dirty = true; } }
+/** One-shot: any drag, wheel or key ends it. q: where to look from (default Earth's direction). */
+function flyTo(span, ms, q = C.HOME) { S.circle = false; paintCam(); if (still) { S.q = q; setSpan(span); return; } const ang = C.angleBetween(S.q, q); S.fly = { a: Math.log(S.span), b: Math.log(span), q0: S.q, q1: q, t0: performance.now(), ms: ms || 900 + 260 * Math.abs(Math.log(span / S.span)) + 1100 * ang }; }
+/** Circling goes round the spin axis near the hole and round the screen's upright among the stars, once in 40 s. */
+const CIRCLE_S = 40; let lastCam = 0;
+function camera(t) {
+    const dt = Math.min(0.1, (t - lastCam) / 1000); lastCam = t; const f = S.fly;
+    if (f) { const x = Math.min(1, (t - f.t0) / f.ms), e = smooth(x); S.span = Math.exp(f.a + (f.b - f.a) * e); S.q = C.slerp(f.q0, f.q1, e); dirty = true; if (x >= 1) { S.q = f.q1; S.fly = null; if (f.then) f.then(); } }
+    else if (S.circle && !P.size) { const w = dt * 2 * Math.PI / CIRCLE_S; S.q = S.span < 2e4 ? C.circle(S.q, w, S.inc, SPIN_PA) : C.unit(C.mul(C.about([0, 1, 0], w), S.q)); dirty = true; }
+}
 const zoomToSlider = (x) => 1000 * (Math.log(SPAN[1]) - Math.log(x)) / (Math.log(SPAN[1]) - Math.log(SPAN[0])), sliderToZoom = (v) => Math.exp(Math.log(SPAN[1]) - v / 1000 * (Math.log(SPAN[1]) - Math.log(SPAN[0])));
 {
-    const c = $('sg-over'), P = new Map(); let armed = false, moved = 0, t0 = 0, pinch = 0;
+    const c = $('sg-over'); let armed = false, moved = 0, t0 = 0, pinch = 0;
     c.addEventListener('pointerdown', (e) => { armed = true; try { c.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 1) { moved = 0; t0 = e.timeStamp; } else { const [a, b] = [...P.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
-    c.addEventListener('pointermove', (e) => { const p = P.get(e.pointerId); if (!p) { const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; c.style.cursor = over.hit.some((h) => Math.hypot(h.x - x, h.y - y) < h.r + 7) ? 'pointer' : S.span > 2e4 ? 'grab' : 'default'; return; } const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.hypot(dx, dy); P.set(e.pointerId, [e.clientX, e.clientY]);
-        if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch > 0 && d > 0) setSpan(S.span * pinch / d); pinch = d; } else if (S.span > 2e4 && moved > 4) { S.fly = null; S.yaw += dx * 0.006; S.pitch = Math.min(1.5, Math.max(-1.5, S.pitch + dy * 0.006)); dirty = true; } });
+    c.addEventListener('pointermove', (e) => { const p = P.get(e.pointerId); if (!p) { const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; c.style.cursor = over.hit.some((h) => Math.hypot(h.x - x, h.y - y) < h.r + 7) ? 'pointer' : 'grab'; return; } const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.hypot(dx, dy); P.set(e.pointerId, [e.clientX, e.clientY]);
+        if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch > 0 && d > 0) setSpan(S.span * pinch / d); pinch = d; S.q = C.drag(S.q, dx / 2, dy / 2); leave(); } else if (moved > 4) { S.fly = null; S.q = C.drag(S.q, dx, dy); leave(); } });
     const up = (e) => { const had = P.delete(e.pointerId); if (!had || moved > 5 || e.timeStamp - t0 > 700 || e.type !== 'pointerup') return; const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, h = over.hit.map((s) => [Math.hypot(s.x - x, s.y - y) - s.r, s]).sort((a, b) => a[0] - b[0])[0]; if (h && h[0] < (e.pointerType === 'mouse' ? 9 : 22)) select(h[1].name); };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     // the page scrolls past the picture until the picture has been pressed
     c.addEventListener('wheel', (e) => { if (!armed && !e.ctrlKey) return; e.preventDefault(); setSpan(S.span * Math.exp(Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 16 : 1))) * 0.0022)); }, { passive: false }); c.addEventListener('pointerleave', () => { if (!P.size) armed = false; });
-    c.addEventListener('keydown', (e) => { const k = { '+': 0.8, '=': 0.8, '-': 1.25, _: 1.25 }[e.key]; if (k) { setSpan(S.span * k); e.preventDefault(); } });
+    c.addEventListener('keydown', (e) => { const k = { '+': 0.8, '=': 0.8, '-': 1.25, _: 1.25 }[e.key], a = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key]; if (k) setSpan(S.span * k); else if (a) { S.fly = null; S.q = C.drag(S.q, ...a); leave(); } else if (e.key === 'Home') flyTo(S.span); else return; e.preventDefault(); });
 }
 $('sg-zoom').addEventListener('input', (e) => setSpan(sliderToZoom(+e.target.value)));
-document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => flyTo(VIEWS[b.dataset.view])));
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => flyTo(VIEWS[b.dataset.view], 0, S.q)));
+/** Where to stand: tilt from the spin axis. Two of them, and Earth. */
+const LOOKS = { earth: null, angle: 112, side: 88 };
+const lookQ = (k) => (LOOKS[k] == null ? C.HOME : C.lookFrom(LOOKS[k], 0, S.inc, SPIN_PA));
+document.querySelectorAll('[data-look]').forEach((b) => b.addEventListener('click', () => { flyTo(S.span, 0, lookQ(b.dataset.look)); if (b.dataset.look !== 'earth') leave(); }));
+$('sg-circle').addEventListener('click', () => { if (S.circle) { S.circle = false; paintCam(); return; } leave(); const go = () => { S.circle = true; paintCam(); }; if (S.span < 2e4 && C.offEarth(S.q) < 0.35) { flyTo(S.span, 0, lookQ('angle')); if (S.fly) S.fly.then = go; else go(); } else { S.fly = null; go(); } });
+/** The view has left Earth's direction: telescopes only look from there, so the picture goes back to sharp. */
+function leave() { dirty = true; $('sg-hint').hidden = true; if (S.tel) { S.tel = false; paintControls(); } }
+function paintCam() { $('sg-circle').setAttribute('aria-pressed', S.circle); }
 
 // ── time ─────────────────────────────────────────────────────────────
 function clockTo(c) { S.clock = c; dirty = true; curveKey = ''; paintClock(); }
 document.querySelectorAll('[data-rate]').forEach((b) => b.addEventListener('click', () => { const r = +b.dataset.rate, t = Date.now(); clockTo(setRate(setPaused(S.clock, false, t), r, t)); }));
 $('sg-now').addEventListener('click', () => clockTo(liveClock(Date.now()))); $('sg-pause').addEventListener('click', () => clockTo(setPaused(S.clock, !S.clock.paused, Date.now())));
 $('sg-year').addEventListener('input', (e) => clockTo(setPaused(seekJd(S.clock, msToJd(msOfYear(+e.target.value)), Date.now()), true, Date.now())));
-$('sg-flare').addEventListener('click', () => { const t = nowMs() / 1000, f = flaresBetween(t - 4 * 86400, t - 600).filter((x) => x.t1 - x.t0 > 1500).at(-1); if (!f) return; clockTo(setRate(seekJd(S.clock, msToJd((f.t0 + 60) * 1000), Date.now()), 600, Date.now())); setFreq('nir'); flyTo(VIEWS.ring); });
+$('sg-flare').addEventListener('click', () => { const t = nowMs() / 1000, f = flaresBetween(t - 4 * 86400, t - 600).filter((x) => x.t1 - x.t0 > 1500).at(-1); if (!f) return; clockTo(setRate(seekJd(S.clock, msToJd((f.t0 + 60) * 1000), Date.now()), 600, Date.now())); setFreq('nir'); flyTo(VIEWS.ring, 0, S.q); });
 function paintClock() { const r = rate(), live = isLive(S.clock); $('sg-now').setAttribute('aria-pressed', live); $('sg-pause').textContent = S.clock.paused ? 'Resume' : 'Pause'; document.querySelectorAll('[data-rate]').forEach((b) => b.setAttribute('aria-pressed', !live && !S.clock.paused && +b.dataset.rate === r)); }
 
 // ── controls ─────────────────────────────────────────────────────────
@@ -79,10 +99,10 @@ function paintControls() {
     seg('data-freq', () => S.freq); seg('data-tel', () => (S.tel ? 1 : 0)); seg('data-spin', () => S.spin); $('sg-inc-v').textContent = `${Math.round(S.inc)}°${Math.abs(S.inc - INC) < 0.6 ? ' (from the flares)' : ' (what if)'}`;
     $('sg-freq-note').textContent = { mm: 'The Event Horizon Telescope’s wavelength.', mm3: 'Longer waves: the gas is brighter further out and hides the shadow.', sub: 'Shorter waves: the gas is thinner and the ring stands out.', nir: `Only flares are drawn: the steady glow is below 1 mJy. A blob ${K.spotR.value} GM/c² out goes round in about ${Math.round(orbitMinutes(K.spotR.value, S.spin))} minutes.` }[S.freq]; dirty = true;
 }
-document.querySelectorAll('[data-freq]').forEach((b) => b.addEventListener('click', () => setFreq(b.dataset.freq))); document.querySelectorAll('[data-tel]').forEach((b) => b.addEventListener('click', () => { S.tel = b.dataset.tel === '1'; paintControls(); }));
+document.querySelectorAll('[data-freq]').forEach((b) => b.addEventListener('click', () => setFreq(b.dataset.freq))); document.querySelectorAll('[data-tel]').forEach((b) => b.addEventListener('click', () => { S.tel = b.dataset.tel === '1'; if (S.tel && !C.isHome(S.q)) flyTo(S.span); paintControls(); }));
 document.querySelectorAll('[data-spin]').forEach((b) => b.addEventListener('click', () => { S.spin = +b.dataset.spin; retrace(); paintControls(); rescore(); }));
 let incT = 0; $('sg-inc').addEventListener('input', (e) => { S.inc = +e.target.value; paintControls(); clearTimeout(incT); incT = setTimeout(() => { retrace(); rescore(); }, 350); }); $('sg-inc-reset').addEventListener('click', () => { S.inc = INC; $('sg-inc').value = INC; retrace(); rescore(); paintControls(); });
-for (const [id, k] of [['sg-gas', 'gas'], ['sg-guides', 'guides'], ['sg-orbits', 'orbits'], ['sg-edge', 'edge']]) $(id).addEventListener('change', (e) => { S[k] = e.target.checked; dirty = true; });
+for (const [id, k] of [['sg-gas', 'gas'], ['sg-guides', 'guides'], ['sg-orbits', 'orbits'], ['sg-edge', 'edge'], ['sg-grid', 'grid'], ['sg-sky3', 'sky']]) $(id).addEventListener('change', (e) => { S[k] = e.target.checked; dirty = true; });
 
 // ── score table ──────────────────────────────────────────────────────
 const MARK = { in: ['✓', 'inside the measured range'], near: ['~', 'just outside it'], out: ['✕', 'outside it'], none: ['·', 'no range given'] };
@@ -121,11 +141,10 @@ let skyKey = ''; function skyPanel(ms) {
 function readouts(ms, t) {
     const live = isLive(S.clock), r = rate(), f = flareAt(t, S.spin); $('sg-date').textContent = Math.abs(r) > 1e5 ? date(ms, { month: 'short', year: 'numeric' }) : `${date(ms, { day: 'numeric', month: 'short', year: 'numeric' })}, ${date(ms, { hour: '2-digit', minute: '2-digit', second: '2-digit' })} UT`;
     $('sg-state').textContent = live ? 'Now' : S.clock.paused ? 'Paused' : r < 0 ? 'Running backwards' : 'Sped up'; $('sg-year').value = yearOfMs(ms); $('sg-year-v').textContent = Math.floor(yearOfMs(ms));
-    const close = S.span < 3e4; $('sg-chip').innerHTML = close ? (S.freq === 'nir' ? (f ? '<b>Simulated flare</b>, not an observation' : 'No simulated flare at this moment') : gasFollows() ? '<b>Simulated gas</b>, not an observation' : '<b>The gas on average</b>: at this speed, or with movement off, it cannot be followed') : `<b>${live ? 'Where the stars are now' : 'Where the stars are on this date'}</b>, worked out from published orbits`;
+    const close = S.span < 3e4; $('sg-chip').innerHTML = close ? (S.freq === 'nir' ? (f ? '<b>Simulated flare</b>, not an observation' : 'No simulated flare at this moment') : gasFollows() ? (C.isHome(S.q) ? '<b>Simulated gas</b>, not an observation' : '<b>Simulated gas</b>, seen from a side no telescope can see') : '<b>The gas on average</b>: at this speed, or with movement off, it cannot be followed') : `<b>${live ? 'Where the stars are now' : 'Where the stars are on this date'}</b>, worked out from published orbits${C.isHome(S.q) ? '' : ', and seen from the side'}`;
     $('sg-t-radio').textContent = `${radioAt(t).toFixed(2)} Jy`; $('sg-t-nir').textContent = `${nirFlux(t) < 10 ? nirFlux(t).toFixed(1) : nirFlux(t).toFixed(0)} mJy`; $('sg-t-nir-s').textContent = f ? `infrared, simulated: a flare, ${Math.round(f.age / 60)} minutes old` : 'infrared, simulated: quiet';
-    $('sg-zoom').value = zoomToSlider(S.span); $('sg-span').textContent = `${sizeText(S.span)} top to bottom (${auText(S.span / MAS_PER_AU / 1000)})`; $('sg-turned').hidden = !(S.yaw || S.pitch); document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', !S.fly && Math.abs(Math.log(S.span / VIEWS[b.dataset.view])) < 0.12));
+    $('sg-zoom').value = zoomToSlider(S.span); $('sg-span').textContent = `${sizeText(S.span)} top to bottom (${auText(S.span / MAS_PER_AU / 1000)})`; { document.querySelectorAll('[data-look]').forEach((b) => { const q = lookQ(b.dataset.look); b.setAttribute('aria-pressed', !S.fly && !S.circle && C.angleBetween(S.q, q) < 0.01); }); } document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', !S.fly && Math.abs(Math.log(S.span / VIEWS[b.dataset.view])) < 0.12));
 }
-$('sg-turned').addEventListener('click', () => flyTo(S.span, 700));
 
 // ── the EHT's own data ───────────────────────────────────────────────
 let EHT = null; async function ehtPanel() {
@@ -143,13 +162,26 @@ new ResizeObserver(() => { stage.resize(); dirty = true; }).observe($('sg-stage'
 function drawView(ms, t) {
     const nir = S.freq === 'nir', fl = nir ? flareAt(t, S.spin) : null, want = gasFollows() ? FIELD.sigma : 0; S.sigma += (want - S.sigma) * 0.2; if (Math.abs(want - S.sigma) < 0.004) S.sigma = want; else dirty = true;
     if (S.span < 6e4 && field && (field.step == null || gasFollows())) { field.at(t / TG_S); stage.setField(field); }
-    const b = S.tel ? telescopeBlur(nir ? NU.mm : NU[S.freq]) : null, v = { span: S.span, pa: SPIN_PA, sigma: S.sigma, gain: nir ? 0 : gasFollows() ? slowFlux(t) / K.drw.value[0] : 1, blur: b, blurGain: S.blurGain, spot: fl ? { r: fl.r, phase: fl.phase, rate: fl.omega, w: 0.9 * fl.mJy / FLARE_MJY } : null };
-    stage.render(v); over.draw(stage.ctx, ...stage.size, { ...v, yaw: S.yaw, pitch: S.pitch, sel: S.sel, guides: S.guides, orbits: S.orbits, edge: S.edge || nir, map: stage.map, bottom: 22, keepOut: chrome() }, yearOfMs(ms)); return v;
+    const home = C.isHome(S.q), free = S.span <= 6e4 && (!home || S.inc < 120), near = C.nearness(S.q, S.span), part = near ? near / (Math.tan(C.LENS_DEG / 360 * Math.PI) / (S.span / 2)) : 0, tilt = C.tiltOf(S.q, S.inc, SPIN_PA);
+    // exposure follows the tilt (a display choice): from the side the approaching gas is far brighter
+    const eye = free && S.expose ? brightAt(S.expose, S.inc) / brightAt(S.expose, tilt) * (1 - 0.1 * part) : 1, b = S.tel && home ? telescopeBlur(nir ? NU.mm : NU[S.freq]) : null;
+    const v = { span: S.span, pa: SPIN_PA, sigma: S.sigma, gain: nir ? 0 : eye * (gasFollows() ? slowFlux(t) / K.drw.value[0] : 1), blur: b, blurGain: S.blurGain, spot: fl ? { r: fl.r, phase: fl.phase, rate: fl.omega, w: 0.9 * fl.mJy / FLARE_MJY } : null, best: S.best, cam: free ? { axes: C.cameraIn(S.q, S.inc, SPIN_PA), u: near * RG_MUAS, sky: S.sky ? part : 0, stars: starSky(ms), grid: S.grid === true ? 0.8 : S.grid || 0, rim: S.edge || nir } : null };
+    stage.render(v); if (free && !stage.free && stage.gl) { dirty = true; $('sg-trace').textContent = 'Getting the 3D view ready…'; } else if ($('sg-trace').textContent.startsWith('Getting')) $('sg-trace').textContent = '';
+    over.draw(stage.ctx, ...stage.size, { ...v, q: S.q, u: near, sel: S.sel, guides: S.guides, orbits: S.orbits, edge: (S.edge || nir) && !free, axis: S.grid === true && free ? C.holeAxes(S.inc, SPIN_PA)[2] : null, map: stage.map, bottom: 22, keepOut: chrome() }, yearOfMs(ms)); return v;
 }
+/** The S-stars as they stand in the hole's sky: direction in its own frame, and brightness. */
+let skyOf = ['', null]; function starSky(ms) {
+    const key = `${Math.round(ms / 864e5)}|${S.inc}`; if (skyOf[0] === key) return skyOf[1]; const t = yearOfMs(ms), H = C.holeAxes(S.inc, SPIN_PA), out = new Float32Array(stars.length * 4);
+    stars.forEach((s, i) => { const p = skyAt(s, t), v = [-p.dRA, p.dDec, -p.away * MAS_PER_AU], n = Math.hypot(...v); for (let k = 0; k < 3; k++) out[4 * i + k] = (v[0] * H[k][0] + v[1] * H[k][1] + v[2] * H[k][2]) / n; out[4 * i + 3] = 10 ** (-0.4 * (s.row.mK - 15.5)); }); skyOf = [key, out]; return out;
+}
+// sharpness of the 3D view follows what the computer can draw in time (never on a software renderer)
+const SHARP = [0.3, 0.42, 0.6, 0.8, 1], pace = createFrameGovernor(SHARP.slice(1).map((x, k) => ({ id: `${x}`, on: k < 2, maxFails: 2 }))); let on = 2, prev = 0;
+let turnN = 0, drawnN = 0; function keepPace(now) { const dt = now - prev, next = turnN === drawnN + 1; prev = now; drawnN = turnN; if (!next || !stage.free || stage.soft) return; // only frames drawn back to back say how fast it is
+    const s = pace.tick(dt, now); if (s) { on += s.dir === 'up' ? 1 : -1; stage.fine = SHARP[on]; dirty = true; } }
 function loop(now) {
-    requestAnimationFrame(loop); if (!seen || document.hidden || now < slow) return; camera(now); const ms = nowMs(), t = ms / 1000, r = Math.abs(rate()), close = S.span < 6e4;
+    requestAnimationFrame(loop); turnN++; if (S.hold || !seen || document.hidden || now < slow) return; camera(now); const ms = nowMs(), t = ms / 1000, r = Math.abs(rate()), close = S.span < 6e4;
     // redraw when something moved: at normal speed the gas needs only a few frames a second
-    const every = close && gasFollows() ? (r > 30 ? 0 : 120) : r > 1e5 ? 0 : 500; if (!dirty && now - last < every) return; last = now; dirty = false; const t0 = performance.now(); S.view = drawView(ms, t); frameN++; if (stage.soft) slow = now + (performance.now() - t0) * 1.5;
+    const every = close && gasFollows() ? (r > 30 ? 0 : 120) : r > 1e5 ? 0 : 500; if (!dirty && now - last < every) return; last = now; dirty = false; const t0 = performance.now(); S.view = drawView(ms, t); frameN++; keepPace(now); if (stage.soft) slow = now + (performance.now() - t0) * 1.5;
     if (now - (S.read || 0) > 200) { S.read = now; readouts(ms, t); skyPanel(ms); }
 }
 function slowTick() { if (!document.hidden) { curves(); starCard(); } }
@@ -159,4 +191,4 @@ if (!stage.gl) $('sg-trace').textContent = 'This browser has no WebGL2, so the h
 { const v = VIEWS[q.get('view')]; if (v || still) setSpan(v || VIEWS.ring); else flyTo(VIEWS.ring, 7000); }
 requestAnimationFrame(loop);
 // inert hooks for the browser gate
-window.__sgra = { S, stage, stars, fit, get frames() { return frameN; }, get field() { return field; }, setSpan, flyTo, clockTo, seek: (ms, paused = true) => clockTo(setPaused(seekJd(S.clock, msToJd(ms), Date.now()), paused, Date.now())), draw: () => drawView(nowMs(), nowMs() / 1000), nowMs, tracer, over, blurMuas: RING_BLUR_MUAS };
+window.__sgra = { S, stage, stars, fit, get frames() { return frameN; }, get field() { return field; }, setSpan, flyTo, clockTo, seek: (ms, paused = true) => clockTo(setPaused(seekJd(S.clock, msToJd(ms), Date.now()), paused, Date.now())), draw: () => drawView(nowMs(), nowMs() / 1000), nowMs, view: (ms) => drawView(ms, ms / 1000), tracer, over, blurMuas: RING_BLUR_MUAS };

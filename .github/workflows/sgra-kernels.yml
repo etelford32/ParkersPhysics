@@ -11,7 +11,8 @@ on:
     paths:
       - 'js/sgra/**'
       - 'data/sgra/**'
-      - 'js/observatory3d/geodesic.js'
+      - 'js/observatory3d/**'
+      - 'js/frame-governor.js'
       - 'js/sstar-wasm/**'
       - 'rust-sstar/**'
       - 'js/skyview/sky-engine.js'
@@ -48,6 +49,8 @@ jobs:
         run: node tests/sgra-flow.mjs
       - name: Variability and the screen's map
         run: node tests/sgra-variability.mjs
+      - name: The 3D camera, viewpoints and films
+        run: node tests/sgra-camera.mjs
       - name: The EHT's own data
         run: node tests/sgra-eht.mjs
 

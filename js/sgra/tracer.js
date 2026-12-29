@@ -21,6 +21,7 @@ export function createTracer({ size = Math.max(1, Math.min(4, (navigator.hardwar
     return {
         get mode() { return mode; }, size: pool.length || 1,
         curve: (opt, m, times) => post({ type: 'curve', opt, m, times }, 0),
+        expose: (opt, m, nu, wide) => post({ type: 'expose', opt, m, nu, wide }),
         predict: (opt, m) => post({ type: 'predict', opt, m }, 0),
         /** Calls onMap(map, stage) twice, rough then fine; a newer request silences an older one. */
         async build({ opt, m, nu, smax = 4.2, fine = {} }, onMap) {
