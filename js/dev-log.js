@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'sagittarius-measured', date: '2026-12-29', pr: null,
+      title: 'Sagittarius A*: our galaxy’s black hole, as measured', kind: 'improvement',
+      section: 'deep-space', icon: 'black-hole-core',
+      summary: 'The page was rebuilt from measurements. Zoom without a break from the stars circling the black hole down to its shadow, all at true scale, with every star where it is today.',
+      highlights: [
+          'Light is bent the way gravity bends it, so you see the gas behind the hole lifted over the top and the thin ring of light round the shadow.',
+          'The gas model was fitted to the Event Horizon Telescope, ALMA and GRAVITY results. A table shows where it matches them and where it misses.',
+          'The telescopes’ own 2017 signals are on the page. They need a ring, but a plain blurred ring still does better than our gas, and the page says so.',
+          'Stars had all started at closest approach whenever you opened the page, and the black hole was drawn about 2,400 times too large. Both are fixed.',
+          'On the Galaxy Map, the stars near the centre had east and north swapped. They now follow the same published orbits.',
+          'Nobody watches the hole all the time, so the swirling gas and the flares are a simulation, and are labelled as one.',
+      ],
+      links: [{ href: 'sagittarius.html' }, { href: 'galactic-map.html?focus=s2', label: 'S2 on the Galaxy Map' }] },
     { id: 'chicxulub-climb', date: '2026-12-28', pr: null,
       title: 'Chicxulub: rise from the ground to orbit in one move', kind: 'layer',
       section: 'earth-orbit', icon: 'volcano',

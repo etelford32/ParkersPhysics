@@ -1,6 +1,6 @@
 # Sagittarius A*: a page constrained by data
 
-Status: **planned, 2026-12-29.** The model is prototyped and measured (`scripts/sgra_spike/`). The live page is unchanged.
+Status: **built, 2026-12-29** (all five stages of §5). What shipped, with its measured numbers, is §7. §1 describes the page it replaced; §4 is the prototype, kept as the record.
 
 Goal (owner, 2026-12-29): make sagittarius.html realistic and real time, with its look constrained by real-world data.
 
@@ -117,3 +117,26 @@ New files: `js/sgra/*`, `tests/sgra-*.mjs`, one browser spec. Rewritten: `sagitt
 - The page never says "live" for anything except the clock, the star positions and your sky.
 - Spin is a control with "not measured" beside it, not a fact.
 - A row that misses its published range is shown as a miss.
+
+## 7. What shipped (2026-12-29)
+
+`stars-data.js` → `orbits.js`; `flow.js` + `observables.js` → `model.js` → `fit-data.js`; `variability.js`; `lens-map.js` → `stage.js`; `eht.js` → `eht-scores.js`; `page.js`. `rust-sstar` and the Galaxy Map use the same orbits.
+
+**Refit.** The first fit chose a thin disc 65 times denser than the EHT's one-zone estimate, and the ring could not tell. The scale height now starts at 0.3 (assumed: gas this hot stays thick) and the one-zone density and temperature are held loosely. Misfit 5.0 / 4.0 / 5.8 at spin 0 / 0.5 / 0.94: still no preferred spin. The ring is slightly too wide at every spin (0.53–0.56 against 0.3–0.5), and slightly too large at spin 0 and 0.5 (55 μas).
+
+**Variability.** One tuned number, the spread of the gas pattern. The 230 GHz light varies 4.4 % within 3 hours; ALMA's five 2017 values have a median of 4.0 %. The infrared follows GRAVITY's percentiles.
+
+**Against the EHT's data** (10-minute averages, scattering applied; the model at its own 2.4 Jy with nothing adjusted, the plain shapes at their best size and flux):
+
+| rms, dex | 6 April | 7 April |
+|---|---|---|
+| Blob | 0.286 | 0.379 |
+| Disc | 0.240 | 0.232 |
+| Plain blurred ring | **0.161** | **0.182** |
+| Model, spin 0 / 0.5 / 0.94 | 0.202 / 0.212 / 0.190 | 0.223 / 0.231 / 0.212 |
+
+Closure phases do not favour the direction taken from the flares: 64–93° rms, against 60–63° for the plain ring and 104° for a random guess. The page says both.
+
+**Bugs worth remembering.** Light delay counted from the camera wound the gas pattern into rings. Slots shared between the near and far side of the disc drew false streaks beside the photon ring. A light hash left neighbouring random draws 17 % correlated.
+
+**Open.** A non-thermal electron tail (steady infrared, wider spectrum). Magnetic field structure and polarisation, which is where GRAVITY and ALMA constrain the flares best. A time-variable fit to the closure phases. Tilts below 120° (the packed map streaks near edge-on). How it looks and runs on a real GPU has not been seen.

@@ -197,7 +197,7 @@ SIMS: dict[str, tuple[str, str, str, str]] = {
     "sagittarius.html": (
         f"{SITE}/sagittarius.html",
         "Sagittarius A* — Galactic Center Black Hole",
-        "Visualize Sagittarius A*, the 4.3 million solar mass black hole at the center of the Milky Way. EHT-informed shadow geometry and S-star orbits.",
+        "See the black hole at the centre of the Milky Way at true scale: 39 stars where they are today, from published orbits, and a gas model fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.",
         "High-energy astrophysics simulation",
     ),
     "satellites.html": (

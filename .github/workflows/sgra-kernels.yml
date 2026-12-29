@@ -1,0 +1,71 @@
+name: sgra-kernels
+
+# The PURE kernels and baked data behind sagittarius.html, gated in node (~30 s,
+# no browser, no npm install). The bakes themselves need the papers and the EHT
+# files, so their --check runs by hand (CLAUDE.md, Sagittarius A* row).
+# Browser gate (tests/sagittarius.spec.js): manual here, run it locally with
+# `node scripts/ci-local.mjs --browser`.
+
+on:
+  pull_request:
+    paths:
+      - 'js/sgra/**'
+      - 'data/sgra/**'
+      - 'js/observatory3d/geodesic.js'
+      - 'js/sstar-wasm/**'
+      - 'rust-sstar/**'
+      - 'js/skyview/sky-engine.js'
+      - 'js/skyview/galactic-frame.js'
+      - 'js/neo-watch/sim-clock.js'
+      - 'galactic-map.html'
+      - 'sagittarius.html'
+      - 'scripts/build-sgra-*'
+      - 'tests/sgra-*.mjs'
+      - 'tests/sagittarius.spec.js'
+      - '.github/workflows/sgra-kernels.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sgra-kernels-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernels:
+    name: Sagittarius A* kernels (node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Star orbits (and the Galaxy Map's WASM against them)
+        run: node tests/sgra-orbits.mjs
+      - name: Gas model (relativity, radiation, the published measurements)
+        run: node tests/sgra-flow.mjs
+      - name: Variability and the screen's map
+        run: node tests/sgra-variability.mjs
+      - name: The EHT's own data
+        run: node tests/sgra-eht.mjs
+
+  browser:
+    name: sagittarius.html (Playwright, Chromium)
+    # Manual only (local-first CI, 2026-12-21).
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: sagittarius.html browser gate
+        run: npx playwright test --project=chromium --trace off --reporter=list tests/sagittarius.spec.js
+        env:
+          CI: 'true'

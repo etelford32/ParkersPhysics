@@ -35,7 +35,7 @@ const rate = () => (S.clock.paused ? 0 : S.clock.live ? 1 : S.clock.rate), gasFo
 
 // ── tracing ──────────────────────────────────────────────────────────
 function retrace() {
-    const o = opt(), wide = S.freq === 'mm3', nir = S.freq === 'nir', key = `${S.spin}`; $('sg-trace').textContent = 'Tracing light round the hole…';
+    const o = opt(), wide = S.freq === 'mm3', nir = S.freq === 'nir', key = `${S.spin}`; S.stage = ''; $('sg-trace').textContent = 'Tracing light round the hole…';
     if (fieldKey !== key) { field = new GasField(o); fieldKey = key; }
     tracer.build({ opt: wide ? { ...o, rmax: 110 } : o, m: fit().m, nu: nir ? NU.mm : NU[S.freq], smax: wide ? 13 : 4.2, fine: stage.soft ? { nIn: 26, nOut: 66, nPsi: 72, K: 9 } : {} }, (map, step) => {
         // exposure: a display choice, set once per picture from its own time average
