@@ -55,6 +55,9 @@
  *   node scripts/build-sitemap.mjs --check      # exit 1 if sitemap.xml differs at all
  *   node scripts/build-sitemap.mjs --check-urls # CI: guards + the <loc> set only
  *
+ * To check the deployed pages after release, run:
+ *   python3 scripts/verify_sitemap.py --repo . --out /tmp/sitemap-audit.json
+ *
  * CI runs --check-urls, NOT --check: <lastmod> is a git date, so a squash
  * merge re-dates every page it touches and a depth-1 checkout dates every
  * page at HEAD — a byte-exact check would go red on main after most merges.
@@ -81,6 +84,7 @@ const EXCLUDE = new Map([
   ['admin.html',          'admin only — also robots-blocked'],
   ['superadmin.html',     'admin only'],
   ['dashboard.html',      'signed-in only — also robots-blocked'],
+  ['space-weather.html',  'redirects guests to sign-in via JavaScript — public hub is space-weather-hub.html'],
   ['settings.html',       'signed-in only'],
   ['welcome.html',        'post-signup interstitial'],
   ['auth-callback.html',  'OAuth plumbing'],
