@@ -144,11 +144,13 @@ export const UNLOGGED_PRS = {
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
     { id: 'sagittarius-measured', date: '2026-12-29', pr: null,
-      title: 'Sagittarius A*: our galaxy’s black hole, as measured and in 3D', kind: 'improvement',
+      title: 'Sagittarius A*: the black hole, its stars and their winds in one 3D scene', kind: 'improvement',
       section: 'deep-space', icon: 'black-hole-core',
-      summary: 'The page was rebuilt from measurements. Zoom without a break from the stars circling the black hole down to its shadow, all at true scale, with every star where it is today.',
+      summary: 'The page was rebuilt from measurements. Zoom without a break from the giant stars whose winds feed the black hole, through the small stars circling it, down to its shadow. All at true scale, with every star where it is today.',
       highlights: [
-          'Drag to turn it in 3D: go round the black hole, over the top of the disc or level with it, with every ray of light bent afresh. Three short films show it turning.',
+          'Every star now gives off light in the colour of its temperature, and the winds of 30 giant stars fill the scene with hot gas from a 3D simulation of our own. With nothing adjusted to fit, its X-rays near the hole match what the Chandra telescope measured; further out they are too faint, and the page says so.',
+          'A table lists what each star gives off. S2 alone shines about 700 times brighter than the black hole’s own gas, yet in radio waves you would never see it.',
+          'Drag to turn it in 3D: go round the black hole, over the top of the disc or level with it, with every ray of light bent afresh. Four short films show it, one of them all the way in without a cut.',
           'Light is bent the way gravity bends it, so you see the gas behind the hole lifted over the top and the thin ring of light round the shadow.',
           'The gas model was fitted to the Event Horizon Telescope, ALMA and GRAVITY results. A table shows where it matches them and where it misses.',
           'The telescopes’ own 2017 signals are on the page. They need a ring, but a plain blurred ring still does better than our gas, and the page says so.',

@@ -13,6 +13,7 @@ on:
       - 'data/sgra/**'
       - 'js/observatory3d/**'
       - 'js/frame-governor.js'
+      - 'js/exoplanet/sky.js'
       - 'js/sstar-wasm/**'
       - 'rust-sstar/**'
       - 'js/skyview/sky-engine.js'
@@ -53,6 +54,10 @@ jobs:
         run: node tests/sgra-camera.mjs
       - name: The EHT's own data
         run: node tests/sgra-eht.mjs
+      - name: What the stars give off
+        run: node tests/sgra-starlight.mjs
+      - name: The gas their winds make
+        run: node tests/sgra-winds.mjs
 
   browser:
     name: sagittarius.html (Playwright, Chromium)

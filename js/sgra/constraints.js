@@ -8,6 +8,7 @@
  * role: 'fit'  the flow model was fitted to it
  *       'held' predicted, never fitted
  *       'set'  used as an input (a direction, a blur, a statistic)
+ *       'gas'  the simulated winds (rust-sgra-winds) are held against it
  */
 const EHT1 = { arxiv: '2311.08680', file: 'main.tex', label: 'EHT Collaboration 2022, Paper I' };
 const EHT2 = { arxiv: '2311.08679', file: 'main.tex', label: 'EHT Collaboration 2022, Paper II' };
@@ -17,6 +18,10 @@ const ALMA = { arxiv: '2207.06829', file: 'S5_Modeling.tex', label: 'Wielgus et 
 const ALMA4 = { ...ALMA, file: 'S4_Variability.tex' };
 const NIR = { arxiv: '2004.07185', file: '37717corr.tex', label: 'GRAVITY Collaboration 2020 (fluxes)' };
 const FLARE = { arxiv: '2307.11821', file: 'polarimetry_and_astrometry_of_NIR_Flares.tex', label: 'GRAVITY Collaboration 2023 (flares)' };
+
+const S17 = { arxiv: '1611.09144', file: 'paper.tex', label: 'Gillessen et al. 2017' };
+const CHANDRA = { arxiv: 'astro-ph/0102151', file: 'ms.tex', label: 'Baganoff et al. 2003 (Chandra)' };
+const WINDS = { arxiv: '1805.00474', file: 'stellar_wind.tex', label: 'Ressler et al. 2018' };
 
 const row = (id, src, find, o) => Object.freeze({ id, src, find, ...o });
 export const CONSTRAINTS = Object.freeze({
@@ -46,6 +51,17 @@ export const CONSTRAINTS = Object.freeze({
     nirBreak: row('nirBreak', NIR, 'timescales longer than $\\sim250 ~\\mathrm{min}$', { role: 'set', name: 'Infrared memory', unit: 'min', value: 250 }),
     nirSlope: row('nirSlope', NIR, 'single power law slope, $\\Gamma \\sim2$', { role: 'set', name: 'Infrared power spectrum slope', unit: '', value: 2 }),
     flareSlope: row('flareSlope', NIR, 'For flares, the spectral index is $\\alpha_{\\nu F_{\\nu}} \\sim 0.5$', { role: 'set', name: 'Infrared colour of flares, νF_ν slope', unit: '', value: 0.5 }),
+    lbol: row('lbol', EHT5M, 'The bolometric luminosity of \\sgra is $L_\\mathrm{bol} \\sim 10^{35}\\ergps$ in a quiescent, non-flaring state', { role: 'set', name: 'All the light of the gas when quiet', unit: 'erg/s', value: 1e35 }),
+    s2wind: row('s2wind', WINDS, 'predicts a mass-loss rate of  $\\approx 2 \\times 10^{-8}$ $M_\\odot$/yr for a fiducial wind speed of $2000$ km/s', { role: 'set', name: 'S2’s wind, in theory', unit: 'Suns a year, km/s', value: [2e-8, 2000] }),
+    s2windMax: row('s2windMax', { arxiv: '0711.3344', file: 'ms.tex', label: 'Martins et al. 2008' }, 'conservative upper limits of \\mdot\\ $\\lesssim 3\\times 10^{-7}$ \\myr', { role: 'set', name: 'S2’s wind, upper limit', unit: 'Suns a year', value: 3e-7 }),
+    // what the simulated gas is held against. None of it was used to make the gas.
+    xIn: row('xIn', CHANDRA, 'absorption-corrected luminosity is $(2.4^{+3.0}_{-0.6}) \\times 10^{33}$ ergs s$^{-1}$', { role: 'gas', name: 'X-rays from within 1.5″ of the hole', unit: '× 10³³ erg/s', value: 2.4, lo: 1.8, hi: 5.4 }),
+    xOut: row('xOut', WINDS, '\\emph{Chandra} measurements of $2.4$ (1.8-3.2) $\\times 10^{34}$ erg/s', { role: 'gas', name: 'X-rays from 1.5″ to 10″ out', unit: '× 10³³ erg/s', value: 24, lo: 18, hi: 32 }),
+    neOut: row('neOut', CHANDRA, 'best-estimate ambient plasma conditions are $n_{\\rm e} \\approx 130$', { role: 'gas', name: 'Electrons per cm³, 1.5″ out', unit: 'cm⁻³', value: 130 }),
+    discTilt: row('discTilt', S17, 'at ($ \\Omega = 104^\\circ$, $i = 126^\\circ$)', { role: 'set', name: 'Tilt of the disc of young stars', unit: '°', value: 126 }),
+    discNode: row('discNode', S17, 'at ($ \\Omega = 104^\\circ$, $i = 126^\\circ$)', { role: 'set', name: 'Direction of that disc’s node', unit: '°', value: 104 }),
+    mdotSim: row('mdotSim', WINDS, 'The accretion rate varies between $\\sim 2.0 \\times 10^{-7} \\dot M_\\odot$/yr to $\\sim 1.75 \\times 10^{-6} \\dot M_\\odot$/yr', { role: 'gas', name: 'Gas falling in, a published simulation of the same winds', unit: 'millionths of a Sun a year', lo: 0.2, hi: 1.75 }),
+    mdotHole: row('mdotHole', { arxiv: '2311.09478', file: 'main.tex', label: 'EHT Collaboration 2022, Paper V' }, 'accretion rate $(5.2$--$9.5)\\times10^{-9}\\msun\\yr^{-1}$', { role: 'set', name: 'Gas reaching the hole itself', unit: 'Suns a year', lo: 5.2e-9, hi: 9.5e-9 }),
     s2flux: row('s2flux', NIR, 'to be $15.8\\pm 1.5\\mathrm{mJy}$', { role: 'set', name: 'S2 in the infrared', unit: 'mJy', value: 15.8 }),
 });
 export const QUOTES = Object.values(CONSTRAINTS).map((r) => ({ id: r.id, arxiv: r.src.arxiv, file: r.src.file, find: r.find }));

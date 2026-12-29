@@ -3,7 +3,7 @@
  * (orbits, flow/model, variability, eht); this file computes no physics.
  */
 import { STARS } from './stars-data.js';
-import { makeStars, skyAt, skySigmaMas, nextPericentre, yearOfMs, msOfYear, MAS_PER_AU } from './orbits.js';
+import { makeStars, skyAt, seenState, skySigmaMas, nextPericentre, yearOfMs, msOfYear, MAS_PER_AU, DIST_PC, KMS_PER_AU_YR } from './orbits.js';
 import { FITS, DEFAULT_SPIN } from './fit-data.js';
 import { CONSTRAINTS as K, verdict } from './constraints.js';
 import { NU, INC, SPIN_PA, RING_BLUR_MUAS, makeRasters } from './model.js';
@@ -13,7 +13,10 @@ import { blur } from './observables.js';
 import { mapRaster, brightAt } from './lens-map.js';
 import { createFrameGovernor } from '../frame-governor.js';
 import { GasField, FIELD, slowFlux, nirFlux, flareAt, FLARE_MJY, flaresBetween } from './variability.js';
-import { createStage, telescopeBlur } from './stage.js';
+import { createStage, telescopeBlur, HOLE_MAX } from './stage.js';
+import { FEEDERS } from './emitters-data.js';
+import * as L from './starlight.js';
+import { around, readCubes, sampleGas, meanGas, exposure } from './wind-gas.js';
 import { MARCH } from './march.js';
 import { createTracer } from './tracer.js';
 import { createOverlay, sizeText, auText } from './overlay.js';
@@ -26,10 +29,10 @@ import { loadUserLocation } from '../user-location.js';
 
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const SGRA_RA = 266.41684, SGRA_DEC = -29.00781; // J2000
-const VIEWS = { stars: 1.5e6, near: 3.2e5, orbit: 2600, ring: 135 }, SPAN = [60, 5e6];
+const VIEWS = { feeders: 2.3e7, stars: 1.5e6, near: 3.2e5, orbit: 2600, ring: 135 }, SPAN = [60, 3.4e7];
 /** Faster than this the gas cannot be followed by eye, so its average is drawn. */
 const GAS_MAX_RATE = 3600;
-const S = { span: VIEWS.stars, q: C.HOME, circle: false, clock: liveClock(Date.now()), freq: 'mm', tel: false, spin: DEFAULT_SPIN, inc: INC, gas: true, guides: true, orbits: true, edge: false, grid: false, sky: true, sel: 'S2', sigma: 0, fly: null, map: null, stage: '', gain: 1, blurGain: 1, peak: 1 };
+const S = { span: VIEWS.stars, q: C.HOME, circle: false, clock: liveClock(Date.now()), freq: 'mm', tel: false, spin: DEFAULT_SPIN, inc: INC, gas: true, guides: true, orbits: true, edge: false, grid: false, sky: true, wind: true, shells: true, sel: 'S2', sigma: 0, fly: null, map: null, stage: '', gain: 1, blurGain: 1, peak: 1 };
 const stars = makeStars(STARS), over = createOverlay(stars), stage = createStage($('sg-gl'), $('sg-over'), { detail: q.get('detail') }), tracer = createTracer();
 let field = null, fieldKey = '', dirty = true;
 const fit = () => FITS.find((f) => f.a === S.spin), opt = () => ({ a: S.spin, inc: S.inc, mix: fit().mix });
@@ -102,7 +105,7 @@ function paintControls() {
 document.querySelectorAll('[data-freq]').forEach((b) => b.addEventListener('click', () => setFreq(b.dataset.freq))); document.querySelectorAll('[data-tel]').forEach((b) => b.addEventListener('click', () => { S.tel = b.dataset.tel === '1'; if (S.tel && !C.isHome(S.q)) flyTo(S.span); paintControls(); }));
 document.querySelectorAll('[data-spin]').forEach((b) => b.addEventListener('click', () => { S.spin = +b.dataset.spin; retrace(); paintControls(); rescore(); }));
 let incT = 0; $('sg-inc').addEventListener('input', (e) => { S.inc = +e.target.value; paintControls(); clearTimeout(incT); incT = setTimeout(() => { retrace(); rescore(); }, 350); }); $('sg-inc-reset').addEventListener('click', () => { S.inc = INC; $('sg-inc').value = INC; retrace(); rescore(); paintControls(); });
-for (const [id, k] of [['sg-gas', 'gas'], ['sg-guides', 'guides'], ['sg-orbits', 'orbits'], ['sg-edge', 'edge'], ['sg-grid', 'grid'], ['sg-sky3', 'sky']]) $(id).addEventListener('change', (e) => { S[k] = e.target.checked; dirty = true; });
+for (const [id, k] of [['sg-gas', 'gas'], ['sg-guides', 'guides'], ['sg-orbits', 'orbits'], ['sg-edge', 'edge'], ['sg-grid', 'grid'], ['sg-sky3', 'sky'], ['sg-wind', 'wind'], ['sg-shells', 'shells']]) $(id).addEventListener('change', (e) => { S[k] = e.target.checked; dirty = true; });
 
 // ── score table ──────────────────────────────────────────────────────
 const MARK = { in: ['✓', 'inside the measured range'], near: ['~', 'just outside it'], out: ['✕', 'outside it'], none: ['·', 'no range given'] };
@@ -111,6 +114,21 @@ function scoreTable(v) {
     $('sg-score').innerHTML = Object.entries(K).filter(([, c]) => c.role !== 'set' && c.name && c.src && !['m3'].includes(c.id)).map(([id, c]) => { const x = v[id], m = MARK[c.lo == null ? 'none' : verdict(c, x)], r = c.lo != null ? (c.lo === 0 ? `below ${fmt(c.hi)}` : `${fmt(c.lo)} to ${fmt(c.hi)}`) : `about ${fmt(c.value)}`; return `<tr data-row="${id}"><td>${c.name}</td><td class="num">${r}${c.unit ? ` ${c.unit}` : ''}</td><td class="num"><b>${fmt(x)}</b></td><td title="${m[1]}"><span class="sg-mark" data-v="${m[1]}">${m[0]}</span></td><td>${c.role === 'fit' ? 'fitted' : 'predicted'}</td><td><a href="https://arxiv.org/abs/${c.src.arxiv}" rel="noopener">${c.src.label.replace('Collaboration ', '')}</a></td></tr>`; }).join('');
 }
 let scoreN = 0; async function rescore() { const n = ++scoreN, f = fit(); $('sg-score-note').textContent = ''; if (Math.abs(S.inc - INC) < 0.01) { S.inc = INC; scoreTable(f.v); return; } $('sg-score-note').textContent = 'Working out what the telescopes would see from this side…'; const r = await tracer.predict(opt(), f.m); if (n !== scoreN) return; scoreTable(r.v); $('sg-score-note').textContent = `The same gas seen from ${Math.round(S.inc)}°. A what-if: nothing is refitted.`; }
+
+// ── the gas the winds make, against what was measured ────────────────
+const sci = (x, d = 1) => { if (!(x > 0)) return '0'; const [m, q] = x.toExponential(d).split('e'), e = +q; return e >= -2 && e < 6 ? (+x.toPrecision(d + 1)).toLocaleString('en-US') : `${m} × 10<sup>${`${e}`.replace('-', '−')}</sup>`; };
+/** The clockwise disc of young stars: the direction it turns about (Gillessen et al. 2017, i 126°, Ω 104°). */
+const DISC_AXIS = C.holeAxes(K.discTilt.value, K.discNode.value + 90)[2];
+function gasTable() {
+    const ix = GAS3.index, T = $('sg-gastable'); if (!ix) { T.innerHTML = ''; $('sg-gasnote').textContent = GAS3.failed ? 'The simulated gas did not load, so only the stars are drawn. Reload the page to try again.' : ''; return; }
+    const now = ix.series.reduce((a, r) => (Math.abs(r[0] - 2026) < Math.abs(a[0] - 2026) ? r : a)), g = meanGas(ix, 1.5 * 0.0401228), ang = (a, b) => Math.acos(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * 180 / Math.PI, rows = [[K.xIn, now[2] / 1e33], [K.xOut, now[3] / 1e33], [K.neOut, g.ne], [K.mdotSim, now[1] * 1e6]];
+    T.innerHTML = rows.map(([c, x]) => { const m = MARK[c.lo == null ? 'none' : verdict(c, x)]; return `<tr><td>${c.name}</td><td class="num">${c.lo != null ? `${fmt(c.lo)} to ${fmt(c.hi)}` : `about ${fmt(c.value)}`} ${c.unit}</td><td class="num"><b>${fmt(x)}</b></td><td title="${m[1]}"><span class="sg-mark" data-v="${m[1]}">${m[0]}</span></td><td><a href="https://arxiv.org/abs/${c.src.arxiv}" rel="noopener">${c.src.label}</a></td></tr>`; }).join('');
+    $('sg-gasnote').innerHTML = `Near the hole the simulated gas turns about an axis <b>${Math.round(ang(ix.axis, DISC_AXIS))}°</b> from that of the disc of young stars, and <b>${Math.round(ang(ix.axis, C.holeAxes(INC, SPIN_PA)[2]))}°</b> from the one the infrared flares circle. That direction was not put in: it follows from how the wind-blowing stars move. Only about ${(100 * now[1] / FEEDERS.reduce((a, f) => a + f.mdot, 0)).toFixed(1)} % of the winds gets within ${Math.round(ix.rIn * 206264.806)} AU, and the rest blows away.`;
+}
+function lightTable() {
+    const how = { measured: '', scaled: '<i>scaled</i>', assumed: '<i>assumed</i>', theory: '<i>theory</i>' }, wd = (w) => (w ? `${sci(w.mdot)} ${how[w.how]}` : 'not worked out'), rows = small.map((o) => ({ n: o.s.name, o })).sort((a, b) => b.o.e.L - a.o.e.L);
+    $('sg-light').innerHTML = `<tr class="sg-hole"><td><b>Sgr A*</b>, its gas</td><td class="num">billions</td><td class="num">about ${Math.round(L.HOLE_SUNS)}</td><td class="num">1, more in flares</td><td class="num">2,400,000,000</td><td class="num">takes in about ${sci((K.mdotHole.lo + K.mdotHole.hi) / 2, 0)}</td></tr>${rows.map(({ n, o: { e, rgb } }) => `<tr><td><span class="sg-dot" style="background:rgb(${rgb.map((c) => Math.round(255 * c ** 0.45)).join()})"></span><b>${n}</b>${e.late ? ', old giant' : ''}</td><td class="num">${(+e.T.toPrecision(2)).toLocaleString('en-US')} ${how[e.how]}</td><td class="num">${sci(e.L, 1)}</td><td class="num">${sci(e.infrared, 1)}</td><td class="num">${sci(e.radio * 1e6, 1)}</td><td class="num">${wd(e.wind)}</td></tr>`).join('')}`;
+}
 
 // ── light curves ─────────────────────────────────────────────────────
 const STEP = 600, ratio = new Map(); let curveKey = '', busy = false;
@@ -125,7 +143,8 @@ function radioAt(t) { const k = Math.floor(t / STEP), f = t / STEP - k, a = rati
 // ── read-outs ────────────────────────────────────────────────────────
 const date = (ms, o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...o }).format(ms), monthYear = (yr) => date(msOfYear(yr), { month: 'long', year: 'numeric' });
 function select(name) { S.sel = name; dirty = true; starCard(); document.querySelectorAll('#sg-stars tr').forEach((r) => r.setAttribute('aria-selected', r.dataset.star === name)); }
-function starCard() { const s = stars.find((x) => x.name === S.sel), t = yearOfMs(nowMs()), p = skyAt(s, t), n = nextPericentre(s, t); $('sg-star').innerHTML = `<b>${s.name}</b> is ${auText(p.r)} from the hole, moving at ${Math.round(p.speed).toLocaleString('en-US')} km/s. Next closest approach: ${monthYear(n.t)}, at ${auText(n.r)}.`; }
+function starCard() { const s = stars.find((x) => x.name === S.sel), t = yearOfMs(nowMs()), p = skyAt(s, t), n = nextPericentre(s, t); $('sg-star').innerHTML = `<b>${s.name}</b> is ${auText(p.r)} from the hole, moving at ${Math.round(p.speed).toLocaleString('en-US')} km/s. Next closest approach: ${monthYear(n.t)}, at ${auText(n.r)}. ${starLight(s, t)}`; }
+function starLight(s, year) { const o = small.find((x) => x.s === s), e = o.e, h = holdOff(o, year); return `It shines as brightly as ${(+e.L.toPrecision(2)).toLocaleString('en-US')} Suns${e.how === 'measured' ? '' : ` (${e.how})`}, ${e.L > L.HOLE_SUNS ? `${(+(e.L / L.HOLE_SUNS).toPrecision(2)).toLocaleString('en-US')} times the light of the hole’s own gas` : 'about as much as the hole’s own gas'}.${h ? ` Its wind should hold the hot gas off about ${auText(h.au)} in front of it just now.` : ''}`; }
 function starTable() {
     const t = yearOfMs(nowMs()); $('sg-stars').innerHTML = stars.map((s) => ({ s, p: skyAt(s, t), n: nextPericentre(s, t), e: skySigmaMas(s, t, 80) })).sort((a, b) => a.p.r - b.p.r).map(({ s, p, n, e }) => `<tr data-star="${s.name}" aria-selected="${s.name === S.sel}" tabindex="0"><td><b>${s.name}</b></td><td class="num">${Math.round(p.r).toLocaleString('en-US')}</td><td class="num">${Math.hypot(p.dRA, p.dDec).toFixed(0)} ± ${e < 1 ? '1' : e.toFixed(0)}</td><td class="num">${Math.round(p.speed).toLocaleString('en-US')}</td><td class="num">${n.t.toFixed(1)}${n.sigma >= 0.05 ? ` ± ${n.sigma < 10 ? n.sigma.toFixed(1) : n.sigma.toFixed(0)}` : ''}</td><td class="num">${Math.round(n.r).toLocaleString('en-US')}</td></tr>`).join('');
     document.querySelectorAll('#sg-stars tr').forEach((r) => { const go = () => { select(r.dataset.star); if (S.span < 5e4) flyTo(VIEWS.near); $('sg-stage').scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }); }; r.addEventListener('click', go); r.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); });
@@ -141,7 +160,7 @@ let skyKey = ''; function skyPanel(ms) {
 function readouts(ms, t) {
     const live = isLive(S.clock), r = rate(), f = flareAt(t, S.spin); $('sg-date').textContent = Math.abs(r) > 1e5 ? date(ms, { month: 'short', year: 'numeric' }) : `${date(ms, { day: 'numeric', month: 'short', year: 'numeric' })}, ${date(ms, { hour: '2-digit', minute: '2-digit', second: '2-digit' })} UT`;
     $('sg-state').textContent = live ? 'Now' : S.clock.paused ? 'Paused' : r < 0 ? 'Running backwards' : 'Sped up'; $('sg-year').value = yearOfMs(ms); $('sg-year-v').textContent = Math.floor(yearOfMs(ms));
-    const close = S.span < 3e4; $('sg-chip').innerHTML = close ? (S.freq === 'nir' ? (f ? '<b>Simulated flare</b>, not an observation' : 'No simulated flare at this moment') : gasFollows() ? (C.isHome(S.q) ? '<b>Simulated gas</b>, not an observation' : '<b>Simulated gas</b>, seen from a side no telescope can see') : '<b>The gas on average</b>: at this speed, or with movement off, it cannot be followed') : `<b>${live ? 'Where the stars are now' : 'Where the stars are on this date'}</b>, worked out from published orbits${C.isHome(S.q) ? '' : ', and seen from the side'}`;
+    const close = S.span < 1.2e4; $('sg-trace').hidden = S.span > HOLE_MAX; $('sg-chip').innerHTML = close ? (S.freq === 'nir' ? (f ? '<b>Simulated flare</b>, not an observation' : 'No simulated flare at this moment') : gasFollows() ? (C.isHome(S.q) ? '<b>Simulated gas</b>, not an observation' : '<b>Simulated gas</b>, seen from a side no telescope can see') : '<b>The gas on average</b>: at this speed, or with movement off, it cannot be followed') : `<b>${live ? 'Where the stars are now' : 'Where the stars are on this date'}</b>, from published orbits${C.isHome(S.q) ? '' : ', seen from the side'}. ${stage.gasShown ? '<b>Simulated gas</b>, drawn as X-rays' : S.wind && !GAS3.failed ? 'Loading the gas…' : 'No gas drawn'}`;
     $('sg-t-radio').textContent = `${radioAt(t).toFixed(2)} Jy`; $('sg-t-nir').textContent = `${nirFlux(t) < 10 ? nirFlux(t).toFixed(1) : nirFlux(t).toFixed(0)} mJy`; $('sg-t-nir-s').textContent = f ? `infrared, simulated: a flare, ${Math.round(f.age / 60)} minutes old` : 'infrared, simulated: quiet';
     $('sg-zoom').value = zoomToSlider(S.span); $('sg-span').textContent = `${sizeText(S.span)} top to bottom (${auText(S.span / MAS_PER_AU / 1000)})`; { document.querySelectorAll('[data-look]').forEach((b) => { const q = lookQ(b.dataset.look); b.setAttribute('aria-pressed', !S.fly && !S.circle && C.angleBetween(S.q, q) < 0.01); }); } document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', !S.fly && Math.abs(Math.log(S.span / VIEWS[b.dataset.view])) < 0.12));
 }
@@ -156,39 +175,73 @@ let EHT = null; async function ehtPanel() {
 /** Where labels may not go: the note top left, the compass bottom right, the scale bar. */
 function chrome() { const c = $('sg-chip'), [W, H] = stage.size; return [[0, 0, c.offsetLeft + c.offsetWidth, c.offsetTop + c.offsetHeight], [W - 84, H - 78, 84, 78], [0, H - 52, W * 0.3, 52]]; }
 
+// ── stars, their light and their winds, with the hole ─────────────────
+const PC = 4.84813681109536e-12 * DIST_PC, KMS_PC_KYR = 1.0227121650537077e-3, soft01 = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+/** Every star with what it gives off. The strength of its dot is compressed: 1 is about a 3 mJy star. */
+const dotFor = (mJy) => Math.min(4.5, 1.15 * (mJy / 3) ** 0.4);
+const small = stars.map((s) => { const e = L.emission(s.row, STARS); return { s, e, rgb: L.tint(e.T), a: dotFor(e.infrared) }; });
+const big = makeStars(FEEDERS.filter((r) => !r.orbit && !Object.values(L.TWIN).includes(r.id))).map((s) => ({ s, rgb: L.tint(L.TEMPS.hi), a: dotFor(L.infrared(s.row.mK)) }));
+/** The gas files: fetched when first wanted, kept for the visit. */
+const GAS3 = { index: null, cubes: new Map(), asked: new Set(), failed: false, get: (l, y) => GAS3.cubes.get(`${l}|${y}`) || null };
+async function inflate(url) { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status}`); const b = new Uint8Array(await r.arrayBuffer()); return b[0] === 0x1f && b[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b.buffer; }
+function wantGas(kind, y) { const k = `${kind}-${y}`; if (GAS3.asked.has(k)) return; GAS3.asked.add(k); const ix = GAS3.index, ls = kind === 'in' ? ix.inner : ix.outer; inflate(`data/sgra/winds/${k}.bin.gz`).then((b) => { readCubes(b, ix.n, ls.length).forEach((c, i) => GAS3.cubes.set(`${ls[i]}|${y}`, c)); dirty = true; }).catch(() => { GAS3.failed = true; setTimeout(() => GAS3.asked.delete(k), 15000); }); }
+fetch('data/sgra/winds/index.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((j) => { GAS3.index = j; dirty = true; gasTable(); }).catch(() => { GAS3.failed = true; gasTable(); });
+/** How the hot gas moves round the hole at p (pc), km/s, from the simulation's own turning rate. */
+function gasSpeed(p) { const i = GAS3.index, r = Math.hypot(...p), w = i.turn * Math.sqrt(i.gm) / r ** 1.5 / KMS_PC_KYR, a = i.axis; return [(a[1] * p[2] - a[2] * p[1]) * w, (a[2] * p[0] - a[0] * p[2]) * w, (a[0] * p[1] - a[1] * p[0]) * w]; }
+/** Where a small star's wind holds the gas off now: distance in AU, and which way it leans (scene axes). */
+function holdOff(o, year) { const w = o.e.wind, ix = GAS3.index; if (!w || w.how === 'measured' || !ix) return null; const st = seenState(o.s, year), p = [-st[1], st[0], -st[2]].map((x) => x / 206264.806), g = sampleGas(ix, GAS3.get, p, year) || meanGas(ix, Math.hypot(...p)), u = gasSpeed(p), d = [-st[4] * KMS_PER_AU_YR - u[0], st[3] * KMS_PER_AU_YR - u[1], -st[5] * KMS_PER_AU_YR - u[2]], v = Math.hypot(...d); return { au: L.standOff(w, g.ne, g.T, v), dir: d.map((x) => x / v), speed: v, gas: g, p }; }
+function cosmos(ms, t, near) {
+    const wide = soft01(2500, 9000, S.span); if (!(wide > 0) || !stage.gl) return null; const year = yearOfMs(ms), [W, H] = stage.size, half = [S.span / 2 * W / H * PC, S.span / 2 * PC], inv = C.inverse(S.q), axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((e) => C.turn(inv, e)), ix = GAS3.index;
+    const dots = [], put = (e, n, a, rgb, k, up = 1) => { const p = C.project(e, n, a, S.q, near); if (!p) return null; const x = p[0] * PC / half[0], y = p[1] * PC / half[1]; if (Math.abs(x) < 1.3 && Math.abs(y) < 1.3) dots.push({ x, y, rgb, a: Math.min(6, k * Math.sqrt(Math.min(4, p[3])) * up) }); return p; };
+    for (const o of small) { const q = skyAt(o.s, year); o.now = q; put(q.dRA * 1000, q.dDec * 1000, q.away * MAS_PER_AU * 1000, o.rgb, o.a, L.boost(o.e.T, q.rv) ** 0.4); }
+    const named = []; if (S.span > 3e5) for (const o of big) { const q = o.s.stateAt(year), p = put(q[1] * MAS_PER_AU * 1000, q[0] * MAS_PER_AU * 1000, q[2] * MAS_PER_AU * 1000, o.rgb, o.a); if (p) named.push({ name: o.s.name, p, mK: o.s.row.mK }); }
+    // the hole as a point: as bright, on the stars' own scale, as its infrared light is now
+    const pt = soft01(6000, HOLE_MAX, S.span); if (pt > 0) dots.push({ x: 0, y: 0, rgb: [1, 0.62, 0.3], a: pt * dotFor(nirFlux(t)) });
+    const shells = []; if (S.shells && ix && S.span < 4e6) for (const o of small) { const h = holdOff(o, year); if (!h) continue; const px = h.au * MAS_PER_AU * 1000 / S.span * H; if (px < 1.5) continue; const m = (v) => axes.map((a) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2]), k = 0.055 * Math.min(1, (px - 1.5) / 3) * (1 - soft01(45, 95, px)); if (!(k > 0)) continue; shells.push({ pos: m(h.p), dir: m(h.dir), r0: h.au / 206264.806, rgb: o.rgb.map((c) => (0.35 + 0.65 * c) * k) }); }
+    const on = S.wind && ix, wIn = on && around(ix.years, year), wOut = on && around(ix.outYears, year); if (on) { for (const [k, w, l] of [['in', wIn, ix.years], ['out', wOut, ix.outYears]]) { wantGas(k, w.a); wantGas(k, w.b); const n = l[l.indexOf(rate() < 0 ? w.a : w.b) + (rate() < 0 ? -1 : 1)]; if (n && Math.abs(rate()) > 1e6) wantGas(k, n); } }
+    const ex = ix ? exposure(ix, half[1]) : { bright: 1, curve: 1 };
+    return { half, u: near / PC, axes, year, gas: on ? GAS3 : null, wIn, wOut, gasW: S.wind ? 0.8 * soft01(2500, 6e4, S.span) ** 0.6 : 0, topW: wide, best: S.gasBest, fine: GSHARP[gon], ...ex, dots, shells, feeders: named.sort((a, b) => a.mK - b.mK) };
+}
+
 // ── loop ─────────────────────────────────────────────────────────────
 let seen = true, last = 0, slow = 0, frameN = 0; new IntersectionObserver(([e]) => { seen = e.isIntersecting; dirty = true; }).observe($('sg-stage'));
 new ResizeObserver(() => { stage.resize(); dirty = true; }).observe($('sg-stage'));
 function drawView(ms, t) {
-    const nir = S.freq === 'nir', fl = nir ? flareAt(t, S.spin) : null, want = gasFollows() ? FIELD.sigma : 0; S.sigma += (want - S.sigma) * 0.2; if (Math.abs(want - S.sigma) < 0.004) S.sigma = want; else dirty = true;
-    if (S.span < 6e4 && field && (field.step == null || gasFollows())) { field.at(t / TG_S); stage.setField(field); }
-    const home = C.isHome(S.q), free = S.span <= 6e4 && (!home || S.inc < 120), near = C.nearness(S.q, S.span), part = near ? near / (Math.tan(C.LENS_DEG / 360 * Math.PI) / (S.span / 2)) : 0, tilt = C.tiltOf(S.q, S.inc, SPIN_PA);
+    const cos = S.tel && C.isHome(S.q) && S.span <= HOLE_MAX ? null : cosmos(ms, t, C.nearness(S.q, S.span)), nir = S.freq === 'nir', fl = nir ? flareAt(t, S.spin) : null, want = gasFollows() ? FIELD.sigma : 0; S.sigma += (want - S.sigma) * 0.2; if (Math.abs(want - S.sigma) < 0.004) S.sigma = want; else dirty = true;
+    if (S.span < HOLE_MAX && field && (field.step == null || gasFollows())) { field.at(t / TG_S); stage.setField(field); }
+    const home = C.isHome(S.q), free = S.span <= HOLE_MAX && (!home || S.inc < 120), near = C.nearness(S.q, S.span), part = near ? near / (Math.tan(C.LENS_DEG / 360 * Math.PI) / (S.span / 2)) : 0, tilt = C.tiltOf(S.q, S.inc, SPIN_PA);
     // exposure follows the tilt (a display choice): from the side the approaching gas is far brighter
     const eye = free && S.expose ? brightAt(S.expose, S.inc) / brightAt(S.expose, tilt) * (1 - 0.1 * part) : 1, b = S.tel && home ? telescopeBlur(nir ? NU.mm : NU[S.freq]) : null;
-    const v = { span: S.span, pa: SPIN_PA, sigma: S.sigma, gain: nir ? 0 : eye * (gasFollows() ? slowFlux(t) / K.drw.value[0] : 1), blur: b, blurGain: S.blurGain, spot: fl ? { r: fl.r, phase: fl.phase, rate: fl.omega, w: 0.9 * fl.mJy / FLARE_MJY } : null, best: S.best, cam: free ? { axes: C.cameraIn(S.q, S.inc, SPIN_PA), u: near * RG_MUAS, sky: S.sky ? part : 0, stars: starSky(ms), grid: S.grid === true ? 0.8 : S.grid || 0, rim: S.edge || nir } : null };
+    const v = { cosmos: cos, span: S.span, pa: SPIN_PA, sigma: S.sigma, gain: nir ? 0 : eye * (gasFollows() ? slowFlux(t) / K.drw.value[0] : 1), blur: b, blurGain: S.blurGain, spot: fl ? { r: fl.r, phase: fl.phase, rate: fl.omega, w: 0.9 * fl.mJy / FLARE_MJY } : null, best: S.best, cam: free ? { axes: C.cameraIn(S.q, S.inc, SPIN_PA), u: near * RG_MUAS, sky: S.sky ? part * (1 - soft01(2500, 9000, S.span)) : 0, stars: starSky(ms), grid: S.grid === true ? 0.8 : S.grid || 0, rim: S.edge || nir } : null };
     stage.render(v); if (free && !stage.free && stage.gl) { dirty = true; $('sg-trace').textContent = 'Getting the 3D view ready…'; } else if ($('sg-trace').textContent.startsWith('Getting')) $('sg-trace').textContent = '';
-    over.draw(stage.ctx, ...stage.size, { ...v, q: S.q, u: near, sel: S.sel, guides: S.guides, orbits: S.orbits, edge: (S.edge || nir) && !free, axis: S.grid === true && free ? C.holeAxes(S.inc, SPIN_PA)[2] : null, map: stage.map, bottom: 22, keepOut: chrome() }, yearOfMs(ms)); return v;
+    over.draw(stage.ctx, ...stage.size, { ...v, lit: !!cos, feeders: cos?.feeders, names: S.guides, q: S.q, u: near, sel: S.sel, guides: S.guides, orbits: S.orbits, orbitsW: S.orbitsW, edge: (S.edge || nir) && !free, axis: S.grid === true && free ? C.holeAxes(S.inc, SPIN_PA)[2] : null, map: stage.map, bottom: 22, keepOut: chrome() }, yearOfMs(ms)); return v;
 }
 /** The S-stars as they stand in the hole's sky: direction in its own frame, and brightness. */
 let skyOf = ['', null]; function starSky(ms) {
     const key = `${Math.round(ms / 864e5)}|${S.inc}`; if (skyOf[0] === key) return skyOf[1]; const t = yearOfMs(ms), H = C.holeAxes(S.inc, SPIN_PA), out = new Float32Array(stars.length * 4);
-    stars.forEach((s, i) => { const p = skyAt(s, t), v = [-p.dRA, p.dDec, -p.away * MAS_PER_AU], n = Math.hypot(...v); for (let k = 0; k < 3; k++) out[4 * i + k] = (v[0] * H[k][0] + v[1] * H[k][1] + v[2] * H[k][2]) / n; out[4 * i + 3] = 10 ** (-0.4 * (s.row.mK - 15.5)); }); skyOf = [key, out]; return out;
+    stars.forEach((s, i) => { const p = skyAt(s, t), v = [-p.dRA, p.dDec, -p.away * MAS_PER_AU], n = Math.hypot(...v); for (let k = 0; k < 3; k++) out[4 * i + k] = (v[0] * H[k][0] + v[1] * H[k][1] + v[2] * H[k][2]) / n; out[4 * i + 3] = 10 ** (-0.4 * (s.row.mK - 15.5)) * (s.row.sp === 'l' ? -1 : 1); }); skyOf = [key, out]; return out;
 }
 // sharpness of the 3D view follows what the computer can draw in time (never on a software renderer)
 const SHARP = [0.3, 0.42, 0.6, 0.8, 1], pace = createFrameGovernor(SHARP.slice(1).map((x, k) => ({ id: `${x}`, on: k < 2, maxFails: 2 }))); let on = 2, prev = 0;
-let turnN = 0, drawnN = 0; function keepPace(now) { const dt = now - prev, next = turnN === drawnN + 1; prev = now; drawnN = turnN; if (!next || !stage.free || stage.soft) return; // only frames drawn back to back say how fast it is
+// and so does that of the gas among the stars
+const GSHARP = [0.22, 0.32, 0.45, 0.6], gpace = createFrameGovernor(GSHARP.slice(1).map((x, k) => ({ id: `gas ${x}`, on: k < 1, maxFails: 2 }))); let gon = 1;
+let turnN = 0, drawnN = 0; function keepPace(now) { const dt = now - prev, next = turnN === drawnN + 1; prev = now; drawnN = turnN; if (!next || stage.soft) return; // only frames drawn back to back say how fast it is
+    if (S.span > HOLE_MAX) { const s = stage.gasShown && gpace.tick(dt, now); if (s) { gon += s.dir === 'up' ? 1 : -1; dirty = true; } return; } if (!stage.free) return;
     const s = pace.tick(dt, now); if (s) { on += s.dir === 'up' ? 1 : -1; stage.fine = SHARP[on]; dirty = true; } }
 function loop(now) {
-    requestAnimationFrame(loop); turnN++; if (S.hold || !seen || document.hidden || now < slow) return; camera(now); const ms = nowMs(), t = ms / 1000, r = Math.abs(rate()), close = S.span < 6e4;
+    requestAnimationFrame(loop); turnN++; if (S.hold || !seen || document.hidden || now < slow) return; camera(now); const ms = nowMs(), t = ms / 1000, r = Math.abs(rate()), close = S.span < HOLE_MAX;
     // redraw when something moved: at normal speed the gas needs only a few frames a second
     const every = close && gasFollows() ? (r > 30 ? 0 : 120) : r > 1e5 ? 0 : 500; if (!dirty && now - last < every) return; last = now; dirty = false; const t0 = performance.now(); S.view = drawView(ms, t); frameN++; keepPace(now); if (stage.soft) slow = now + (performance.now() - t0) * 1.5;
     if (now - (S.read || 0) > 200) { S.read = now; readouts(ms, t); skyPanel(ms); }
 }
 function slowTick() { if (!document.hidden) { curves(); starCard(); } }
 
-paintControls(); paintClock(); rescore(); starTable(); ehtPanel(); retrace(); setInterval(slowTick, 1000); slowTick();
+paintControls(); paintClock(); rescore(); starTable(); lightTable(); ehtPanel(); retrace(); setInterval(slowTick, 1000); slowTick();
 if (!stage.gl) $('sg-trace').textContent = 'This browser has no WebGL2, so the hole itself is not drawn. The stars and tables still work.';
 { const v = VIEWS[q.get('view')]; if (v || still) setSpan(v || VIEWS.ring); else flyTo(VIEWS.ring, 7000); }
 requestAnimationFrame(loop);
 // inert hooks for the browser gate
-window.__sgra = { S, stage, stars, fit, get frames() { return frameN; }, get field() { return field; }, setSpan, flyTo, clockTo, seek: (ms, paused = true) => clockTo(setPaused(seekJd(S.clock, msToJd(ms), Date.now()), paused, Date.now())), draw: () => drawView(nowMs(), nowMs() / 1000), nowMs, view: (ms) => drawView(ms, ms / 1000), tracer, over, blurMuas: RING_BLUR_MUAS };
+window.__sgra = { S, stage, stars, fit, get frames() { return frameN; }, get field() { return field; }, setSpan, flyTo, clockTo, seek: (ms, paused = true) => clockTo(setPaused(seekJd(S.clock, msToJd(ms), Date.now()), paused, Date.now())), gas3: GAS3, holdOff: (name, year) => holdOff(small.find((o) => o.s.name === name), year),
+    /** Resolves once the gas for this moment is here (films, tests). */
+    gasReady: async (ms) => { for (let k = 0; k < 600; k++) { const ix = GAS3.index, y = yearOfMs(ms); if (ix) { const a = around(ix.years, y), b = around(ix.outYears, y); for (const q of [a.a, a.b]) wantGas('in', q); for (const q of [b.a, b.b]) wantGas('out', q); if (GAS3.get(ix.inner[0], a.a) && GAS3.get(ix.inner[0], a.b) && GAS3.get(0, b.a) && GAS3.get(0, b.b)) return true; } await new Promise((r) => setTimeout(r, 50)); } return false; },
+    draw: () => drawView(nowMs(), nowMs() / 1000), nowMs, view: (ms) => drawView(ms, ms / 1000), tracer, over, blurMuas: RING_BLUR_MUAS };

@@ -32,7 +32,7 @@ SHA = {
 
 def source(aid, src):
     if src:
-        data = open(os.path.join(src, aid + '.src'), 'rb').read()
+        data = open(os.path.join(src, aid.replace('/', '_') + '.src'), 'rb').read()
     else:
         data = urllib.request.urlopen('https://arxiv.org/e-print/' + aid, timeout=180).read()
     out = {}

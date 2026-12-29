@@ -84,8 +84,8 @@ test('zoom, wheel, drag in 3D at every scale, viewpoints, circling and the way h
     await page.locator('#sg-circle').click(); await page.locator('#sg-over').focus(); const q1 = await S('q'); await page.keyboard.press('ArrowUp'); await expect.poll(async () => (await S('q')).some((v, k) => Math.abs(v - q1[k]) > 0.02)).toBe(true); await page.keyboard.press('Home'); await expect.poll(off, { timeout: 30_000 }).toBe(0); expect(errors).toEqual([]);
 });
 
-test('films: three of them, nothing downloaded until played', async ({ page, request }) => {
-    const got = []; page.on('request', (q) => { if (/\.mp4/.test(q.url())) got.push(q.url()); }); const errors = await boot(page); await page.locator('#sg-films').scrollIntoViewIfNeeded(); await expect(page.locator('#sg-films video')).toHaveCount(3); await page.waitForTimeout(500); expect(got).toEqual([]);
+test('films: four of them, nothing downloaded until played', async ({ page, request }) => {
+    const got = []; page.on('request', (q) => { if (/\.mp4/.test(q.url())) got.push(q.url()); }); const errors = await boot(page); await page.locator('#sg-films').scrollIntoViewIfNeeded(); await expect(page.locator('#sg-films video')).toHaveCount(4); await page.waitForTimeout(500); expect(got).toEqual([]);
     for (const v of await page.locator('#sg-films video').all()) { const src = await v.locator('source').getAttribute('src'), r = await request.get(`/${src}`), b = await r.body(); expect(r.status(), src).toBe(200); expect(b.subarray(4, 8).toString()).toBe('ftyp'); expect(b.length).toBeGreaterThan(3e5); expect((await request.get(`/${await v.getAttribute('poster')}`)).status()).toBe(200); }
     await expect(page.locator('#sg-films')).toContainText('Simulated gas'); expect(errors).toEqual([]);
 });
@@ -99,4 +99,37 @@ test('charts, tables and the sky panel fill in; a dead data file says so', async
 
 test('phone: nothing overflows sideways and the picture is drawn', async ({ browser }) => {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(), errors = await boot(page); const r = await page.evaluate(() => { const w = document.documentElement.clientWidth; return { w, over: [...document.querySelectorAll('main *')].filter((e) => !e.closest('.sg-scroll') && !e.closest('svg') && e.getBoundingClientRect().right > w + 1).map((e) => e.className || e.id || e.tagName).slice(0, 5), gl: document.getElementById('sg-gl').getBoundingClientRect().height }; }); expect(r.over).toEqual([]); expect(r.gl).toBeGreaterThan(300); expect(errors).toEqual([]); await c.close();
+});
+
+test('the wind gas on screen is the light the kernel adds up, from any side and between dates', async ({ page }) => {
+    const errors = await boot(page, 'view=stars'); await page.waitForFunction(() => window.__sgra.stage.gasShown, null, { timeout: 60_000 }); await page.evaluate((t) => { window.__sgra.seek(t); }, PAUSE);
+    const r = await page.evaluate(async () => {
+        const C = await import('/js/sgra/camera.js'), W = await import('/js/sgra/wind-gas.js'), O = await import('/js/sgra/orbits.js'), g = window.__sgra, G = g.gas3, ix = G.index, year = O.yearOfMs(g.nowMs()); g.S.hold = true;
+        const PCM = g.S.view.cosmos.half[1] / (g.S.span / 2), pts = []; for (let k = 0; k < 26; k++) { const b = ix.rIn * 2.2 * 60 ** (k / 25), a = k * 2.4; pts.push([b * Math.cos(a), b * Math.sin(a)]); }
+        const out = {}, rel = (a, b) => { const q = a.map((v, i) => Math.abs(Math.log(Math.max(...v) / Math.max(...b[i])))).sort((x, y) => x - y); return [q[q.length >> 1], q[Math.floor(q.length * 0.9)]]; }, hue = (a, b) => Math.max(...a.map((v, i) => { const s = (u) => u.map((c) => c / (u[0] + u[1] + u[2])), p = s(v), q = s(b[i]); return Math.max(...p.map((c, j) => Math.abs(c - q[j]))); }));
+        for (const [name, q] of [['earth', C.HOME], ['side', C.unit(C.mul(C.about([1, 0, 0], 0.5), C.about([0, 1, 0], 1.4)))]]) {
+            g.S.q = q; const v = g.view(g.nowMs()).cosmos, eye = v.u > 0 ? v.axes[2].map((c) => c / v.u) : null, ray = ([x, y], m = 1) => { const p = [0, 1, 2].map((k) => m * x * v.axes[0][k] + y * v.axes[1][k]), from = eye || p.map((c, k) => c + v.axes[2][k] * ix.half * 2), d = eye ? p.map((c, k) => c - eye[k]) : v.axes[2].map((c) => -c), n = Math.hypot(...d); return W.lookThrough(ix, G.get, from, d.map((c) => c / n), year, 0.4); };
+            const got = g.stage.cosmos.probe({ ...v, pix: 1e-6 }, pts), want = pts.map((p) => ray(p)); out[name] = { u: v.u, miss: rel(got, want), hue: hue(got, want), mirror: rel(got, pts.map((p) => ray(p, -1))) };
+        } void PCM; return out;
+    });
+    for (const [k, q] of Object.entries(r)) { console.log(`MEASURE wind gas, ${k}: middle miss ${(100 * q.miss[0]).toFixed(1)} %, nine in ten under ${(100 * q.miss[1]).toFixed(1)} %, colour ${q.hue.toFixed(3)}; control mirrored ${(100 * q.mirror[0]).toFixed(0)} %`); expect(q.miss[0]).toBeLessThan(0.02); expect(q.miss[1]).toBeLessThan(0.06); expect(q.hue).toBeLessThan(0.05); expect(q.mirror[0]).toBeGreaterThan(6 * q.miss[0]); }
+    expect(r.earth.u).toBe(0); expect(r.side.u).toBeGreaterThan(0); expect(errors).toEqual([]);
+});
+
+test('each star shines where it is and in its own colour, with the hole among them', async ({ page }) => {
+    const errors = await boot(page, 'view=stars'); await page.evaluate((t) => { const g = window.__sgra; g.S.wind = false; g.S.shells = false; g.S.orbits = false; g.S.guides = false; g.S.sel = 'S66'; g.seek(t); }, PAUSE);
+    const r = await page.evaluate(async () => {
+        const g = window.__sgra, cv = document.getElementById('sg-gl'), read = (list, m = 1) => { g.view(g.nowMs()); const gl = cv.getContext('webgl2'), k = cv.width / g.stage.size[0], b = new Uint8Array(4 * 25); return list.map(([x, y]) => { gl.readPixels(Math.round((m > 0 ? x : g.stage.size[0] - x) * k) - 2, Math.round(cv.height - y * k) - 2, 5, 5, gl.RGBA, gl.UNSIGNED_BYTE, b); let s = [0, 0, 0]; for (let i = 0; i < 25; i++) for (let c = 0; c < 3; c++) s[c] += b[4 * i + c] / 25; return s; }); };
+        g.S.hold = true; g.view(g.nowMs()); const at = Object.fromEntries(g.over.hit.map((h) => [h.name, [h.x, h.y]])), [W, H] = g.stage.size, names = Object.keys(at).filter((n) => at[n][0] > 20 && at[n][0] < W - 20 && at[n][1] > 20 && at[n][1] < H - 20), lit = read(names.map((n) => at[n])), not = read(names.map((n) => at[n]), -1), hole = read([[W / 2, H / 2]])[0]; return { names, lit, not, hole, S38: read([at.S38])[0] };
+    });
+    const lum = (c) => c[0] + c[1] + c[2]; expect(r.names.length).toBeGreaterThan(20); for (let i = 0; i < r.names.length; i++) expect(lum(r.lit[i]), r.names[i]).toBeGreaterThan(120); expect(r.not.filter((c) => lum(c) < 60).length).toBeGreaterThan(r.names.length * 0.6); // control: the mirrored places are mostly dark
+    expect(r.S38[0]).toBeGreaterThan(r.S38[2] + 15); expect(r.hole[0]).toBeGreaterThan(r.hole[2] + 15); const hot = r.names.indexOf('S9'); expect(r.lit[hot][2]).toBeGreaterThan(r.lit[hot][0] + 15); // the giant and the hole orange, a 22,000 K star blue
+    await expect(page.locator('#sg-star')).toContainText('It shines as brightly as'); await expect(page.locator('#sg-light tr')).toHaveCount(40); await expect(page.locator('#sg-gastable tr')).toHaveCount(4); expect(errors).toEqual([]);
+});
+
+test('the giant stars, the gas switch, and no gas at all when its files fail', async ({ page }) => {
+    const errors = await boot(page, 'view=feeders'); await page.waitForFunction(() => window.__sgra.stage.gasShown, null, { timeout: 60_000 }); await expect(page.locator('#sg-chip')).toContainText('Simulated gas, drawn as X-rays');
+    const light = () => page.evaluate(() => { const g = window.__sgra, cv = document.getElementById('sg-gl'), gl = cv.getContext('webgl2'); g.S.hold = true; g.view(g.nowMs()); const b = new Uint8Array(4 * cv.width * cv.height); gl.readPixels(0, 0, cv.width, cv.height, gl.RGBA, gl.UNSIGNED_BYTE, b); g.S.hold = false; let s = 0; for (let i = 0; i < b.length; i += 4) s += b[i] + b[i + 1] + b[i + 2]; return s / (b.length / 4); });
+    const on = await light(); await page.locator('#sg-wind').uncheck(); const off = await light(); expect(on).toBeGreaterThan(off * 1.15); await expect(page.locator('#sg-chip')).toContainText('No gas drawn'); expect(errors).toEqual([]);
+    const p2 = await page.context().newPage(); await p2.route('**/data/sgra/winds/**', (r) => r.fulfill({ status: 404, body: '' })); const e2 = await boot(p2, 'view=stars'); await expect(p2.locator('#sg-gasnote')).toContainText('did not load'); await expect(p2.locator('#sg-chip')).toContainText('No gas drawn'); expect(await p2.evaluate(() => window.__sgra.stage.gasShown)).toBe(false); expect(await p2.evaluate(() => window.__sgra.over.hit.length)).toBeGreaterThan(20); expect(e2).toEqual([]);
 });

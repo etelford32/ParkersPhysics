@@ -317,7 +317,7 @@ export const SIMULATIONS = [
     { id: 'sagittarius', href: 'sagittarius.html', title: 'Sagittarius A*',
       category: 'deep-space', group: 'black-holes',
       tier: 'public', icon: 'black-hole-core', created: '2026-04-14',
-      blurb: 'Our galaxy’s black hole in 3D, at true scale: today’s star positions, and gas fitted to measurements.' },
+      blurb: 'Our galaxy’s black hole in 3D at true scale, with today’s star positions and the winds that feed it.' },
     { id: 'ton618', href: 'ton618.html', title: 'TON 618',
       category: 'deep-space', group: 'black-holes',
       tier: 'public', icon: 'black-hole', created: '2026-04-24',

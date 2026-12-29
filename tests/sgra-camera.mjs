@@ -52,7 +52,11 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
     const r = M.rateTable(0.94, 0.7), g = F.gasFlow(0.94, 0.7).rate; for (const q of [2, 3.3, 9, 40]) { const x = (Math.log(q) - r.l0) / (r.l1 - r.l0) * (M.RATE.n - 1), j = Math.floor(x); near((r.t[j] + (r.t[j + 1] - r.t[j]) * (x - j)) / g(q), 1, 3e-4, `rate at ${q}`); }
     ok(`exposure and lookup tables follow the kernel (synchrotron table within ${(100 * w).toFixed(2)} %)`);
 }
-for (const [name, f] of Object.entries(FILMS)) { // films: smooth, and they begin and end at Earth's view
+{ // the film of everything: one unbroken way in, never faster than ×2 in a third of a second, time only forward
+    const f = FILMS.together, N = f.seconds * f.fps; let a = f.scene(0), top = 0, jerk = 0, last = 0, fast = 0; for (let k = 1; k < N; k++) { const b = f.scene(k), d = C.angleBetween(a.q, b.q) / D; top = Math.max(top, d); jerk = Math.max(jerk, Math.abs(d - last)); last = d; fast = Math.max(fast, Math.log(a.span / b.span)); assert.ok(b.span <= a.span * (1 + 1e-12) && b.ms >= a.ms, `frame ${k}`); a = b; }
+    assert.ok(top < 1 && jerk < 0.05 && fast < 0.07, `${top} ${jerk} ${fast}`); assert.ok(f.scene(0).span / a.span > 1e5 && f.poster < N); ok(`film “${f.title}”: ${N} frames, ends ${Math.round(f.scene(0).span / a.span / 1000)},000 times closer, at most ${top.toFixed(2)}° a frame`);
+}
+for (const [name, f] of Object.entries(FILMS)) { if (name === 'together') continue; // the others: smooth, and they begin and end at Earth's view
     const N = f.seconds * f.fps; let a = f.scene(0), top = 0, jerk = 0, last = 0, turned = 0; assert.ok(C.isHome(a.q), name); for (let k = 1; k < N; k++) { const b = f.scene(k), d = C.angleBetween(a.q, b.q) / D; turned = Math.max(turned, C.offEarth(b.q) / D); top = Math.max(top, d); jerk = Math.max(jerk, Math.abs(d - last)); last = d; assert.ok(b.ms > a.ms && Math.abs(Math.log(b.span / a.span)) < 0.02); a = b; }
     assert.ok(C.angleBetween(a.q, C.HOME) < 0.02, `${name} ends ${C.angleBetween(a.q, C.HOME) / D}° from home`); assert.ok(top < 3 && jerk < 0.12, `${name}: ${top.toFixed(2)}° a frame, change ${jerk.toFixed(3)}°`); assert.ok(f.poster < N); assert.ok(name === 'earth' ? turned === 0 : turned > 80);
     ok(`film “${f.title}”: ${N} frames, at most ${top.toFixed(1)}° a frame, starts and ends at Earth’s view`);

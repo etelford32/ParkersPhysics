@@ -163,3 +163,30 @@ The traced-once map from Earth is within 2.3 % on the same points (it averages t
 **Films.** `js/sgra/films.js` holds the camera moves, the page draws each frame, `scripts/capture-sgra-videos.mjs` films it: once round the hole, the view from Earth, and the stars from 1995 to 2055.
 
 **Closed by this:** tilts below 120°. **Still open:** how fast the 3D view runs on a real graphics card. It starts at 60 % sharpness and climbs or drops by itself.
+
+## 9. Stars, winds and hole together (2026-12-29)
+
+The owner asked to simulate them together and give the stars emissions. The two are linked twice: the stars shine, and the gas round the hole is what the biggest of them blow off.
+
+**Light.** `js/sgra/starlight.js`. A star is a hot ball. Eight S-stars have a temperature and size from their spectra (Habibi et al. 2017); the other young ones get a temperature scaled from those eight and the size that makes them as bright as observed; the old giants' 4,500 K is assumed. Check: for the seven of the eight that are in the orbit table, size from infrared light ÷ size from the spectrum is 1.02, 1.33, 1.17, 0.94, 1.12, 1.28 and 1.05 (leaving the dust in gives a third of that).
+
+**Winds.** `rust-sgra-winds`: our own 3D gas code (MUSCL-Hancock, HLLC, six nested cubes of 96³ cells, smallest cell 80 AU), 30 stars with measured winds (Cuadra et al. 2008) on orbits from measured positions and speeds (Paumard et al. 2006), started 1,100 years ago. Same recipe as Ressler et al. 2018. The depth of most stars is not measured; as in both papers, stars of the clockwise disc take the disc's depth and the rest the depth that makes their orbit roundest. Two would be unbound and have their line-of-sight speed eased inside its error.
+
+Nothing in the run was adjusted. What came out (mean of 1995–2026, free winds cold):
+
+| | Measured | Ours, 96³ cells | A coarser run, 64³ |
+|---|---|---|---|
+| X-rays within 1.5″, 10³³ erg/s | 1.8–5.4 (Chandra) | **4.6** | 4.5 |
+| X-rays from 1.5″ to 10″, 10³³ erg/s | 18–32 (Chandra) | **11, too faint** | 16 |
+| Electrons per cm³ at 1.5″ | about 130 | **80** | 79 |
+| Falling in at 200 AU, 10⁻⁶ Suns a year | 0.2–1.75 (Ressler's simulation) | **1.9** | 3.5, at 600 AU |
+
+The numbers near the hole barely move with the grid. The outer X-rays do: they fall as the cells shrink, so that miss is ours and is not settled. No line emission is counted, and gas from the ordinary young stars is left out; either would raise it. Near the hole the gas turns about an axis 15° from that of the disc of young stars (a random direction would do that well one time in sixty) and 65° from the orbit the infrared flares follow, at half of orbital speed. 0.3 % of the winds gets inside 200 AU.
+
+**Known answers** (`cargo test --release`): a shock tube to 0.5 % in density, the same along all three axes; a lone wind keeps its flux to 0.3 % and its energy per gram to 0.06 % across the joins; a wind in a stream stops at 1.05 of the distance where the pushes balance, and at about half that for a quarter of the wind; free fall to 0.1 %, with 0.7 % of what falls in lost at the joins.
+
+**One picture.** `js/sgra/cosmos.js` adds up the gas's X-ray glow along each sightline in three X-ray colours and draws every star, the small stars' wind shells and the hole on top. The shader agrees with the plain sum in `wind-gas.js` within 0.3 % on nine sightlines in ten, from Earth and from the side (mirrored sky: 25 % off). It stopped after 420 steps until the sixth cube ran it out of them at the test's fine setting; the page and films take longer steps and were not affected.
+
+**Bugs worth remembering.** All of a wind's energy put in as speed, in a ball two cells wide, blew three times harder along the grid's diagonals than along its axes. The first time step was sized before the winds switched on and broke the run. The ball where a star's gas goes in glows in X-rays because part of the energy is still heat there; it is written out cold. So is any gas still flying straight out from its star at over three quarters of its wind's speed: it had kept some of that heat, and every star sat in a glowing ball until it was.
+
+**Open.** Magnetic fields. Joining the wind gas to the ring's model (they are separate, each with its own measurements). Winds of the ordinary young stars. How it runs on a real GPU has not been seen.

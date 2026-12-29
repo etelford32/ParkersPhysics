@@ -15,17 +15,17 @@
 <meta property="og:site_name" content="Parkers Physics">
 <meta property="og:url" content="https://parkersphysics.com/sagittarius.html">
 <meta property="og:title" content="Sagittarius A* — Galactic Center Black Hole — Parkers Physics">
-<meta property="og:description" content="See the black hole at the centre of the Milky Way at true scale: 39 stars where they are today, from published orbits, and a gas model fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.">
+<meta property="og:description" content="See the black hole at the centre of the Milky Way at true scale: its stars where they are today, the stellar winds that feed it, and a glowing ring fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.">
 <meta property="og:image" content="https://parkersphysics.com/static/og/sagittarius.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Parkers Physics — real-time astrophysics simulations">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Sagittarius A* — Galactic Center Black Hole — Parkers Physics">
-<meta name="twitter:description" content="See the black hole at the centre of the Milky Way at true scale: 39 stars where they are today, from published orbits, and a gas model fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.">
+<meta name="twitter:description" content="See the black hole at the centre of the Milky Way at true scale: its stars where they are today, the stellar winds that feed it, and a glowing ring fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.">
 <meta name="twitter:image" content="https://parkersphysics.com/static/og/sagittarius.jpg">
 
-<meta name="description" content="See the black hole at the centre of the Milky Way at true scale: 39 stars where they are today, from published orbits, and a gas model fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.">
+<meta name="description" content="See the black hole at the centre of the Milky Way at true scale: its stars where they are today, the stellar winds that feed it, and a glowing ring fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.">
 <link rel="stylesheet" href="colors_and_type.css">
 <style>
 *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
@@ -53,6 +53,7 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#04050c; color:
 #sg-over { touch-action:none; outline-offset:-3px; }
 .sg-chip { position:absolute; left:12px; top:10px; max-width:calc(100% - 24px); font-size:.8rem; color:#cbd3e8; background:rgba(5,6,14,.78); border-radius:7px; padding:5px 10px; pointer-events:none; } .sg-chip b { color:#ffd68c; font-weight:600; }
 #sg-hint { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); font-size:.82rem; color:#ffe2c4; background:rgba(5,6,14,.7); border-radius:14px; padding:5px 13px; pointer-events:none; }
+@media (max-width:640px) { .sg-app #sg-trace { top:46px; } }
 #sg-trace { position:absolute; right:12px; top:12px; font-size:.76rem; color:#aab3cb; pointer-events:none; text-shadow:0 1px 3px #000; }
 .sg-bar { display:flex; flex-wrap:wrap; gap:7px 10px; align-items:center; padding:8px 12px; background:#0a0e1e; border-top:1px solid rgba(255,255,255,.07); font-size:.8rem; }
 .sg-bar input[type=range] { flex:1 1 130px; min-width:90px; }
@@ -71,10 +72,12 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#04050c; color:
 .sg-tiles { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; } @media (max-width:900px) { .sg-tiles { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 .sg-tile { background:#0a0e1e; border:1px solid rgba(255,170,110,.14); border-radius:10px; padding:10px 14px; } .sg-tile b { display:block; font-size:1.2rem; color:#fff; font-variant-numeric:tabular-nums; } .sg-tile span { font-size:.76rem; color:#99a3bd; line-height:1.4; display:block; }
 .sg-films { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; } @media (max-width:900px) { .sg-films { grid-template-columns:minmax(0, 1fr); } }
+.sg-wide { grid-column:1 / -1; }
 .sg-films video { width:100%; height:auto; aspect-ratio:16 / 9; border-radius:8px; background:#05060c; display:block; } .sg-films figcaption { font-size:.82rem; color:#bcc5dc; line-height:1.5; margin-top:7px; } .sg-films b { color:#fff; }
 .sg-scroll { overflow-x:auto; } .sg-tall { max-height:400px; overflow:auto; }
 table { width:100%; border-collapse:collapse; font-size:.82rem; } th { text-align:left; color:#99a3bd; font-weight:600; font-size:.76rem; padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.12); vertical-align:bottom; background:#0a0e1e; } .sg-tall th { position:sticky; top:0; }
 td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cde1; } .num { text-align:right; font-variant-numeric:tabular-nums; } td b { color:#fff; }
+.sg-dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; } td i { font-style:normal; color:#99a3bd; font-size:.76rem; } .sg-hole td { background:rgba(255,184,132,.1); } sup { font-size:.7em; }
 #sg-stars tr { cursor:pointer; } #sg-stars tr:hover { background:rgba(255,255,255,.05); } #sg-stars tr[aria-selected=true] { background:rgba(255,184,132,.13); }
 .sg-mark { display:inline-block; width:20px; height:20px; line-height:20px; text-align:center; border-radius:50%; font-weight:700; background:#2b3350; color:#dfe6f7; } .sg-mark[data-v^=inside] { background:#0b6b3a; color:#fff; } .sg-mark[data-v^=just] { background:#8a6100; color:#fff; } .sg-mark[data-v^=outside] { background:#9c2b2b; color:#fff; }
 .sg-chart { position:relative; min-height:200px; } .sg-tip { position:absolute; background:#1b2238; color:#fff; font-size:.76rem; padding:4px 8px; border-radius:6px; pointer-events:none; white-space:nowrap; border:1px solid rgba(255,255,255,.18); }
@@ -92,7 +95,7 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
   "@type": "SoftwareApplication",
   "@id": "https://parkersphysics.com/sagittarius.html#app",
   "name": "Sagittarius A* — Galactic Center Black Hole",
-  "description": "See the black hole at the centre of the Milky Way at true scale: 39 stars where they are today, from published orbits, and a gas model fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.",
+  "description": "See the black hole at the centre of the Milky Way at true scale: its stars where they are today, the stellar winds that feed it, and a glowing ring fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.",
   "url": "https://parkersphysics.com/sagittarius.html",
   "image": "https://parkersphysics.com/ParkersPhysics_logo2.jpg",
   "applicationCategory": "EducationalApplication",
@@ -118,7 +121,7 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
 <main class="sg-app">
   <header class="sg-head">
     <h1>Sagittarius A*</h1>
-    <p>The black hole at the centre of our galaxy: 4.3 million Suns, 27,000 light-years away. Drawn at true scale from what has been measured.</p>
+    <p>The black hole at the centre of our galaxy, 4.3 million Suns, with the stars round it and the gas they blow off. One scene at true scale, built from what has been measured.</p>
   </header>
 
   <section class="sg-top" aria-label="The view">
@@ -129,7 +132,7 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
         <div class="sg-chip" id="sg-chip"></div><div id="sg-trace" role="status"></div><div id="sg-hint">Drag to turn it</div>
       </div>
       <div class="sg-bar">
-        <span class="sg-seg" role="group" aria-label="Zoom to"><button data-view="stars">The stars</button><button data-view="near">Closest stars</button><button data-view="orbit">Planet-orbit sized</button><button data-view="ring">The black hole</button></span>
+        <span class="sg-seg" role="group" aria-label="Zoom to"><button data-view="feeders">Stars that feed it</button><button data-view="stars">The stars</button><button data-view="near">Closest stars</button><button data-view="orbit">Planet-orbit sized</button><button data-view="ring">The black hole</button></span>
         <input type="range" id="sg-zoom" min="0" max="1000" step="1" aria-label="Zoom"><output id="sg-span"></output>
         <span class="sg-seg" role="group" aria-label="Look from"><button data-look="earth">From Earth</button><button data-look="angle">At an angle</button><button data-look="side">From the side</button><button id="sg-circle" aria-pressed="false">Circle round</button></span>
       </div>
@@ -144,9 +147,10 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
       <div><h2>Sharpness</h2><span class="sg-seg"><button data-tel="0">What is there</button><button data-tel="1">What telescopes see</button></span><p class="sg-fine">Telescopes see it blurred, by their own limits and by gas on the way here, and only from Earth’s side.</p></div>
       <div><h2>Spin of the hole</h2><span class="sg-seg"><button data-spin="0">0</button><button data-spin="0.5">0.5</button><button data-spin="0.94">0.94</button></span><p class="sg-fine">Not measured. All three fit the data about equally well; 1 is the maximum.</p></div>
       <div><h2>Tilt toward Earth: <span id="sg-inc-v"></span></h2><input type="range" id="sg-inc" min="90" max="178" step="1" value="154.9" aria-label="Tilt of the spin axis, degrees"><button id="sg-inc-reset">Use the measured tilt</button><p class="sg-fine">What if the hole faced us differently? 180° looks straight at the disc from below, 90° is edge-on. This changes the table below; turning the picture does not.</p></div>
-      <div><h2>Show</h2><label><input type="checkbox" id="sg-gas" checked>Gas moving</label><label><input type="checkbox" id="sg-edge">Edge of the shadow</label><label><input type="checkbox" id="sg-grid">Grid on the disc’s plane</label><label><input type="checkbox" id="sg-sky3" checked>Stars behind it</label><label><input type="checkbox" id="sg-guides" checked>Orbits of planets, for size</label><label><input type="checkbox" id="sg-orbits" checked>Star orbits</label></div>
+      <div><h2>Show</h2><label><input type="checkbox" id="sg-gas" checked>Gas moving</label><label><input type="checkbox" id="sg-edge">Edge of the shadow</label><label><input type="checkbox" id="sg-grid">Grid on the disc’s plane</label><label><input type="checkbox" id="sg-sky3" checked>Stars behind it</label><label><input type="checkbox" id="sg-guides" checked>Orbits of planets, for size</label><label><input type="checkbox" id="sg-orbits" checked>Star orbits</label><label><input type="checkbox" id="sg-wind" checked>Gas from the stars’ winds</label><label><input type="checkbox" id="sg-shells" checked>Winds of the small stars</label></div>
       <div><button id="sg-flare">Replay the last simulated flare</button></div>
       <p class="sg-fine">Drag to turn everything in 3D. Click the picture, then scroll to zoom. Arrow keys and plus and minus work too.</p>
+      <p class="sg-fine"><b>Colours among the stars.</b> Each star has the colour of its temperature: blue-white is over 10,000 K, orange is a cooler giant. The gas is drawn as X-rays, red for the softest and blue for the hardest, and brighter as you zoom in. Dust, which hides all of this from the eye, is left out.</p>
       <p class="sg-fine">Away from Earth’s direction the brightness is set again for each tilt, because the side turning toward you would be blinding. The brighter stars behind are the tracked ones, where they stand today. The faint ones are placed at random, and radio waves would show none of them.</p>
     </aside>
   </section>
@@ -159,11 +163,12 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
   </section>
 
   <section class="sg-panel" id="sg-films">
-    <h2>Films of it turning</h2>
+    <h2>Films</h2>
     <div class="sg-films">
+      <figure class="sg-wide"><video controls loop muted playsinline preload="none" poster="assets/sgra/together.jpg" width="1920" height="1080" aria-label="Film: from the giant stars and their winds, through the small stars, down to the black hole"><source src="assets/sgra/together.mp4" type="video/mp4"></video><figcaption><b>All of it together.</b> One scene without a cut, ending 190,000 times closer than it began: the giant stars and their winds, the small stars on their orbits, and the ring round the hole. The orbits are measured and the gas is simulated. <a href="assets/sgra/together.mp4" download>Download</a></figcaption></figure>
       <figure><video controls loop muted playsinline preload="none" poster="assets/sgra/around.jpg" width="1920" height="1080" aria-label="Film: the camera goes round the black hole"><source src="assets/sgra/around.mp4" type="video/mp4"></video><figcaption><b>Round the black hole.</b> Simulated gas, 5 minutes each second. No telescope could take this path. <a href="assets/sgra/around.mp4" download>Download</a></figcaption></figure>
       <figure><video controls loop muted playsinline preload="none" poster="assets/sgra/earth.jpg" width="1920" height="1080" aria-label="Film: the gas turning, as seen from Earth"><source src="assets/sgra/earth.mp4" type="video/mp4"></video><figcaption><b>As seen from Earth.</b> Simulated gas, 10 minutes each second, then blurred to what the Event Horizon Telescope can see. <a href="assets/sgra/earth.mp4" download>Download</a></figcaption></figure>
-      <figure><video controls loop muted playsinline preload="none" poster="assets/sgra/stars.jpg" width="1920" height="1080" aria-label="Film: the stars on their orbits, while the camera goes round"><source src="assets/sgra/stars.mp4" type="video/mp4"></video><figcaption><b>The stars round it, in 3D.</b> Measured orbits from 1995 to 2055, 3 years each second. S2 is ringed. <a href="assets/sgra/stars.mp4" download>Download</a></figcaption></figure>
+      <figure><video controls loop muted playsinline preload="none" poster="assets/sgra/stars.jpg" width="1920" height="1080" aria-label="Film: the stars on their orbits, while the camera goes round"><source src="assets/sgra/stars.mp4" type="video/mp4"></video><figcaption><b>The stars round it, in 3D.</b> Measured orbits from 1995 to 2055 in simulated gas, 3 years each second. S2 is ringed. <a href="assets/sgra/stars.mp4" download>Download</a></figcaption></figure>
     </div>
   </section>
 
@@ -172,8 +177,9 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
     <ul class="sg-list">
       <li><b>Real and current:</b> the clock, where each star is, and where Sagittarius A* is in your sky. The stars follow orbits published from three decades of tracking.</li>
       <li><b>Measured, not live:</b> the size of the ring, its brightness, how much it flickers, and how its flares move.</li>
-      <li><b>Simulated:</b> the gas you see swirling and the flares. No telescope watches Sagittarius A* all the time, so nobody knows what the gas is doing at this minute. The simulation varies as much, and as fast, as astronomers have measured.</li>
-      <li><b>Not known:</b> the spin, and which way the hole faces. The picture uses the direction in which the infrared flares were seen to circle. The colours are ours; radio waves have none.</li>
+      <li><b>Simulated from measured stars:</b> the gas among the stars. It comes from the measured winds of 30 giant stars, and nothing in it was adjusted.</li>
+      <li><b>Simulated:</b> the gas swirling round the hole itself, and the flares. No telescope watches Sagittarius A* all the time, so nobody knows what the gas is doing at this minute. The simulation varies as much, and as fast, as astronomers have measured.</li>
+      <li><b>Not known:</b> the spin, and which way the hole faces. The picture uses the direction in which the infrared flares were seen to circle. The ring’s colours are ours; radio waves have none.</li>
       <li><b>From any other side:</b> the stars and the hole are where they would be, because their orbits and its gravity are known in three dimensions. The gas is as simulated as before, and nobody can ever check that view.</li>
     </ul>
   </section>
@@ -204,6 +210,20 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
     <p class="sg-body" style="margin-top:10px"><b>What this shows.</b> The data need a ring: the best ring beats the best blob and the best flat disc on both days. They do not show that our gas is right. A plain blurred ring, with no physics in it, does better than our model, and the phases say our bright side is not where it was on those days.</p>
   </section>
 
+  <section class="sg-panel sg-7">
+    <h2>What each star gives off</h2>
+    <p class="sg-body">Light, and a wind. The small stars outshine the black hole’s own gas many times over, yet in radio waves they give off next to nothing. That is why a radio picture shows the hole and an infrared one shows the stars.</p>
+    <div class="sg-scroll sg-tall"><table><thead><tr><th>Star</th><th class="num">Temperature, K</th><th class="num">All its light, Suns</th><th class="num">Infrared 2.2 μm, mJy</th><th class="num">Radio 1.3 mm, nJy</th><th class="num">Wind, Suns a year</th></tr></thead><tbody id="sg-light"></tbody></table></div>
+    <p class="sg-fine">Infrared brightness is measured for every star, with the dust taken out. Eight stars have a temperature from their spectrum. The others are <i>scaled</i> from those eight by brightness, and the old giants’ temperature is <i>assumed</i>. No small star’s wind has ever been detected: S2’s is a theoretical value, and the rest are scaled from it. 1 mJy is a million nJy.</p>
+  </section>
+  <section class="sg-panel sg-5">
+    <h2>Where the gas comes from</h2>
+    <p class="sg-body">About 30 huge, short-lived stars near the hole blow off gas at 450 to 2,500 km a second. We put their measured positions, speeds and winds into a 3D gas simulation, started it 1,100 years ago and let the winds collide and fall. Nothing in it was adjusted to fit the rows below.</p>
+    <div class="sg-scroll"><table><thead><tr><th>Quantity</th><th class="num">Measured</th><th class="num">Simulated</th><th>Match</th><th>Source</th></tr></thead><tbody id="sg-gastable"></tbody></table></div>
+    <p class="sg-body" id="sg-gasnote" style="margin-top:8px" role="status"></p>
+    <p class="sg-fine">How far most of these stars stand in front of or behind the hole is not measured, so their depth is an assumption, the usual one. The X-rays further out are too faint, and smaller cells make them fainter still, so that miss is not settled. The X-rays and density near the hole barely change with the grid. No magnetic field. Closer in than the last cell, the average trend is carried on. The glowing ring is a separate model with its own measurements.</p>
+  </section>
+
   <section class="sg-panel sg-8">
     <h2>The stars that weigh the black hole</h2>
     <p class="sg-body" id="sg-star"></p>
@@ -220,7 +240,8 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
   <section class="sg-panel">
     <h2>How it is made</h2>
     <p class="sg-body">Each point of the picture is a ray of light traced backwards through the curved space round a spinning black hole. Along it we add up the radio glow of hot electrons circling in a magnetic field, with the shifts from the gas’s motion and the hole’s gravity, and with light from the far side arriving later. Seen from Earth the rays are traced once and reused; from anywhere else your graphics card traces every pixel afresh, and both give the same picture. The gas is a simple model: a thick, hot flow (thick by assumption) that thins with distance, turning a little slower than an orbit and slowly falling in. The magnetic field is assumed tangled and the electrons purely thermal. Real gas is lumpier and more magnetic, and full simulations of it do better on some of these tests and worse on others.</p>
-    <p class="sg-body"><b>Sources.</b> Mass, distance and the closest stars: <a href="https://arxiv.org/abs/2409.12261">GRAVITY 2024</a>. Other stars: <a href="https://arxiv.org/abs/1611.09144">Gillessen et al. 2017</a>. Ring and spectrum: Event Horizon Telescope papers <a href="https://arxiv.org/abs/2311.08680">I</a>, <a href="https://arxiv.org/abs/2311.08679">II</a> and <a href="https://arxiv.org/abs/2311.09478">V</a>. Radio flicker: <a href="https://arxiv.org/abs/2207.06829">Wielgus et al. 2022</a>. Infrared: <a href="https://arxiv.org/abs/2004.07185">GRAVITY 2020</a>. Flare orbits: <a href="https://arxiv.org/abs/2307.11821">GRAVITY 2023</a>. Radio glow formula: <a href="https://arxiv.org/abs/1602.03184">Dexter 2016</a>. Visibility data: Event Horizon Telescope Collaboration, <a href="https://doi.org/10.25739/m140-ct59">doi:10.25739/m140-ct59</a>, public domain.</p>
+    <p class="sg-body">The gas among the stars is a separate 3D fluid simulation on six nested grids, the smallest cells 80 AU across. Your graphics card adds up its X-ray glow along each line of sight, in three X-ray colours. A star is drawn in the colour of its temperature, larger if it is brighter in the infrared, on a compressed scale: the brightest is about 3,000 times the faintest. The faint shells ahead of some small stars show where their winds should hold the hot gas off. No telescope has seen one.</p>
+    <p class="sg-body"><b>Sources.</b> Mass, distance and the closest stars: <a href="https://arxiv.org/abs/2409.12261">GRAVITY 2024</a>. Other stars: <a href="https://arxiv.org/abs/1611.09144">Gillessen et al. 2017</a>. Ring and spectrum: Event Horizon Telescope papers <a href="https://arxiv.org/abs/2311.08680">I</a>, <a href="https://arxiv.org/abs/2311.08679">II</a> and <a href="https://arxiv.org/abs/2311.09478">V</a>. Radio flicker: <a href="https://arxiv.org/abs/2207.06829">Wielgus et al. 2022</a>. Infrared: <a href="https://arxiv.org/abs/2004.07185">GRAVITY 2020</a>. Flare orbits: <a href="https://arxiv.org/abs/2307.11821">GRAVITY 2023</a>. Radio glow formula: <a href="https://arxiv.org/abs/1602.03184">Dexter 2016</a>. Star temperatures: <a href="https://arxiv.org/abs/1708.06353">Habibi et al. 2017</a>. Winds of the giant stars: <a href="https://arxiv.org/abs/0705.0769">Cuadra et al. 2008</a>, with positions from <a href="https://arxiv.org/abs/astro-ph/0601268">Paumard et al. 2006</a> and the method of <a href="https://arxiv.org/abs/1805.00474">Ressler et al. 2018</a>. X-rays: <a href="https://arxiv.org/abs/astro-ph/0102151">Baganoff et al. 2003</a>. Visibility data: Event Horizon Telescope Collaboration, <a href="https://doi.org/10.25739/m140-ct59">doi:10.25739/m140-ct59</a>, public domain.</p>
   </section>
 </main>
 

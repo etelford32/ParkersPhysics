@@ -1,6 +1,6 @@
 /**
- * overlay.js — stars, orbits, comparison circles, scale bar and compass over
- * the picture (2D canvas). Positions come from orbits.js; this only projects
+ * overlay.js — orbits, names, comparison circles, scale bar and compass over the
+ * picture (2D canvas; the stars themselves too when there is no WebGL). Positions come from orbits.js; this only projects
  * and draws. Turning the view (camera.js) uses the stars' real depth.
  */
 import { MAS_PER_AU, skyAt, orbitPath } from './orbits.js';
@@ -29,15 +29,19 @@ export function createOverlay(stars) {
             (v.keepOut || []).forEach((b) => boxes.push(b)); cx.lineJoin = 'round';
             // comparison circles: only while they are a sensible size on screen
             if (v.guides) for (const [name, au] of COMPARE) { const r = au * UAS_AU * k; if (r < 14 || r > H * 0.47) continue; cx.setLineDash([2, 5]); cx.lineWidth = 1; cx.strokeStyle = 'rgba(160,178,220,.5)'; cx.beginPath(); cx.arc(W / 2, H / 2, r, 0, 7); cx.stroke(); cx.setLineDash([]); label(`size of ${name}`, W / 2 + r * 0.72 + 5, H / 2 + r * 0.72 + 11, '#a3b0cf'); }
-            if (v.span > 4000) {
+            if (v.span > 4000 && (v.orbitsW ?? 1) > 0.004) {
+                cx.globalAlpha = v.orbitsW ?? 1;
                 paths ||= stars.map((s) => orbitPath(s, t, 200)); const at = stars.map((s) => { const q = skyAt(s, t); return { s, q, p: project(q.dRA * 1000, q.dDec * 1000, q.away * UAS_AU, v) }; }).filter((s) => s.p).sort((a, b) => a.p[2] - b.p[2]);
                 if (v.orbits) stars.forEach((s, i) => { const on = s.name === v.sel, P = paths[i], pts = []; for (let j = 0; j < P.length; j += 3) pts.push(project(P[j] * 1000, P[j + 1] * 1000, P[j + 2] * UAS_AU, v));
                     // turned, the near side of an orbit is drawn stronger than the far side
                     for (const [lo, hi, al] of v.u ? [[0, 0.85, 0.11], [0.85, 1, 0.19], [1, 1.25, 0.32], [1.25, 99, 0.5]] : [[0, 99, 0.17]]) { cx.beginPath(); for (let j = 1; j < pts.length; j++) { const p = pts[j - 1], q = pts[j]; if (!p || !q || p[3] < lo || p[3] >= hi) continue; cx.moveTo(X(p[0]), Y(p[1])); cx.lineTo(X(q[0]), Y(q[1])); } cx.lineWidth = on ? 1.6 : 1; cx.strokeStyle = on ? `rgba(255,214,140,${v.u ? Math.min(1, 0.35 + 2 * al) : 0.95})` : `rgba(150,170,215,${al})`; cx.stroke(); } });
                 const order = [...at].sort((a, b) => (b.s.name === v.sel) - (a.s.name === v.sel) || a.s.row.mK - b.s.row.mK);
-                for (const { s, p } of at) { const x = X(p[0]), y = Y(p[1]), r = Math.max(1.7, 1.7 + (17.5 - s.row.mK) * 0.62) * Math.min(2.2, Math.max(0.6, p[3])); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue; const col = STAR_COLOURS[s.row.sp || '']; const g = cx.createRadialGradient(x, y, 0, x, y, r * 3.2); g.addColorStop(0, col); g.addColorStop(0.3, `${col}88`); g.addColorStop(1, `${col}00`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r * 3.2, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y, r * 0.62, 0, 7); cx.fill(); hit.push({ name: s.name, x, y, r }); if (s.name === v.sel) { cx.strokeStyle = '#ffd68c'; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(x, y, r + 6, 0, 7); cx.stroke(); } }
-                const cross = [W / 2 - 9, H / 2 - 9, 18, 18]; boxes.push(cross); let n = 0; for (const { s, p } of order) { if (n > 13 && s.name !== v.sel) break; if (label(s.name, X(p[0]) + 9, Y(p[1]) + 4, s.name === v.sel ? '#ffd68c' : '#dfe6f7', s.name === v.sel)) n++; }
+                for (const { s, p } of at) { const x = X(p[0]), y = Y(p[1]), r = Math.max(1.7, 1.7 + (17.5 - s.row.mK) * 0.62) * Math.min(2.2, Math.max(0.6, p[3])); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue; if (!v.lit) { const col = STAR_COLOURS[s.row.sp || '']; const g = cx.createRadialGradient(x, y, 0, x, y, r * 3.2); g.addColorStop(0, col); g.addColorStop(0.3, `${col}88`); g.addColorStop(1, `${col}00`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r * 3.2, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y, r * 0.62, 0, 7); cx.fill(); } hit.push({ name: s.name, x, y, r }); if (s.name === v.sel) { cx.strokeStyle = '#ffd68c'; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(x, y, r + 6, 0, 7); cx.stroke(); } }
+                const cross = [W / 2 - 9, H / 2 - 9, 18, 18]; boxes.push(cross); let n = 0; const far = v.span > 4e6; for (const { s, p } of order) { if ((n > 13 || far) && s.name !== v.sel) { if (far) continue; break; } if (label(s.name, X(p[0]) + 9, Y(p[1]) + 4, s.name === v.sel ? '#ffd68c' : '#dfe6f7', s.name === v.sel)) n++; }
+                cx.globalAlpha = 1;
             }
+            // the stars whose winds feed the hole
+            if (v.span > 1.6e6 && v.names) for (const { name, p } of v.feeders || []) { const x = X(p[0]), y = Y(p[1]); label(name, x + 10, y + 4, '#cfe0ff'); }
             if (v.span > 1500) { cx.strokeStyle = '#ff9a4d'; cx.lineWidth = 1.5; const a = W / 2, b = H / 2; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { cx.beginPath(); cx.moveTo(a + i * 5, b + j * 5); cx.lineTo(a + i * 12, b + j * 12); cx.stroke(); } { const i = boxes.findIndex((q) => q[2] === 18); if (i >= 0) boxes.splice(i, 1); } label('Sgr A*', a + 14, b - 9, '#ffb884', true); }
             // the shadow's calculated edge
             if (v.edge && v.span < 1500 && v.map) { const e = v.map.edge, c = Math.cos(v.pa * D), s = Math.sin(v.pa * D); cx.setLineDash([4, 4]); cx.lineWidth = 1.2; cx.strokeStyle = 'rgba(150,215,255,.85)'; cx.beginPath(); for (let j = 0; j <= 180; j++) { const q = j / 180 * 2 * Math.PI, r = edgeAt(e.r, q), al = (e.cx + r * Math.cos(q)) * RG_MUAS, be = (e.cy + r * Math.sin(q)) * RG_MUAS, x = al * c - be * s, y = al * s + be * c; if (j) cx.lineTo(X(x), Y(y)); else cx.moveTo(X(x), Y(y)); } cx.stroke(); cx.setLineDash([]); }

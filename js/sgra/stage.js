@@ -4,7 +4,8 @@
  * A RENDERER. Which light arrives from where is lens-map.js; how bright the gas
  * is, variability.js; where the stars are, orbits.js. The shader adds up slots
  * (the same sum as lens-map.js sumSlots) and colours the result. Away from
- * Earth's direction it traces a ray per pixel instead (march.js).
+ * Earth's direction it traces a ray per pixel instead (march.js). Views wider than
+ * the hole's surroundings are cosmos.js: stars, winds and gas, with the hole on top.
  *
  * ONE TRUE SCALE from the stars to the shadow: `span` is the height of the view
  * in μas. Nothing is enlarged. North up, east LEFT, as on the sky.
@@ -15,11 +16,16 @@ import { sToRow, edgeAt } from './lens-map.js';
 import { FIELD } from './variability.js';
 import { RG_MUAS } from './flow.js';
 import { SCATTER } from './observables.js';
+import { createCosmos } from './cosmos.js';
+import { tint, TEMPS, GIANT_K } from './starlight.js';
 import { MARCH, MARCH_GLSL, SYN, RATE, synchTable, rateTable, gasUniforms } from './march.js';
 
 const D = Math.PI / 180, K8 = Math.sqrt(8 * Math.LN2);
 /** Sharpness of the Event Horizon Telescope at 230 GHz, μas; scales with wavelength. Display blur. */
 export const BEAM_MUAS = 20;
+/** The hole itself is drawn in views up to this tall, μas (its ring is 3 dots wide there); wider, it is a point (cosmos.js). */
+export const HOLE_MAX = 2e4;
+const HOT = tint(TEMPS.hi).map((c) => 0.35 + 0.65 * c), COOL = tint(GIANT_K.T).map((c) => 0.2 + 0.8 * c); // a bright dot looks paler than its colour (display)
 export const SPOT = Object.freeze({ sigma: 1.3 }); // GM/c²; the blob models use about 6 across
 export const RAMP = Object.freeze([[0, 5, 6, 12], [0.12, 40, 9, 14], [0.35, 142, 30, 14], [0.6, 233, 104, 28], [0.82, 255, 196, 105], [1, 255, 246, 226]]);
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
@@ -74,7 +80,7 @@ export function createStage(glCanvas, over, { detail } = {}) {
     const info = gl && gl.getExtension('WEBGL_debug_renderer_info'), name = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'none';
     const soft = detail ? detail === 'low' : /swiftshader|llvmpipe|software|basic render/i.test(name), floats = gl && gl.getExtension('EXT_color_buffer_float') && true;
     const par = gl && gl.getExtension('KHR_parallel_shader_compile'), GAS = {};
-    let P = {}, tex = {}, map = null, fld = null, W = 1, H = 1, dpr = 1, lost = false, scale = soft ? 0.5 : 1, fine3 = soft ? 0.45 : 0.6, now3 = false, late = null;
+    let P = {}, tex = {}, map = null, fld = null, W = 1, H = 1, dpr = 1, lost = false, scale = soft ? 0.5 : 1, fine3 = soft ? 0.45 : 0.6, now3 = false, late = null, cosmos = null, shown = false;
     /** The 3D program is large, so it is built in the background and asked for once a frame. */
     function build3() { if (P.free || lost) return !!P.free; if (!late) { const p = gl.createProgram(), sh = [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG_3D]].map(([t, s]) => { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); return h; }); gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); late = { p, sh, t: performance.now() }; if (par) return false; }
         if (par && !gl.getProgramParameter(late.p, par.COMPLETION_STATUS_KHR)) return false; const { p, sh } = late; late = null; if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { if (gl.isContextLost()) return false; throw new Error(sh.map((h) => gl.getShaderInfoLog(h)).join('') || gl.getProgramInfoLog(p)); } const u = {}; for (let k = 0; k < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); k++) { const n = gl.getActiveUniform(p, k).name; u[n] = gl.getUniformLocation(p, n); } P.free = { p, u }; return true; }
@@ -82,7 +88,7 @@ export function createStage(glCanvas, over, { detail } = {}) {
     function init() {
         P = { sharp: prog(FRAG_SHARP), raw: prog(FRAG_RAW), blur: prog(FRAG_BLUR), show: prog(FRAG_SHOW) }; tex = {};
         const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-        late = null; if (map) upload(); if (fld) setField(fld); if (GAS.opt) setGas(GAS);
+        late = null; cosmos = null; if (map) upload(); if (fld) setField(fld); if (GAS.opt) setGas(GAS);
     }
     const texture = (key, target, wrapS = gl.CLAMP_TO_EDGE) => { const isNew = !tex[key]; if (isNew) tex[key] = gl.createTexture(); gl.bindTexture(target, tex[key]); if (isNew) { gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrapS); gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); } };
     function upload() {
@@ -103,7 +109,7 @@ export function createStage(glCanvas, over, { detail } = {}) {
     function freeUniforms(half, px, v, raw) {
         const { p, u } = P.free, c = v.cam, g = GAS.u, q = soft && !v.best ? MARCH.low : MARCH.high; gl.useProgram(p); gasNow(u, half, v); bind(0, 'syn', gl.TEXTURE_2D, u.uSyn); bind(1, 'rate', gl.TEXTURE_2D, u.uRate); gl.activeTexture(gl.TEXTURE0);
         gl.uniform4f(u.uS, ...g.spin); gl.uniform4f(u.uShape, ...g.shape); gl.uniform3f(u.uCE, ...g.c); gl.uniform1f(u.uMixG, g.mix); gl.uniform2f(u.uRateL, ...GAS.l); gl.uniformMatrix3fv(u.uCam, false, c.axes.flat()); gl.uniform1f(u.uU, c.u); gl.uniform1f(u.uPix, px); gl.uniform1f(u.uRmax, GAS.rmax); gl.uniform1f(u.uHk, q[0]); gl.uniform1i(u.uN, q[1]);
-        gl.uniform1f(u.uRaw, raw ? 1 : 0); gl.uniform1f(u.uRim, c.rim ? 1 : 0); gl.uniform1f(u.uGrid, c.grid || 0); gl.uniform1f(u.uDot, Math.max(1, glCanvas.height / H)); gl.uniform1f(u.uSky, raw ? 0 : c.sky || 0); const S = c.stars || []; gl.uniform1i(u.uNStars, S.length / 4); if (S.length) gl.uniform4fv(u['uStars[0]'], S);
+        gl.uniform1f(u.uRaw, raw ? 1 : 0); gl.uniform1f(u.uRim, c.rim ? 1 : 0); gl.uniform1f(u.uGrid, c.grid || 0); gl.uniform1f(u.uDot, Math.max(1, glCanvas.height / H)); gl.uniform1f(u.uSky, raw ? 0 : c.sky || 0); const S = c.stars || []; gl.uniform1i(u.uNStars, S.length / 4); if (S.length) gl.uniform4fv(u['uStars[0]'], S); if (u.uHot) { gl.uniform3f(u.uHot, ...HOT); gl.uniform3f(u.uCool, ...COOL); }
     }
     function mapUniforms(p, half, v) {
         gl.useProgram(p.p); const u = p.u; gasNow(u, half, v);
@@ -112,14 +118,19 @@ export function createStage(glCanvas, over, { detail } = {}) {
     }
     const draw = (fb, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3); };
     function hole(v) {
-        const free = !!v.cam && v.span <= 60000 && !!fld && !!GAS.u && build3(); if (free !== now3) { now3 = free; size(); }
-        const w = glCanvas.width, h = glCanvas.height, half = [v.span / 2 * w / h, v.span / 2];
+        const sky = !!v.cosmos; const free = !!v.cam && v.span <= HOLE_MAX && !!fld && !!GAS.u && build3(); if (free !== now3) { now3 = free; size(); }
+        const w = glCanvas.width, h = glCanvas.height, half = [v.span / 2 * w / h, v.span / 2], both = sky && v.span <= HOLE_MAX && (free || map) && !!fld;
+        const ring = () => {
         if (free && !v.blur) { freeUniforms([half[0] / RG_MUAS, half[1] / RG_MUAS], v.span / h / RG_MUAS, v); draw(null, w, h); return; }
-        if (!(map || free) || !fld || v.span > 60000) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clearColor(RAMP[0][1] / 255, RAMP[0][2] / 255, RAMP[0][3] / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; }
+        if (!(map || free) || !fld || v.span > HOLE_MAX) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clearColor(RAMP[0][1] / 255, RAMP[0][2] / 255, RAMP[0][3] / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; }
         if (!v.blur || !floats) { mapUniforms(P.sharp, half, v); draw(null, w, h); return; }
         const n = soft ? 128 : 256, b = v.blur, fov = Math.max(280, 11 * b.maj), A = target('a', n), B = target('b', n); if (free) freeUniforms([fov / 2 / RG_MUAS, fov / 2 / RG_MUAS], fov / n / RG_MUAS, v, true); else mapUniforms(P.raw, [fov / 2, fov / 2], v); draw(A.f, n, n);
         gl.useProgram(P.blur.p); gl.uniform1i(P.blur.u.uT, 0); for (const [src, dst, pa, s] of [[A, B, b.pa, b.maj], [B, A, b.pa + 90, b.min]]) { gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform2f(P.blur.u.uStep, -Math.sin(pa * D), Math.cos(pa * D)); gl.uniform1f(P.blur.u.uSig, s / fov); draw(dst.f, n, n); }
         gl.useProgram(P.show.p); gl.uniform1i(P.show.u.uT, 0); gl.bindTexture(gl.TEXTURE_2D, A.t); gl.uniform2f(P.show.u.uHalf, half[0], half[1]); gl.uniform1f(P.show.u.uFov, fov); gl.uniform1f(P.show.u.uGain, v.blurGain); draw(null, w, h);
+        };
+        if (!sky) { shown = false; ring(); return; }
+        cosmos ||= createCosmos(gl, { soft, floats: !!floats }); shown = cosmos.draw({ ...v.cosmos, behind: both, px: Math.max(1, h / H), best: v.best || v.cosmos.best }, w, h);
+        if (both) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); try { ring(); } finally { gl.disable(gl.BLEND); } }
     }
     /** For tests: the light the shader computes at sky points (μas west, north), in units of the map's peak. */
     function probe(points, v) {
@@ -132,7 +143,7 @@ export function createStage(glCanvas, over, { detail } = {}) {
     function resize() { const r = over.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = Math.max(1, r.width); H = Math.max(1, r.height); over.width = Math.round(W * dpr); over.height = Math.round(H * dpr); size(); }
     function size() { const s = now3 ? Math.min(dpr, 1.5) * fine3 : dpr * scale, w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s)); if (glCanvas.width !== w || glCanvas.height !== h) { glCanvas.width = w; glCanvas.height = h; } }
     return {
-        gl: !!gl, soft, renderer: name, blurOk: !!floats, setMap, setField, setGas, resize, probe, probe3, build3: () => !!gl && build3(), get free() { return now3; }, get fine() { return fine3; }, set fine(x) { fine3 = x; size(); }, get size() { return [W, H]; }, get map() { return map; }, ctx: cx,
+        gl: !!gl, soft, renderer: name, blurOk: !!floats, setMap, setField, setGas, resize, probe, probe3, build3: () => !!gl && build3(), get free() { return now3; }, get cosmos() { return cosmos; }, /** Is the wind gas on the screen? */ get gasShown() { return shown; }, get fine() { return fine3; }, set fine(x) { fine3 = x; size(); }, get size() { return [W, H]; }, get map() { return map; }, ctx: cx,
         render(v) { if (gl && !lost) hole(v); cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H); if (!gl) { cx.fillStyle = '#05060c'; cx.fillRect(0, 0, W, H); } },
     };
 }

@@ -14,7 +14,7 @@
  * each; hν ≪ kT in the absorption (true to 1e-9 here); a flare is a ball of the
  * same 1.3 GM/c² instead of its cut through the disc.
  * DISPLAY, invented: the faint background stars. The brighter ones are the
- * S-stars, in the directions their orbits put them.
+ * S-stars, in the directions their orbits put them and in the colours of their temperatures.
  */
 import { KERR_GLSL } from '../observatory3d/ks-tracer.frag.js';
 import { gasFlow, horizon, isco, synchMean, plasma, RG_CM } from './flow.js';
@@ -42,7 +42,8 @@ export const MARCH_GLSL = `
 uniform vec4 uS, uShape; uniform vec3 uCE; uniform float uMixG;            // the gas: gasUniforms
 uniform mat3 uCam; uniform float uU, uPix, uRmax, uHk; uniform int uN;      // right, up, toward in the hole's frame; 1/distance
 uniform sampler2D uSyn, uRate; uniform vec2 uRateL;
-uniform vec4 uStars[40]; uniform int uNStars; uniform float uSky, uGrid, uDot;
+uniform vec4 uStars[40]; uniform int uNStars; uniform vec3 uHot, uCool; // direction, brightness (below 0: a cool giant)
+ uniform float uSky, uGrid, uDot;
 ${KERR_GLSL}
 float table(sampler2D t, float u, int n) { u = clamp(u, 0.0, 1.0) * float(n - 1); int k = min(int(u), n - 2); return mix(texelFetch(t, ivec2(k, 0), 0).r, texelFetch(t, ivec2(k + 1, 0), 0).r, u - float(k)); }
 vec3 gasFlow(float r, float s2, float c2) { // flow.js gasFlow: u^t, u^r, u^φ
@@ -65,7 +66,7 @@ vec3 starlight(vec3 d, vec3 dx, vec3 dy, float pix) {
     float A = dot(dx,dx), B = dot(dx,dy), E = dot(dy,dy), det = A*E-B*B; if (det < 1e-18 || A+E > 100.0*pix*pix) return vec3(0.0); // next to the shadow a whole sky fits in a pixel
     float mu = min(6.0, pix*pix/sqrt(det)); vec3 c = vec3(0.0);
 #define DOT(e) exp(-0.9*(pow((E*dot(e,dx)-B*dot(e,dy))/det, 2.0)+pow((A*dot(e,dy)-B*dot(e,dx))/det, 2.0))/(wide*uDot*uDot))
-    for (int i = 0; i < 40; i++) { if (i >= uNStars) break; vec3 e = d-uStars[i].xyz; if (dot(e,e) > 64.0*uDot*uDot*(A+E)) continue; float w = uStars[i].w*mu, wide = 1.0+0.5*min(w,8.0); c += min(2.2, 0.35*min(mu,1.0)+w)*DOT(e)*(uStars[i].w > 2.0 ? vec3(0.78,0.88,1.0) : vec3(1.0,0.9,0.78)); }
+    for (int i = 0; i < 40; i++) { if (i >= uNStars) break; vec3 e = d-uStars[i].xyz; if (dot(e,e) > 64.0*uDot*uDot*(A+E)) continue; float w = abs(uStars[i].w)*mu, wide = 1.0+0.5*min(w,8.0); c += min(2.2, 0.35*min(mu,1.0)+w)*DOT(e)*(uStars[i].w < 0.0 ? uCool : uHot); }
     vec3 m = abs(d); int ax = m.x > m.y ? (m.x > m.z ? 0 : 2) : (m.y > m.z ? 1 : 2); vec2 q = ax == 0 ? d.yz/m.x : ax == 1 ? d.xz/m.y : d.xy/m.z; float side = float(ax)+(ax == 0 ? sign(d.x) : ax == 1 ? sign(d.y) : sign(d.z))*3.0;
     for (int o = 0; o < 2; o++) { float N = o == 0 ? 26.0 : 60.0; vec2 i = floor(q*N); vec3 id = vec3(i, side+float(o)*7.0+40.0); if (hash(id) > 0.42) continue;
         vec2 at = (i+0.2+0.6*vec2(hash(id+3.1), hash(id+7.7)))/N; vec3 e = d-normalize(ax == 0 ? vec3(sign(d.x), at) : ax == 1 ? vec3(at.x, sign(d.y), at.y) : vec3(at, sign(d.z))); float wide = 1.0;
