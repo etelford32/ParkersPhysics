@@ -149,6 +149,8 @@ export function createBlocks({ applyAir, n }) {
 /** The colour of a block of one rock or the other (display). */
 export function blockColour(seaFloor, tint, out) { return out.set(seaFloor ? ROCK_COLORS.seaFloor : ROCK_COLORS.crust).multiplyScalar(0.8 + 0.5 * tint); }
 
+/** The share of the sunlight falling on it that the ground and sea below the asteroid send back up: assumed, not a measurement of that day. */
+const EARTHSHINE = 0.30;
 /** The asteroid: rock.js's map as a sphere pushed in and out, its slopes read per pixel. `material(heat)` for the falling one and the one standing beside Everest. */
 export function createAsteroid({ applyAir, mapWidth = 512, lead }) {
     const m = RK.asteroidMap({ w: mapWidth, h: mapWidth / 2 }), { w, h } = m, tex = new Uint8Array(4 * w * h);
@@ -169,7 +171,8 @@ export function createAsteroid({ applyAir, mapWidth = 512, lead }) {
         // the map's slope, and a grain finer than the map (invented)
         fragmentNormal: 'vec3 gN = vec3(chxNoise(vAs * 21.0), chxNoise(vAs * 21.0 + 31.0), chxNoise(vAs * 21.0 + 67.0)) - 0.5; normal = normalize(normalMatrix * normalize(asN + 0.42 * (gN - asN * dot(gN, asN))));',
         // only the face it shows the air glows (display): white-hot at the front, dark rock behind
-        fragmentEmissive: 'float rl = smoothstep(-0.15, 1.0, dot(asN, uLead)); totalEmissiveRadiance += uHeat * rl * rl * (0.7 + 0.6 * asG) * mix(vec3(1.0, 0.22, 0.03), vec3(1.0, 0.8, 0.5), rl * rl) * 2.6;',
+        // … and its dark side is lit by the sunlit Earth under it, which fills half its sky (EARTHSHINE is assumed: a sea with little cloud over it)
+        fragmentEmissive: `vec3 esUp = vAirW - uAirCentre; float esR = length(esUp); esUp /= esR; float esF = ${EARTHSHINE.toFixed(2)} * max(dot(esUp, uAirSun), 0.0) * (6371.0 / esR) * (6371.0 / esR) * 0.5 * (1.0 - dot((vec4(normal, 0.0) * viewMatrix).xyz, esUp)); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.72, 0.95, 1.30) * esF * 0.70; float rl = smoothstep(-0.15, 1.0, dot(asN, uLead)); totalEmissiveRadiance += uHeat * rl * rl * (0.7 + 0.6 * asG) * mix(vec3(1.0, 0.22, 0.03), vec3(1.0, 0.8, 0.5), rl * rl) * 2.6;`,
     });
     return { geometry: geo, material };
 }

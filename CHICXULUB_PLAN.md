@@ -1,6 +1,6 @@
 # Chicxulub reconstruction — status and next steps
 
-*Written 2026-11-23, last section 2026-12-27 (§Z). Page: `chicxulub.html`. Kernels: `js/chicxulub/*`. Gates:
+*Written 2026-11-23, last section 2026-12-29 (§AH). Page: `chicxulub.html`. Kernels: `js/chicxulub/*`. Gates:
 `node tests/chicxulub.mjs` (360 checks), `node tests/paleo-rotations.mjs` (23) and `tests/chicxulub-page.spec.js` (8).*
 
 ## 1. Where it stands
@@ -13,6 +13,7 @@
 | Backward: impactor posterior, escape hyperbola, orbit family by hour of day | built |
 | Constraint lab: 7 fitted rows, 5 held out, sensitivities, stiff/loose directions | built |
 | 3-D stage, one clock T−20 s → T+30 yr, planet view with four fronts | built — software-rendered only |
+| The opening beside the asteroid, and the tsunami round the crater as one breaking front (§AH) | built |
 | How the hole opens and falls in: the published iSALE-3D runs of Collins et al. 2020, read frame by frame, with the rock in section | built 2026-12-27 (§Z) — replaces the sketch |
 | Climate: one-reservoir box anchored on published darkness and peak cooling | built — cannot do the recovery |
 | Earthquake (`seismic.js`): PREM arrival times, surface-wave ground motion and dynamic stress, antipodal focus, ripple on the stage | built 2026-12-14 — order of magnitude, coefficients from memory |
@@ -289,6 +290,58 @@ camera stood, because the dust's shadow was taken at the camera and the exposure
   ×1.00, region ×1.07, planet ×1.15.
 - **Not modelled:** shadows cast in the fire's light, an uneven fireball, light scattered by the smoke onto the ground.
 - **Open:** never seen on a GPU. Next in the review: plan 3 (rock you can believe), plan 4 (one unbroken pull-back).
+
+### AH. The opening, and the tsunami round the crater — *built 2026-12-29*
+
+**Asked for:** a second review, along the clock instead of along the zoom; then "Start plan 1": the asteroid in the first picture on every
+screen with stars behind it, and a tsunami with a real crest and broken foam. (Plans 2–4 of that review: the years after, the crater today,
+one film. See "Next, from the review of 2026-12-28" below.)
+
+**What was wrong, measured.** (1) The page opened on a fixed view of the whole path, 530 km off: at T−20 s the asteroid was above the top
+of the picture for the first four seconds, and on a phone it came in behind the small globe. The only rock to be seen was the size
+comparison on the sea. (2) From ~10 to 25 minutes the tsunami was a flat pale sheet with a hard edge: the sea was whitened wherever the
+wave was tall for its depth, which is its whole slope (19 % of the sea round the crater), and the planet's painted wave lay over it.
+(3) "From the sea" stood 19 km up: its height was given in the crater's level, and the Earth curves 8.7 km away by there.
+
+**Built.**
+- `js/chicxulub/opening.js` (PURE): `heroPose` (how big the body is, where it sits and how high the Earth's edge lies are chosen; distance,
+  height and aim follow for any shape of picture), `openingShot` (the camera falls beside it; at every instant the aim is SOLVED in closed form so
+  that the body is at a chosen point of the picture), `pathView` (the whole path as a still, for less motion). The flight itself is untouched.
+- `js/chicxulub/sea-wave.js` (PURE): the twelve shallow-water lines as one surface. `frontAt`: between two lines a point is read on each at the
+  same distance from that line's own front (one front, 3 km from foot to top; blended where they stand, 17). `foamLine`: foam is made at the
+  front, as strongly as `tsunamiFoam` says there, then carried by the water at 2(√g(d+η) − √gd), and fades as its bubbles rise.
+- `js/chicxulub/stage-wave.js` (renderer): the grid as one texture, read per pixel; the sea's rings gathered onto the front; lace and streaks
+  tied to where the foam was made, so the water carries them.
+- The story steps back to the region for the wave (`WAVE_CHAPTER`, 11–35 min) and the caption is about it (`wavePhase`).
+- "From the sea": 300 m up, 330 km south, afloat. No camera is left under the wave (`keepDry`).
+- Stars (invented, disclosed), earthshine on the asteroid's dark side (assumed), a wake without edges, a glow no longer cut off by the sea.
+
+**A check nothing was fitted to.** The front moves at 0.95–1.08 of the exact speed of a breaking wave of its own height,
+√(g h₂(h₁+h₂)/2h₁); a low wave's √(gh) would be at least a tenth too slow. And the planet's one-degree run is early by 351 s where the two meet
+(first rise against wall, 1° cells): the globe's paint takes 350 s off near the crater, dying out by 1500 km.
+
+**Found on the way.**
+1. The sea was drawn from both sides, so the underside of the wave's far slope was painted over its near face. Only its top is drawn now (and
+   there is half as much to draw).
+2. Still sea level is one water depth ABOVE the scene's zero: the first "300 m up" was under water.
+3. The highest point of the wave drifts forward as it steepens, so a speed taken from the crest read 950 km/h; from the front it is 700–850.
+
+**Speed** (no graphics card, 640 × 360): the first picture 522 → 116 ms; the others 0.79–1.07 of before; a step of the clock during the wave 66 → 42 ms.
+
+**Not done.** The wave's lines know nothing of their neighbours (no bending of the crest). At true height from 300 m up the front is a band 4°
+tall when it is 10 km away and passes in 20 s, which Play crosses in a fraction of a second: that moment belongs to the film (plan 4). Nobody has
+seen any of it on a real graphics card.
+
+#### Next, from the review of 2026-12-28 (along the clock)
+
+2. **The years after.** From 12 hours to a year, ~19 of Play's 70 seconds, the planet is almost the same tan ball. And the late years are WRONG: the
+   page is 13 °C colder at 10 years and 7.5 °C at 29. Morgan et al. 2022 (Nat. Rev. Earth Environ. 3, 338, read in full 2026-12-29 from
+   par.nsf.gov/servlets/purl/10349743): soot cools the LAND by > 20 °C on average and temperatures are near normal again in 10–15 years; sulfate models
+   cool the globe 15–26 °C in years 2–4 and recover in 15–30. So §D has what it was waiting for: a land box and a recovery to hold out.
+   See through the dust; stand at Tanis after a week, a year, at the first light.
+3. **The crater today.** Real elevation (AWS Terrain Tiles, z 9) shows a groove in the ground that carries on from our calculated rim. By eye
+   only: a test on circles moved by 20 km scored about as well, so it is not yet a measurement. Drill site M0077, gravity (topex).
+4. **One film**, from space through Tanis to orbit, the dark years and today, with sound. Needs 1–3.
 
 ### AG. One unbroken pull-back, from a person to the planet — *built 2026-12-28*
 

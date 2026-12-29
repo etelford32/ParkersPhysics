@@ -13,6 +13,10 @@
 #                   for Tanis; the rock overhead, light in lux, the beads' fall.
 #   chicxulub-ascent.mjs  "Rise to orbit": the camera's path from 1.7 m to the
 #                   whole planet, one Sun and one cloud of rock on the way.
+#   chicxulub-wave.mjs  the opening shot (the asteroid is in the picture on
+#                   every shape of screen) and the tsunami round the crater:
+#                   one front, its speed against the exact law for a breaking
+#                   wave, where the foam is made and where it goes.
 #   chicxulub-globe.mjs  the planet of 66 Ma the stage draws: one map for the land
 #                   and the wave, its frame, the places, the labels (each with
 #                   the bug it replaced as the control).
@@ -39,6 +43,7 @@
 #
 # The browser gates (tests/chicxulub-page.spec.js, tests/chicxulub-stand.spec.js,
 # tests/chicxulub-rise.spec.js, tests/chicxulub-layout.spec.js,
+# tests/chicxulub-opening.spec.js,
 # tests/deep-time-earth.spec.js)
 # are not run here.
 name: chicxulub-kernels
@@ -57,6 +62,7 @@ on:
       - 'tests/chicxulub-crater.mjs'
       - 'tests/chicxulub-witness.mjs'
       - 'tests/chicxulub-ascent.mjs'
+      - 'tests/chicxulub-wave.mjs'
       - 'tests/chicxulub-globe.mjs'
       - 'tests/chicxulub-light.mjs'
       - 'tests/chicxulub-rock.mjs'
@@ -111,6 +117,8 @@ jobs:
         run: node tests/chicxulub-witness.mjs
       - name: rise to orbit, the path, the light and the rock in between
         run: node tests/chicxulub-ascent.mjs
+      - name: The opening shot and the tsunami round the crater
+        run: node tests/chicxulub-wave.mjs
       - name: the planet of 66 Ma, one map for the land and the wave
         run: node tests/chicxulub-globe.mjs
       - name: one light for every view of the first minutes

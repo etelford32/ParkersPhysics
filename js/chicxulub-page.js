@@ -10,6 +10,7 @@ import * as O from './chicxulub/observations.js';
 import * as M from './chicxulub/impact-model.js';
 import * as R from './chicxulub/reconstruct.js';
 import * as SM from './chicxulub/scene-model.js';
+import * as SW from './chicxulub/sea-wave.js';
 import * as C from './chicxulub/constraints.js';
 import * as Q from './chicxulub/seismic.js';
 import * as V from './chicxulub/volcanism.js';
@@ -1229,7 +1230,7 @@ function renderRain() {
 }
 function renderStageText() {
     if (STAND) return;                         // the ground view writes its own words (chicxulub/stand.js)
-    const ph = SM.phaseAt(TL, W.t), st = SM.impactorState(TL, W.t), fr = SM.frontsAt(W.t), sky = SM.skyAt(W.t), local = W.t <= SM.END_S;
+    const ph = SW.wavePhase(W.t) ?? SM.phaseAt(TL, W.t), st = SM.impactorState(TL, W.t), fr = SM.frontsAt(W.t), sky = SM.skyAt(W.t), local = W.t <= SM.END_S;
     $('chx-stage-clock').textContent = SM.formatClock(W.t);
     $('chx-stage-phase').querySelector('b').textContent = ph.title;
     $('chx-stage-phase').querySelector('span').textContent = ph.text;
@@ -1243,7 +1244,7 @@ function renderStageText() {
     const rows = [
         ['Asteroid', W.t <= 0 ? `${fx(st.altitudeKm, 0)} km up · ${fx(Math.hypot(st.east, st.north), 0)} km away along the ground` : st.remaining > 0 ? `${Math.round((1 - st.remaining) * 100)} % consumed` : (() => { const left = TL.runs && W.t >= 8 && W.t <= 600 ? RK.asteroidLeftKm(TL, W.t).mostKm : 0; return `gone — vapour and melt${left >= 0.5 ? `. In the published run what is left of it lies on top of the melted rock, up to ${fx(left, 0)} km thick` : ''}`; })()],
         ['Hole', W.t <= 0 ? '—' : `${fx(2 * SM.craterRadiusKm(TL, W.t), 0)} km across · centre ${fx(SM.surfaceHeightKm(TL, 0, W.t), 1)} km`],
-        ['Reached so far', W.t <= 0 ? '—' : `debris ${front(fr.debris)} · blast ${front(fr.blast)} · tsunami ${front(fr.tsunami)}`],
+        ['Reached so far', W.t <= 0 ? '—' : `debris ${front(fr.debris)} · blast ${front(fr.blast)} · tsunami ${(() => { const w = W.t > 60 ? SW.frontNow(W.t) : null; return w && w.km[1] < 600 ? kmRound((w.km[0] + w.km[1]) / 2) : front(fr.tsunami); })()}`],      // (the computed front while it is on the sea round the crater)
         ['Seismic waves', W.t <= 0 ? '—' : (() => { const wf = Q.wavefrontsAt(W.t), r = wf.R; return `P ${front(wf.P)} · S ${front(wf.S)} · surface ${r.orbit === 1 ? kmRound(r.km) : r.orbit === 2 ? 'through the antipode, coming back' : r.orbit === 3 ? 'back past the crater, fading' : 'died away'}`; })()],
     ];
     // the wall sliding back in and the melt's crust (rock.js)
@@ -1327,12 +1328,13 @@ async function setCut(on) {
     else if (W.cut && W.t <= SM.END_S) setView('section');
     renderStageText();
 }
-function setFollow(on) { W.follow = on; $('chx-follow').setAttribute('aria-pressed', String(on)); if (STAND) STAND.setFollow(on); else if (on) followStory({ instant: false }); }
+function setFollow(on) { W.follow = on; $('chx-follow').setAttribute('aria-pressed', String(on)); if (!on) W.stage?.ride(false); if (STAND) STAND.setFollow(on); else if (on) followStory({ instant: false }); }
 /** With "Camera follows" on, the story picks the scale: approach → crater → planet. One-shot flights only. */
 function followStory({ instant = false } = {}) {
     if (STAND || !W.follow || !W.stage) return;
     const chapter = SM.chapterAt(W.t), want = W.cut && chapter !== 'planet' ? 'section' : chapter;
     if (want !== W.view) setView(want, { instant });
+    W.stage.ride(want === 'approach');      // before the impact the camera falls beside the asteroid (opening.js)
 }
 // the page's own clock, and the one that takes its place while the reader stands on the ground (chicxulub/stand.js)
 const MAIN_CLOCK = { toTime: SM.sliderToTime, toSlider: SM.timeToSlider, startS: -SM.APPROACH_S, endS: SM.LONG_END_S, loopS: W.loopS, real: false };
@@ -1469,6 +1471,7 @@ async function bootStage() {
         $('chx-stage').hidden = true; $('chx-stage').style.display = 'none'; $('chx-stage-fail').hidden = false; $('chx-over').hidden = true;
     }
     renderStageText();
+    followStory({ instant: true });
     window.__chicxulub.stage = W.stage; window.__chicxulub.stageReady = true;
     const stand = new URLSearchParams(location.search).get('stand');       // ?stand=tanis&hour=night
     if (stand && W.stage) { await setStand(true, { place: ['tanis', 'gulf', 'deccan'].includes(stand) ? stand : 'tanis', hour: ['morning', 'midday', 'evening', 'night'].find((h) => h === new URLSearchParams(location.search).get('hour')) ?? 'evening' }); $('chx-theatre').scrollIntoView({ block: 'start' }); }
@@ -1643,7 +1646,7 @@ T.v = Math.round(base.speedKms.med * 2) / 2; $('chx-v').value = T.v;
     T.hr = HOURS.bestHour; $('chx-hr').value = T.hr;
 }
 renderTrajectory();
-window.__chicxulub = { CR, RU, O, M, R, SM, Q, V, AT, GL, DC, DZ, SA, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, setPlaying, setStand, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
+window.__chicxulub = { CR, RU, O, M, R, SM, SW, Q, V, AT, GL, DC, DZ, SA, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, setPlaying, setStand, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
 buildClock();
 setStageTime(-SM.APPROACH_S);
 bootStage();

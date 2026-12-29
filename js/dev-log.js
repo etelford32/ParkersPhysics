@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-opening-wave', date: '2026-12-29', pr: null,
+      title: 'Chicxulub: fall beside the asteroid, and a tsunami that breaks', kind: 'layer',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The page now opens beside the asteroid, 274 km up with the Earth below, and Play falls with it to the sea. The tsunami is a breaking front about a kilometre high instead of a flat pale sheet.',
+      highlights: [
+          'The asteroid is in the first picture on every screen. Before, it was off the top for the first seconds, and on a phone it hid behind the small globe.',
+          'The wave breaks at its front and trails streaks of foam that the water carries away, and the story now stops to look at it.',
+          'From the sea: you stand 300 m above the water, 330 km away, and rise over the wave when it comes.',
+          'A check nobody tuned: the front runs at the speed theory gives for a breaking wave of its height, to within 8 %.',
+          'The asteroid’s face and the stars are invented, and the page says so.',
+      ],
+      links: [{ href: 'chicxulub.html', label: 'Chicxulub reconstruction' }] },
     { id: 'chicxulub-climb', date: '2026-12-28', pr: null,
       title: 'Chicxulub: rise from the ground to orbit in one move', kind: 'layer',
       section: 'earth-orbit', icon: 'volcano',

@@ -424,7 +424,7 @@ section('9. the 3-D scene kernel');
     ok(incr, 'time increases along the whole slider');
     const share = (a, b) => SM.timeToSlider(b) - SM.timeToSlider(a);
     ok(share(0, 900) > 0.15 && share(900, 2 * 86400) > 0.15 && share(2 * 86400, SM.LONG_END_S) > 0.2, `seconds, hours and years each get room (${[share(0, 900), share(900, 172800), share(172800, SM.LONG_END_S)].map((x) => (x * 100).toFixed(0) + ' %').join(' / ')})`);
-    ok(SM.chapterAt(-3) === 'approach' && SM.chapterAt(60) === 'crater' && SM.chapterAt(SM.END_S) === 'crater' && SM.chapterAt(3600) === 'planet', 'chapters: approach → crater → planet');
+    ok(SM.chapterAt(-3) === 'approach' && SM.chapterAt(60) === 'crater' && SM.chapterAt(600) === 'crater' && SM.chapterAt(SM.END_S) === 'region' && SM.chapterAt(3600) === 'planet', 'chapters: approach → crater → the sea round it, for the wave → planet');
     const cl = SM.climateTrack();
     const ids = [-15, -3, tl.contactS / 2, 30, 200, 800, 3600, 20 * 3600, 10 * 86400, SM.YEAR_S, 5 * SM.YEAR_S].map((t) => SM.phaseAt(tl, t).id);
     ok(ids.join() === SM.PHASES.join(), `phases in order: ${ids.join(' → ')}`);
@@ -1341,7 +1341,7 @@ section('24. what glows (glow.js): Planck colours, the fireball, the re-entry he
         ok(sum.farCoastM.hi > P.farCoastsM.lo && sum.farCoastFlowMs.hi > P.coastFlowMs.lo, `HELD OUT: far coasts ${sum.farCoastM.lo}–${sum.farCoastM.hi} m, ${sum.farCoastOver10} % over 10 m, flow to ${sum.farCoastFlowMs.hi} m/s (published: more than 10 m and 1 m/s on most North Atlantic and South Pacific coasts)`);
         ok(sum.energy10J / TS.TSUNAMI_2004_J.value > 5 * P.energyVs2004.value && TS.TSUNAMI_2004_J.verified === false, `RECORDED, not tuned: the hand-off ring holds ${Math.round(sum.energy10J / TS.TSUNAMI_2004_J.value / 1000)},000× the 2004 tsunami (our recalled 4.2e15 J); the published figure is up to ${P.energyVs2004.value.toLocaleString('en-US')}×`);
         const stSrc = fst.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8'), pgSrc = fst.readFileSync(new URL('../js/chicxulub-page.js', import.meta.url), 'utf8');
-        ok(!/tsunami\.js/.test(stSrc) && /SM\.tsunamiSurfaceKm/.test(stSrc) && /TSU\.run\.summary/.test(pgSrc) && !/createOcean|createSWE/.test(pgSrc), 'the stage draws the kernel\'s surface and the page prints the baked run\'s own numbers (neither solves anything)');
+        ok(!/tsunami\.js/.test(stSrc) && /createWave\(/.test(stSrc) && /TSU\.run\.summary/.test(pgSrc) && !/createOcean|createSWE/.test(pgSrc), 'the stage draws the kernel\'s surface and the page prints the baked run\'s own numbers (neither solves anything)');
         console.log(`MEASURE tsunami_gulf_1h_m ${sum.oneHour.hiM}`);
         console.log(`MEASURE tsunami_far_coast_median_m ${sum.farCoastM.mid}`);
     }
@@ -1415,7 +1415,7 @@ section('26. the sea on the melt, the steam, the sea under the glowing sky, the 
     // 7 the renderers hold none of it
     {
         const stSrc = fss.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8'), airSrc = fss.readFileSync(new URL('../js/chicxulub/stage-air.js', import.meta.url), 'utf8');
-        ok(/SA\.steamHistory\(tl\)\.at\(t\)/.test(stSrc) && /SA\.underVeil\(/.test(stSrc) && /SM\.tsunamiFoam\(/.test(stSrc) && !/from '\.\/sea-air|quenchFlux|STEAM_J/.test(airSrc) && /esSky\(airP, wR/.test(airSrc),
+        ok(/SA\.steamHistory\(tl\)\.at\(t\)/.test(stSrc) && /SA\.underVeil\(/.test(stSrc) && /WAVE\.field/.test(stSrc) && !/from '\.\/sea-air|quenchFlux|STEAM_J/.test(airSrc) && /esSky\(airP, wR/.test(airSrc),
             'the stage reads the steam, the sky under the dust and the breaking from the kernels; the sea\'s mirror reflects the sky model itself');
     }
     console.log(`MEASURE steam_total_km3 ${(st.totalSteamKg / 1e12).toFixed(3)}`);

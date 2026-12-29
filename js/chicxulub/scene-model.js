@@ -890,7 +890,9 @@ export function formatClock(t) {
     return `T${sign}${(a / YEAR_S).toFixed(1)} years`;
 }
 /** Which scale the stage should be showing. */
-export function chapterAt(t) { return t <= 0 ? 'approach' : t <= END_S ? 'crater' : 'planet'; }
+export function chapterAt(t) { return t <= 0 ? 'approach' : t <= WAVE_CHAPTER.fromS ? 'crater' : t <= WAVE_CHAPTER.toS ? 'region' : 'planet'; }
+/** When the story steps back from the crater to the sea round it: the tsunami's wall is up, and it leaves the scene at about half an hour. */
+export const WAVE_CHAPTER = Object.freeze({ fromS: 660, toS: 2100 });
 
 export const PHASES = Object.freeze(['approach', 'atmosphere', 'contact', 'excavation', 'collapse', 'aftermath', 'fallout', 'waves', 'dusk', 'darkness', 'winter']);
 /** Which part of the event t falls in, with the sentence the stage shows. */

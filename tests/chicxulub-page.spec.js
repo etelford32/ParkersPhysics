@@ -563,7 +563,7 @@ test('the dust veil from space is lit by the undimmed Sun: a bright day side and
             const cv = new OffscreenCanvas(img.width, img.height), g = cv.getContext('2d'); g.drawImage(img, 0, 0);
             const d = g.getImageData(0, 0, img.width, img.height).data, W = img.width, H = img.height;
             let x0 = W, x1 = 0; const row = Math.round(H * 0.5);
-            for (let x = 0; x < W; x++) { const i = 4 * (row * W + x); if (d[i] + d[i + 1] + d[i + 2] > 45) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
+            for (let x = 0, run = 0; x < W; x++) { const i = 4 * (row * W + x); run = d[i] + d[i + 1] + d[i + 2] > 45 ? run + 1 : 0; if (run >= 12) { x0 = Math.min(x0, x - 11); x1 = x; } }      // the ball: a run of lit pixels no star is wide enough for
             const mean = (a, b) => { let s = 0, n = 0; for (let y = row - 20; y <= row + 20; y++) for (let x = a; x < b; x++) { const i = 4 * (y * W + x); s += d[i] + d[i + 1] + d[i + 2]; n++; } return s / n / 3; };
             const w = x1 - x0; return { w, left: mean(x0 + Math.round(w * 0.1), x0 + Math.round(w * 0.3)), right: mean(x1 - Math.round(w * 0.3), x1 - Math.round(w * 0.1)) };
         }, buf.toString('base64'));
@@ -908,8 +908,12 @@ test('the sea and the sky above it: the sea mirrors the glowing sky, the sky goe
     expect(still).toBeLessThan(0.45 * mirror);      // (not zero: the thrown-out rock thins the shallow water there, and more of its floor shows)
     // 2. THE SKY UNDER THE DUST: clear before, dark once the debris front has passed overhead; the number is the kernel's
     const skyBox = [0.3, 0.12, 0.4, 0.2];
-    const day = await shot({ t: -15, view: 'sea', box: skyBox }), dusk = await shot({ t: 900, view: 'sea', box: skyBox });
-    expect(sum(dusk)).toBeLessThan(0.5 * sum(day));
+    // (compared as light, not as screen values: the view stands 300 m up since 2026-12-29 and looks through the lit air near the
+    //  horizon, and the camera opens up in the dark, so the picture never goes black; control: a minute in, before the dust, it is not dark)
+    const light = (c) => [c.r, c.g, c.b].reduce((q, v, i) => q + [0.2126, 0.7152, 0.0722][i] * (v / 255) ** 2.2, 0);
+    const day = await shot({ t: -15, view: 'sea', box: skyBox }), before = await shot({ t: 60, view: 'sea', box: skyBox }), dusk = await shot({ t: 900, view: 'sea', box: skyBox });
+    console.log(`sky ${light(dusk).toFixed(3)} under the dust, ${light(day).toFixed(3)} before the impact, ${light(before).toFixed(3)} a minute after`);
+    expect(light(dusk)).toBeLessThan(0.3 * light(day)); expect(light(before)).toBeGreaterThan(light(day));
     const lit = await page.evaluate(() => {
         const c = window.__chicxulub, at = (t, view, air = true) => { c.stage.setAir(air); c.setStageTime(t); c.stage.fly(view, { instant: true }); c.stage.renderNow(); return c.stage.probe(); };
         const near = at(900, 'sea'), far = at(900, 'planet'), off = at(900, 'sea', false), early = at(60, 'sea');
