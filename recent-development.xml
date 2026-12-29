@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub today: buried, found, and drilled</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-today</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-today</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Watch 66 million years of limestone bury the crater, then look for it: from space, in the bare ground, in gravity, or with the ground turned to glass. Then go down the hole drilled into it in 2016, beside photographs of the rock.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;We tried 331,449 circles on a map of the hollows in the ground, all over the northern peninsula, with nothing said about a crater. The best one is centred 4 km from the crater’s known centre: a groove 2 to 4 m deep that bends round it for 140 km.&lt;/li&gt;&lt;li&gt;Down the drill hole: 12 real photographs of the core, from sea-floor mud through the rock laid down on the day of the impact to shattered granite from deep in the crust.&lt;/li&gt;&lt;li&gt;For its first 13 million years the crater gained only 11 m of mud. The first 111 m are dated by fossils; the rest is drawn at a steady pace, and marked.&lt;/li&gt;&lt;li&gt;A miss, shown on the page: wells find the crater’s floor at least 0.7 km higher than the crater this page works out.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html?today=ground&quot;&gt;Open Find the ring in the ground&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/chicxulub.html?today=hole&quot;&gt;Open Go down the drill hole&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: the dark years, and the way back</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-years-after</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-years-after</guid>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Missions</category>
       <description>&lt;p&gt;A new page that tracks every crew and cargo vehicle around the two crewed stations — Crew and Cargo Dragon, Cygnus, Soyuz, Progress, Starliner, HTV-X, Shenzhou and Tianzhou — from the public orbital elements alone, and says for each one whether it is at the station, approaching, departing or flying somewhere else.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Every status comes from the orbits, not a schedule: a vehicle is approaching when it is in the station&amp;#39;s orbital plane and closing in phase, which happens when it flies a lower, faster orbit behind the station.&lt;/li&gt;&lt;li&gt;A phasing chart puts the station at the centre and every vehicle at its true distance ahead or behind along the orbit and its height above or below, with a line showing where it drifts in the next orbit.&lt;/li&gt;&lt;li&gt;Pick a vehicle to see its range to the station over the next 48 hours and its closest coasting approach. These are computed with no engine burns, and the page says so: a real rendezvous is a planned series of burns.&lt;/li&gt;&lt;li&gt;Checked against the real catalogue: every vehicle docked at the ISS is published with the ISS&amp;#39;s own orbital elements, and each row now says when that is so. Docked and holding nearby still look the same from the elements, the docking port is unknown, and every set&amp;#39;s age is shown with old ones flagged.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/station-traffic.html&quot;&gt;Open Station Traffic&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView: no more black ground when you zoom in, and the camera gets closer</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-close-zoom-fixes</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-close-zoom-fixes</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Zooming in on EarthView could turn sunlit ground black. EarthView now takes its close-up imagery from VIIRS on NOAA-20, asks for yesterday&amp;#39;s complete day, and shows the base map wherever a picture is still missing.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The old close-up imagery came from a satellite whose daily pictures stop on 2 November 2026, and it was asked for the current day, which is never fully imaged; the missing areas arrived as black pixels drawn at full strength.&lt;/li&gt;&lt;li&gt;Close up, the ground was also covered in dark blocky streaks. They came from a shaded-relief picture being used as if it were a height map; it is switched off, and EarthView&amp;#39;s own elevation data carries the relief.&lt;/li&gt;&lt;li&gt;The location readout now says which day the close-up imagery is from and how much of your view it covers.&lt;/li&gt;&lt;li&gt;The camera now comes down to about 25 km above the ground. A leftover limit had been stopping it at about 45 km.&lt;/li&gt;&lt;li&gt;Dragging the globe while zoomed all the way in no longer throws you out to 2,200 km. The end of a drag was being read as a click on the nearest city.&lt;/li&gt;&lt;li&gt;Rivers are now drawn at a modelled width in real metres (about 19 m for a river draining 1,000 km²) instead of a fixed number of pixels, so zoomed out they no longer cover the map in thick blue lines.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -38,6 +38,7 @@ export const PAPERS = Object.freeze({
     during2022: row({ cite: 'During et al. 2022, Nature 603', url: 'https://doi.org/10.1038/s41586-022-04446-1' }),
     goderis2021: row({ cite: 'Goderis et al. 2021, Sci. Adv. 7', url: 'https://doi.org/10.1126/sciadv.abe3647' }),
     gulick2019: row({ cite: 'Gulick et al. 2019, PNAS 116', url: 'https://doi.org/10.1073/pnas.1909479116' }),
+    gulick2017: row({ cite: 'Gulick et al. 2017, Proc. IODP 364 (the drilling expedition\'s report)', url: 'https://doi.org/10.14379/iodp.proc.364.2017' }),
     kaiho2016: row({ cite: 'Kaiho et al. 2016, Sci. Rep. 6', url: 'https://doi.org/10.1038/srep28427' }),
     lowery2018: row({ cite: 'Lowery et al. 2018, Nature 558', url: 'https://doi.org/10.1038/s41586-018-0163-6' }),
     nesvorny2021: row({ cite: 'Nesvorný, Bottke & Marchi 2021, Icarus (arXiv copy)', url: 'https://arxiv.org/abs/2107.03458' }),
@@ -80,7 +81,8 @@ export const CRATER = Object.freeze({
     }),
     burialDepthKm: row({
         value: 1, lo: 0.6, hi: 1.1, kind: 'measured',
-        source: 'Cenozoic carbonate cover: 617 m at the drill site on the peak ring, about 1 km in the middle (Exp. 364 Proceedings)', verified: 'search',
+        source: 'Cenozoic carbonate cover: 617 m at the drill site on the peak ring, about 1 km in the middle (Exp. 364 Proceedings; Morgan et al. 2022)',
+        verified: true, readIn: 'gulick2017', says: '617.33 m at the drill site; the 1 km in the middle was read off the seismic section in Morgan et al. 2022, Fig. 2',
     }),
     drillSite: row({
         name: 'IODP–ICDP Expedition 364, Hole M0077A',
@@ -89,8 +91,7 @@ export const CRATER = Object.freeze({
         suevite: [617.33, 747.02], granitoid: [747.02, 1334.69],
         firstDayDepositM: 130, kind: 'measured',
         source: 'Morgan, Gulick et al., Exp. 364 Proceedings; Gulick et al. 2019 PNAS',
-        verified: 'search',
-        note: 'The position is from the drilling report. The rock depths were read in Gulick et al. 2019: crater rock from 617.34 to 747.14 m below the sea floor, granite under it.',
+        verified: true, readIn: 'gulick2017', says: 'in 19.8 m of water; crater rock from 617.33 to 747.02 m below the sea floor, granite from there to the bottom at 1334.69 m',
     }),
     firstDayM: row({
         value: 130, kind: 'measured', source: 'Gulick et al. 2019 PNAS (melt rock and broken rock laid on the peak ring in the first day)',

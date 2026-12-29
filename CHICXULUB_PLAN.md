@@ -292,6 +292,44 @@ camera stood, because the dust's shadow was taken at the camera and the exposure
 - **Not modelled:** shadows cast in the fire's light, an uneven fireball, light scattered by the smoke onto the ground.
 - **Open:** never seen on a GPU. Next in the review: plan 3 (rock you can believe), plan 4 (one unbroken pull-back).
 
+### AJ. The crater today — *built 2026-12-29*
+
+**Asked for:** "Start plan 3" of the review along the clock: the crater as it is now, buried under Yucatán, with the 2016 drill site, and the faint groove in the ground.
+
+**Built.**
+- `scripts/build-chicxulub-today.py` (`--src DIR [--check]`) → `data/chicxulub/today.{json,bin.gz}`, `today-photo.webp`, `core/*.webp` (0.9 MB in all): a 300 km square on the crater's centre with the
+  ground and sea floor (AWS Terrain Tiles z 10), the depth of its hollows (a grey closing with a disc 8 km across, after 0.8 km of smoothing), a simple Bouguer gravity map (Sandwell & Smith V34.1), Landsat's
+  colours, twelve photographs of the core with their depths, and 719 measured densities.
+- `js/chicxulub/today.js` (PURE): the ring test, the buried crater through the wells, how the hole filled, the rock in the drill hole, all captions. `stage-today.js` draws it in the stage's own renderer
+  (`setGuest`); `today-view.js` is the controls. `?today=1|ground|gravity|under|hole`.
+- Step 4¾ on the page: the wells against our crater, the ring against the published ones.
+
+**The ring in the ground, measured.** 331,449 circles, centres on a 5 km grid over 480 × 330 km, radii 40–140 km, nothing about a crater put in. Best: centre 3.6 km from the catalogue's, radius 86.5 km. Twelve ways of measuring
+(smoothing, disc, window, clipping): 1.0–4.2 km off, 84–87 km, each 1.2–3.0 ahead of the best circle elsewhere. A blind point falls that near once in ~3,000. The page's own second program, on the
+300 km square, picks (0, 0) and 84 km. The groove is followed for 143 km, 2.1–3.7 m deep. Published: a ring of more than 200 sinkholes at 82.5 ± 2.5 km.
+**Why the first try failed** (review of 2026-12-28: "circles moved by 20 km scored about as well"): it used medians of height over 2 km rings and wide arcs. The groove is 2 km wide, and what marks it is depth against the
+ground beside it, not height.
+
+**Corrections of our own.**
+1. The review said the groove "carries on from our calculated rim". It does not: it runs 12 km outside it (74 km), between two steps the seismic lines find (75 and 95 km).
+2. **Our crater is too deep, held out.** Wells reach its rock 1.0–1.1 km down in the middle; ours is 2.7 km down with the kilometre of sea the page assumes, 1.7 with none. The published runs leave it as deep at 400 s, before the sea
+   comes back; Collins et al.'s depth law gives the finished 1.8. No well finds a rim. Not tuned; the picture of today starts from the wells' crater and says so. OPEN: how much of the 0.7–1.7 km is infill on the first day
+   (130 m measured on the ring), how much erosion of the rim, how much the assumed sea.
+3. Gravity was asked the same question and gave no clear centre (a horseshoe low on a slope): nothing rests on it.
+
+**A result nobody typed.** Sea-floor fossils put 600–700 m of water over the ring within ~30,000 years of the impact (Lowery et al. 2018, read). The same rock lies 637 m below the sea now. The hole did not sink or rise much; it filled up.
+And it filled late: 11 m in the first 13.5 million years, 100 m in the next 4.2 (17 fossil dates, read in the expedition's report).
+
+**Drawn, and said so.** The crater between the wells (after Morgan et al. 2022, Fig. 2; depths off that figure to ~100 m), the steady pace of the top 506 m (not cored), every place filling in step with the drill site (so the dates of
+the first land are not dates), past land's green, the boat's size. Heights ×12. **Left out:** the plate's drift, the sea's rises and falls.
+
+**Found on the way.** (1) three's camera sat in the wrong half for a cut through the hole until the half with only sea on it was the one taken away: the land stays behind the cut. (2) The buried surface came up through the sea floor in the far
+north-west, past the shelf's edge (`underM`). (3) Contour lines on an 8-bit gravity map broke into squares where the map was flat: 16 bits.
+
+**Speed** (no graphics card, 1050 × 548): 90–220 ms a frame, like the page's other views.
+
+**Not done.** A cenote seen from the ground; the planet's drift on the globe; UNAM's and Pemex's wells read at the source (the hosts are blocked: `'search'`). Never seen on a real graphics card.
+
 ### AI. The years after — *built 2026-12-29*
 
 **Asked for:** "Start plan 2" of the review along the clock: see through the dust to the light and cold on the ground, stand at Tanis after a week, a
@@ -377,8 +415,7 @@ seen any of it on a real graphics card.
 #### Next, from the review of 2026-12-28 (along the clock)
 
 2. **The years after.** Done 2026-12-29: §AI.
-3. **The crater today.** Real elevation (AWS Terrain Tiles, z 9) shows a groove in the ground that carries on from our calculated rim. By eye
-   only: a test on circles moved by 20 km scored about as well, so it is not yet a measurement. Drill site M0077, gravity (topex).
+3. **The crater today.** Done 2026-12-29: §AJ.
 4. **One film**, from space through Tanis to orbit, the dark years and today, with sound. Needs 1–3.
 
 ### AG. One unbroken pull-back, from a person to the planet — *built 2026-12-28*

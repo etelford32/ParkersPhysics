@@ -28,6 +28,7 @@ import * as CR from './chicxulub/crater-runs.js';
 import * as RU from './chicxulub/run-up.js';
 import * as PG from './chicxulub/paleo-globe.js';
 import { markRows } from './chicxulub/marks.js';
+import * as TD from './chicxulub/today.js';
 
 const $ = (id) => document.getElementById(id);
 const INK = '#f3f5ff', INK2 = '#aab3cb', MUTED = '#8a93ad', GRID = 'rgba(255,255,255,.08)', SURFACE = '#0a0e1e';
@@ -1138,6 +1139,35 @@ function drawEnergy() {
 }
 
 // ── step 4: climate ─────────────────────────────────────────────────────────
+/** What is left of it (today.js): the crater in the wells against the one worked out here, and the ring in the ground. */
+function renderNow() {
+    const tiny = innerWidth < 640, W = tiny ? 380 : 900, H = tiny ? 270 : 330, m = { l: tiny ? 58 : 60, r: 18, t: 16, b: 40 }, pw = W - m.l - m.r, ph = H - m.t - m.b, x = (km) => m.l + pw * km / 160,          // (a phone gets its own drawing: only the 2016 hole is named, the table under it has the rest)
+        y = (depth) => m.t + ph * depth / 3000, c = TD.compareFloor(TL);
+    const line = (f) => { let d = ''; for (let k = 0; k <= 160; k++) d += `${k ? 'L' : 'M'}${x(k).toFixed(1)} ${y(f(k)).toFixed(1)}`; return d; }, found = (km) => -TD.between(TD.BURIED_KNOTS, km), ours = (km) => -TD.freshM(TL, km);
+    const gx = [0, 40, 80, 120, 160].map((k) => `<line x1="${x(k)}" x2="${x(k)}" y1="${m.t}" y2="${H - m.b}" stroke="${GRID}"/><text x="${x(k)}" y="${H - m.b + 15}" fill="${MUTED}" font-size="11" text-anchor="middle">${k}</text>`).join('');
+    const gy = [0, 1000, 2000, 3000].map((d) => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(d)}" y2="${y(d)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${y(d) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${d ? `${d / 1000} km` : 'sea level'}</text>`).join('');
+    const wells = TD.WELLS.map((w) => { const right = w.rKm > 140, up = w.key === 'S1' || w.key === 'M0077'; return `<g data-well="${w.key}" data-tip="${esc(`${w.name}\n${w.rKm} km from the middle\ncrater's rock ${Math.round(w.depthM)} m down`)}"><rect x="${x(w.rKm) - 9}" y="${m.t}" width="18" height="${ph}" fill="transparent"/><line x1="${x(w.rKm)}" x2="${x(w.rKm)}" y1="${y(0)}" y2="${y(w.depthM)}" stroke="${INK2}" stroke-width="1"/><circle cx="${x(w.rKm)}" cy="${y(w.depthM)}" r="4.5" fill="${INK}" stroke="${SURFACE}" stroke-width="2"/><text x="${x(w.rKm) + (right ? -8 : 8)}" y="${y(w.depthM) + (up ? -7 : 16)}" fill="${INK2}" font-size="11" text-anchor="${right ? 'end' : 'start'}">${!tiny ? esc(w.name) : w.key === 'M0077' ? '2016' : ''}</text></g>`; }).join('');
+    $('chx-now-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Section from the middle of the crater outward. Wells find the crater's rock about a kilometre down in the middle, 617 metres down on the ring of peaks and 200 to 330 metres down outside. The crater this page works out lies up to 1.7 kilometres deeper.">
+      ${gx}${gy}<path d="${line(found)}L${x(160)} ${y(0)}L${x(0)} ${y(0)}Z" fill="#d8c79a" fill-opacity=".20"/><path d="${line(ours)}" fill="none" stroke="${ORANGE}" stroke-width="2"/>
+      <rect x="${x(36)}" y="${y(c.ringThenM[0])}" width="${x(54) - x(36)}" height="${y(c.ringThenM[1]) - y(c.ringThenM[0])}" fill="${BLUE}" fill-opacity=".45" data-tip="Sea over the ring of peaks within about 30,000 years of the impact:\n600 to 700 m (Lowery et al. 2018)"/>
+      <path d="${line(found)}" fill="none" stroke="${INK}" stroke-width="2"/>${wells}<text x="${m.l + pw / 2}" y="${H - 6}" fill="${MUTED}" font-size="11" text-anchor="middle">km from the middle ${tiny ? '' : 'of the crater '}(heights drawn ${Math.round((ph / 3) / (pw / 160))} times too tall)</text></svg>`;
+    const km1 = (v) => fx(v / 1000, 1);
+    $('chx-now-miss').innerHTML = `<b>Our crater is too deep.</b> The wells were never used to work it out, so they are a fair test, and it fails it. In the middle they reach the crater's rock ${km1(c.floorWellsM)} km below the sea. Ours lies ${km1(c.floorOursM)} km down, or ${km1(c.floorOursM - c.assumedSeaM)} if there had been no sea at all. At its edge our rim stands ${km1(c.rimOursM)} km above the old sea floor; no well finds a trace of that. Some of the difference is to be expected: broken rock washed back in, and the rim wore down. We cannot say how much, and the page's crater has not been changed to fit.`;
+    $('chx-now-wells').querySelector('tbody').innerHTML = TD.WELLS.map((w) => `<tr><td>${esc(w.name)}</td><td class="num">${w.rKm} km</td><td class="num">${Math.round(w.depthM)} m</td><td>${badge(w.verified)}</td></tr>`).join('');
+    const F = TD.COVER, at = (a) => TD.coverM(a);
+    $('chx-now-fill').textContent = `Seventeen fossil dates in the core tell how fast it filled. In the first ${fx(F[0][0] - TD.SLOW_END_MA, 1)} million years only ${fx(at(TD.SLOW_END_MA), 0)} m settled on the ring of peaks, and there are gaps where even that was washed away. In the next ${fx(TD.SLOW_END_MA - TD.LAST_DATED_MA, 1)} million years came ${fx(at(TD.LAST_DATED_MA) - at(TD.SLOW_END_MA), 0)} m. After that nothing is dated. The mean over all of it is ${fx(at(0) / F[0][0], 0)} m in a million years: about the thickness of a sheet of paper every ${fx(0.1 / (at(0) / F[0][0] / 1000), 0)} years.`;
+    const rows = (A) => [...TD.RINGS.map((q) => ({ ...q, r: `${fx(q.radiusKm, q.radiusKm % 1 ? 1 : 0)}${q.pm ? ` ± ${q.pm}` : ''} km` })), { radiusKm: TL.finalRadiusKm, name: 'rim worked out on this page', r: `${fx(TL.finalRadiusKm, 0)} km`, how: 'from the size of the asteroid', source: 'Step 1', own: true }, ...(A ? [{ radiusKm: A.radiusKm, name: 'the groove in the ground', r: `${fx(A.radiusSpan[0], 0)}–${fx(A.radiusSpan[1], 0)} km`, how: 'the search below', source: 'this page', own: true }] : [])].sort((a, b) => a.radiusKm - b.radiusKm);
+    const table = (A) => { $('chx-now-rings').querySelector('tbody').innerHTML = rows(A).map((q) => `<tr${q.own ? ' data-own="1"' : ''}><td>${q.own ? `<b>${esc(q.name)}</b>` : esc(q.name)}</td><td class="num">${q.r}</td><td>${esc(q.how)}</td><td>${esc(q.source)}</td><td>${q.own ? '<span class="chx-badge model">our result</span>' : badge(q.verified)}</td></tr>`).join(''); };
+    table(null); $('chx-now-ring').textContent = 'Loading the search…';
+    fetch('data/chicxulub/today.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))).then((head) => {
+        const A = TD.ringAnswer(head); table(A); W2.ring = A;
+        $('chx-now-ring').innerHTML = `<b>Yes, as far as a circle can tell.</b> We laid ${A.tried.toLocaleString('en-US')} circles on the map of hollows, with centres all over the northern peninsula and radii from 40 to 140 km. The one that fits best has a radius of ${fx(A.radiusKm, 0)} km and its centre is ${fx(A.fromCentreKm, 0)} km from the crater's. Nothing about the crater went into the search. A point picked blindly would fall that near about once in ${(Math.round(1 / A.luck / 1000) * 1000).toLocaleString('en-US')} tries. The groove runs some ${fx(A.radiusKm - TL.finalRadiusKm, 0)} km outside the rim this page works out, between two steps that seismic lines find in the buried rock.`;
+        $('chx-now-how').textContent = `A circle scores by how much deeper than usual the ground's hollows are along the part of it that lies on land, counting only circles with at least 120 km on land. The search was run ${A.ways} times with different smoothing, disc sizes and measures of "usual". All ${A.ways} times the best circle was centred ${fx(A.offSpan[0], 0)} to ${fx(A.offSpan[1], 0)} km from the crater, with a radius of ${fx(A.radiusSpan[0], 0)} to ${fx(A.radiusSpan[1], 0)} km; the best circle anywhere else scored ${fx(Math.min(...A.margins), 1)} to ${fx(Math.max(...A.margins), 1)} lower (the best scores ${fx(A.score, 1)}). Published work puts a ring of more than 200 sinkholes at 82.5 ± 2.5 km. The usual explanation is that ground water follows the broken rock over the buried rim and dissolves the limestone there. This page finds the groove; it does not test the explanation. An earlier try of ours, with coarser heights, found nothing it could rely on.`;
+    }).catch(() => { $('chx-now-ring').textContent = 'The search result did not load. The published rings are below.'; });
+}
+const W2 = {};
+$('chx-now-open').addEventListener('click', () => { $('chx-watch').scrollIntoView({ block: 'start' }); if (!TODAY) setToday(true); });
+
 function renderClimate() {
     const soot = O.CLIMATE_TARGETS.find((c) => c.id === 'soot'), T = AF.track(), Y = AF.yearly(T), years = 20, pub = AF.RUNS[AF.SCENARIO];
     const W = 900, h1 = 78, h2 = 250, gap = 34, m = { l: 60, r: 150, t: 18 }, pw = W - m.l - m.r, H = m.t + h1 + gap + h2 + 34, top2 = m.t + h1 + gap, tMin = -32, tMax = 4;
@@ -1237,7 +1267,7 @@ function renderRain() {
     el.textContent = ` For this impact: ${(r.rainKg / 1e12).toFixed(2)} km³ of rain in all (${(r.steamKg / 1e12).toFixed(2)} km³ of steam and ${(r.entrainedKg / 1e12).toFixed(3)} km³ wrung out of the air mixed in), falling from about ${Math.round(r.startS / 60)} minutes to ${(r.endS / 3600).toFixed(1)} hours after impact under a cloud that grows to ${Math.round(r.endRadiusKm)} km in radius. Spread over that footprint it is ${meanMm.toFixed(0)} mm; ${Math.round(r.depthAt(50) * 1000)} mm falls 50 km out, and far more under the column itself, where the cloud is still narrow (up to ${Math.round(r.peak.rateMmH).toLocaleString('en-US')} mm an hour by this even-spread rule, a rough number). The rain arrives ${Math.round(r.peak.delayS / 60)} minutes after the steam that made it left the floor. Integrated, the plume equations put the top at ${col.topCoeff.toFixed(2)} F^¼ N^-¾ for an entrainment rate of ${SA.RAIN.alpha}, against the recalled law's 5.0.`;
 }
 function renderStageText() {
-    if (STAND) return;                         // the ground view writes its own words (chicxulub/stand.js)
+    if (STAND || TODAY) return;                // the ground view and the crater today write their own words (chicxulub/stand.js, today-view.js)
     const ph = SW.wavePhase(W.t) ?? SM.phaseAt(TL, W.t), st = SM.impactorState(TL, W.t), fr = SM.frontsAt(W.t), sky = SM.skyAt(W.t), local = W.t <= SM.END_S;
     $('chx-stage-clock').textContent = SM.formatClock(W.t);
     $('chx-stage-phase').querySelector('b').textContent = ph.title;
@@ -1342,7 +1372,7 @@ async function setCut(on) {
 function setFollow(on) { W.follow = on; if (on) W.dustSet = false; $('chx-follow').setAttribute('aria-pressed', String(on)); if (!on) W.stage?.ride(false); if (STAND) STAND.setFollow(on); else if (on) followStory({ instant: false }); }
 /** With "Camera follows" on, the story picks the scale: approach → crater → planet. One-shot flights only. */
 function followStory({ instant = false } = {}) {
-    if (STAND || !W.follow || !W.stage) return;
+    if (STAND || TODAY || !W.follow || !W.stage) return;
     const chapter = SM.chapterAt(W.t), want = W.cut && chapter !== 'planet' && chapter !== 'years' ? 'section' : chapter;
     if (want !== W.view) setView(want, { instant });
     W.stage.ride(want === 'approach');      // before the impact the camera falls beside the asteroid (opening.js)
@@ -1355,11 +1385,14 @@ function setClear(x) {
 // the page's own clock, and the one that takes its place while the reader stands on the ground (chicxulub/stand.js)
 const MAIN_CLOCK = { toTime: SM.sliderToTime, toSlider: SM.timeToSlider, startS: -SM.APPROACH_S, endS: SM.LONG_END_S, loopS: W.loopS, real: false, pace: SM.playPace };
 let STAND = null, standKit = null;
-const clockNow = () => STAND?.clock ?? MAIN_CLOCK;
+// … or while they look at the crater as it is now (chicxulub/today-view.js); never both
+let TODAY = null, todayKit = null;
+const clockNow = () => STAND?.clock ?? TODAY?.clock ?? MAIN_CLOCK;
 function setStageTime(t, { fromSlider = false } = {}) {
     const K = clockNow();
     W.t = Math.max(K.startS, Math.min(K.endS, t));
     if (!fromSlider) $('chx-time').value = K.toSlider(W.t);
+    if (TODAY) { TODAY.setTime(W.t, { playing: W.playing }); return; }
     if (STAND) {
         STAND.setTime(W.t, { playing: W.playing });
         // the far view beside the ground runs on the same clock; what it shows moves slowly, so a few times a second is enough
@@ -1373,7 +1406,7 @@ function setStageTime(t, { fromSlider = false } = {}) {
 function setPlaying(on) {
     W.playing = on; W.last = 0;
     $('chx-play').textContent = on ? 'Pause' : 'Play'; $('chx-play').setAttribute('aria-pressed', String(on));
-    STAND?.play(on);
+    STAND?.play(on); TODAY?.play(on);
     if (on) requestAnimationFrame(playTick);
 }
 function playTick(now) {
@@ -1393,7 +1426,7 @@ $('chx-play').addEventListener('click', () => {
 // ── stand there: the view from the ground at a real place ──
 /** `ask`: show the card with the two Play buttons first. `place` / `hour`: keys of witness.js PLACES / HOURS. */
 async function setStand(on, { place, hour, era, ask = true } = {}) {
-    const b = $('chx-stand'); if (!W.stage || b.disabled || !!STAND === on) return;
+    const b = $('chx-stand'); if (!W.stage || b.disabled || TODAY || !!STAND === on) return;
     if (W.playing) setPlaying(false);
     if (!on) {
         const kit = STAND; STAND = null; delete $('chx-watch').dataset.stand; kit.leave(); W.stage.setYou(null); b.textContent = 'Stand there'; b.setAttribute('aria-pressed', 'false');
@@ -1418,6 +1451,35 @@ async function setStand(on, { place, hour, era, ask = true } = {}) {
     }
     b.disabled = false;
 }
+// ── the crater today: how it was buried, how it is found, and what the drill brought up ──
+/** `then`: 'lapse' (66 million years, then today), 'ground', 'gravity', 'under' or 'hole'. */
+async function setToday(on, then = 'lapse') {
+    const b = $('chx-today'); if (!W.stage || b.disabled || STAND || !!TODAY === on) return;
+    if (W.playing) setPlaying(false);
+    if (!on) {
+        const kit = TODAY; TODAY = null; delete $('chx-watch').dataset.today; kit.leave(); b.textContent = 'The crater today'; b.setAttribute('aria-pressed', 'false');
+        setStageTime(W.mainT ?? -SM.APPROACH_S); return;
+    }
+    b.disabled = true; b.textContent = 'Loading Yucatán…';
+    try {
+        const { createTodayView, loadToday } = await import('./chicxulub/today-view.js'), data = todayKit ? null : await loadToday(gunzip);
+        W.mainT = W.t;
+        todayKit ??= createTodayView({ stage: W.stage, canvas: $('chx-stage'), tl: TL, low: W.stage.state.airQuality === 'low', ...data, hooks: { hold: () => { if (W.playing) setPlaying(false); }, seek: (s) => setStageTime(s) } });
+        $('chx-watch').dataset.today = 'land'; TODAY = todayKit; window.__chicxulub.today = todayKit; todayKit.enter(then); b.textContent = 'Back to the impact'; b.setAttribute('aria-pressed', 'true');
+        if ($('chx-clock').getBoundingClientRect().bottom > innerHeight) $('chx-theatre').scrollIntoView({ block: 'start' });
+        if (then === 'lapse' && !matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(true);
+    } catch (err) {
+        console.warn('[chicxulub] the crater today did not start:', err?.message ?? err);
+        TODAY = null; W.stage.setGuest(null); delete $('chx-watch').dataset.today; b.textContent = 'Today\'s map did not load'; setStageTime(W.mainT ?? W.t);
+    }
+    b.disabled = false;
+}
+$('chx-today').addEventListener('click', () => setToday(!TODAY));
+$('chx-today-tab').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && TODAY) TODAY.tab(b.dataset.v); });
+$('chx-today-look').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && TODAY) TODAY.look(b.dataset.v); });
+$('chx-today-cut').addEventListener('click', () => TODAY?.whole());
+$('chx-today-next').addEventListener('click', () => { if (!TODAY) return; if (W.playing) setPlaying(false); setStageTime(TODAY.next()); });
+$('chx-today-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !TODAY) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.s)); });
 $('chx-stand').addEventListener('click', () => setStand(!STAND));
 $('chx-stand-loud').addEventListener('click', async () => { await STAND?.setSound(true); setPlaying(true); });
 $('chx-stand-mute').addEventListener('click', () => { STAND?.setSound(false); setPlaying(true); });
@@ -1438,7 +1500,7 @@ if (document.fullscreenEnabled) {
 document.addEventListener('pointerdown', (e) => { const m = $('chx-layers'); if (m.open && !m.contains(e.target)) m.open = false; });
 $('chx-layers').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('chx-layers').open = false; $('chx-layers').querySelector('summary').focus(); } });
 /** Swap the two views: what is small becomes the large one. */
-const swapViews = () => { if (STAND || !W.stage) return; setFollow(false); setView(W.stage.overview.shows === 'planet' ? 'planet' : 'crater'); };
+const swapViews = () => { if (STAND || TODAY || !W.stage) return; setFollow(false); setView(W.stage.overview.shows === 'planet' ? 'planet' : 'crater'); };
 $('chx-over-swap').addEventListener('click', swapViews);
 // a link to something inside a fold opens the fold
 const openTo = () => { const el = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null; if (!el) return; for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; el.scrollIntoView(); };
@@ -1492,6 +1554,8 @@ async function bootStage() {
     followStory({ instant: true });
     window.__chicxulub.stage = W.stage; window.__chicxulub.stageReady = true;
     const stand = new URLSearchParams(location.search).get('stand');       // ?stand=tanis&hour=night, ?stand=tanis&then=years
+    const today = new URLSearchParams(location.search).get('today');       // ?today=1, ?today=ground, gravity, under or hole
+    if (today && !stand && W.stage) await setToday(true, ['ground', 'gravity', 'under', 'hole'].includes(today) ? today : 'photo');
     if (stand && W.stage) { await setStand(true, { place: ['tanis', 'gulf', 'deccan'].includes(stand) ? stand : 'tanis', hour: ['morning', 'midday', 'evening', 'night'].find((h) => h === new URLSearchParams(location.search).get('hour')) ?? 'evening', era: new URLSearchParams(location.search).get('then') === 'years' ? 'years' : undefined }); $('chx-theatre').scrollIntoView({ block: 'start' }); }
 }
 
@@ -1671,7 +1735,7 @@ bootStage();
 window.__chicxulub.C = C; window.__chicxulub.FIT = FIT; window.__chicxulub.LAB = LAB;
 buildLab(); renderLab();
 renderQuake();
-renderLife(); renderSeaAir(); renderRain();
+renderLife(); renderSeaAir(); renderRain(); renderNow();
 setTimeout(renderTsunami, 0);      // (the local wave costs ~0.8 s to run: after first paint)
 renderAir();
 renderColumn();

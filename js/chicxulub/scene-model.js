@@ -939,7 +939,7 @@ function yearsPhase(t, c, sky, pct) {
     if (t < c.nearlyS) return { id: 'thaw', title: 'The thaw',
         text: `The sky is ${sky.light > 0.97 ? 'clear' : 'clearing'}. The land is still ${deg(sky.landK)} colder than before and the sea ${deg(sky.seaK)}; about ${ice} % of the land is frozen.` };
     return { id: 'after', title: 'Warm again, not the same',
-        text: `Within ${deg(Math.max(0.1, -sky.tempK))} of the climate before. Published models take anywhere from ${AF.BACK_RANGE.lo} to more than ${AF.BACK_RANGE.hi} years to come this close. About three in four species are gone.` };
+        text: `Within ${deg(Math.max(0.1, -sky.tempK))} of the climate before. Published models take anywhere from ${AF.BACK_RANGE.lo} to more than ${AF.BACK_RANGE.hi} years to come this close. About three in four species are gone. “The crater today” shows what is left of it.` };
 }
 
 /** The opening and the collapse, in the runs' own numbers (crater-runs.js). */

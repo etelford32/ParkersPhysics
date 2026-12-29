@@ -51,7 +51,9 @@ test('the camera falls with the asteroid only while it is asked to: a drag hands
     const a = await at(-18), b = await at(-12); expect(far(a, b)).toBeGreaterThan(60);
     const bb = await page.locator('#chx-stage').boundingBox(); await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 3); await page.mouse.down(); await page.mouse.move(bb.x + bb.width / 2 + 30, bb.y + bb.height / 3 + 6, { steps: 3 }); await page.mouse.up();
     expect(await page.evaluate(() => window.__chicxulub.state.W.follow)).toBe(false);
-    await page.waitForTimeout(1200); const c = await at(-12), d = await at(-3); expect(far(c, d)).toBeLessThan(3);        // the clock moved nine seconds, the reader's camera did not
+    // (the turn the drag began runs out a little with every frame drawn, and a busy machine draws few: wait until it has)
+    await page.waitForFunction(() => { const p = window.__chicxulub.stage.probe().camera, q = window.__still; window.__still = p; return !!q && Math.hypot(...p.map((x, i) => x - q[i])) < 0.01; }, null, { polling: 400, timeout: 60_000 });
+    const c = await at(-12), d = await at(-3); expect(far(c, d)).toBeLessThan(3);        // the clock moved nine seconds, the reader's camera did not
     expect(errors).toEqual([]);
     const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 900, height: 700 } }), calm = await ctx.newPage(); await boot(calm);
     const still = await calm.evaluate(() => { const k = window.__chicxulub; return [-20, -12, -3].map((t) => { k.setStageTime(t); const p = k.stage.probe(); return { cam: p.camera, px: p.rockPx }; }); });

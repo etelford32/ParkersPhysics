@@ -21,6 +21,9 @@
 #                   month, land and sea by latitude) against the same run off a
 #                   review's figure; the two models it replaced as controls; the
 #                   same places from the ground, later.
+#   chicxulub-today.mjs  the crater today: the ring in the ground found by a search that
+#                   is told nothing about a crater (and a shuffled ground as the
+#                   control), the wells, how the hole filled, the drill core.
 #   chicxulub-globe.mjs  the planet of 66 Ma the stage draws: one map for the land
 #                   and the wave, its frame, the places, the labels (each with
 #                   the bug it replaced as the control).
@@ -47,7 +50,7 @@
 #
 # The browser gates (tests/chicxulub-page.spec.js, tests/chicxulub-stand.spec.js,
 # tests/chicxulub-rise.spec.js, tests/chicxulub-layout.spec.js,
-# tests/chicxulub-opening.spec.js, tests/chicxulub-years.spec.js,
+# tests/chicxulub-opening.spec.js, tests/chicxulub-years.spec.js, tests/chicxulub-today.spec.js,
 # tests/deep-time-earth.spec.js)
 # are not run here.
 name: chicxulub-kernels
@@ -68,6 +71,8 @@ on:
       - 'tests/chicxulub-ascent.mjs'
       - 'tests/chicxulub-wave.mjs'
       - 'tests/chicxulub-after.mjs'
+      - 'tests/chicxulub-today.mjs'
+      - 'scripts/build-chicxulub-today.py'         # (needs ~120 MB of tiles, PDFs and grids: --check is run by hand)
       - 'scripts/build-chicxulub-soot-run.py'      # (needs PANGAEA's files: --check is run by hand)
       - 'scripts/build-chicxulub-climate-runs.py'  # (needs the paper's PDF: --check is run by hand)
       - 'tests/chicxulub-globe.mjs'
@@ -128,6 +133,8 @@ jobs:
         run: node tests/chicxulub-wave.mjs
       - name: The years after, on the planet and from the ground
         run: node tests/chicxulub-after.mjs
+      - name: the crater today, the ring in the ground, the wells and the core
+        run: node tests/chicxulub-today.mjs
       - name: the planet of 66 Ma, one map for the land and the wave
         run: node tests/chicxulub-globe.mjs
       - name: one light for every view of the first minutes
