@@ -90,6 +90,11 @@ export class WeatherScrubBridge {
         return this._isobars.request({ type: 'isobars', buf }, [buf.buffer]);
     }
 
+    /** Contour a pressure grid off-thread (js/pressure-lines.js). Its array is transferred — pass a copy. */
+    pressure(grid) {
+        return this._isobars.request({ type: 'pressure', grid }, [grid.p.buffer]);
+    }
+
     get decodeBusy() { return this._decode.busy; }
 
     stop() { this._decode.die('stopped'); this._isobars.die('stopped'); }
@@ -97,7 +102,7 @@ export class WeatherScrubBridge {
 
 /** Adapter so IsobarLayer.setWorker() sees the isobar lane's own availability. */
 export function isobarLane(bridge) {
-    return { available: () => bridge.isobarsAvailable(), isobars: (b) => bridge.isobars(b) };
+    return { available: () => bridge.isobarsAvailable(), isobars: (b) => bridge.isobars(b), pressure: (g) => bridge.pressure(g) };
 }
 
 export default WeatherScrubBridge;

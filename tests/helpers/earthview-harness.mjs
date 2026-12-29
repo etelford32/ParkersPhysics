@@ -65,6 +65,8 @@ export async function boot(page, query, { clouds = true, lights = false, gibs = 
     for (const r of routes) await page.route(r.match, r.handle);
     // Our own route reads NOAA from the server, past the abort-all below.
     if (!routes.some((r) => r.match.test('/api/imagery/gmgsi'))) await page.route(/\/api\/imagery\/gmgsi/, (r) => r.fulfill({ status: 503, body: '' }));
+    // Nor may a gate's numbers depend on a forecast archive the dev server happens to reach.
+    if (!routes.some((r) => r.match.test('/api/climalytix/globe'))) await page.route(/\/api\/climalytix\/globe/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"freshness":"expired","reasons":["not_in_this_test"],"vars":null}' }));
     await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => {
         const url = route.request().url();
         if (routes.some((r) => r.match.test(url))) return route.fallback();

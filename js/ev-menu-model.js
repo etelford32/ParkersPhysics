@@ -19,8 +19,8 @@
 export const FILLS = [
     { id: 'lyr-weather',             name: 'Temperature', key: 'wx-temp-legend' },
     { id: 'lyr-tempvol',             name: 'Temperature in 3D', key: 'wx-temp-legend' },
-    { id: 'lyr-precip-rate',         name: 'Rain' },
-    { id: 'lyr-obs-precip-rate',     name: 'Rain, satellite' },
+    { id: 'lyr-precip-rate',         name: 'Rain', key: 'wx-rain-legend' },
+    { id: 'lyr-obs-precip-rate',     name: 'Rain, satellite', key: 'wx-rain-legend' },
     { id: 'lyr-humidity',            name: 'Humidity' },
     { id: 'lyr-mist',                name: 'Mist and fog' },
     { id: 'lyr-convergence',         name: 'Uplift', key: 'wx-convergence-legend' },

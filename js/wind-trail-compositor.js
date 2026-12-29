@@ -97,7 +97,10 @@ export function trailKnee(rgb, { knee = TRAIL_TONE.knee } = {}) {
     return heroTone([Math.max(0, rgb[0]), Math.max(0, rgb[1]), Math.max(0, rgb[2])], { knee, desat: 0 });
 }
 
-/** Alpha the composite uses for a kneed colour: its peak channel. */
+/** How much more a trail covers than it lights (1 = no more). Display. */
+export const TRAIL_COVER = 2.4;
+
+/** Alpha the composite starts from for a kneed colour: its peak channel. */
 export function trailAlpha(kneed) {
     return Math.min(1, Math.max(0, Math.max(kneed[0], kneed[1], kneed[2])));
 }
@@ -130,8 +133,9 @@ ${TRAIL_KNEE_GLSL}
 void main() {
     vec3 t = trailKnee(texture2D(u_tex, vUv).rgb * u_gain);
     float a = max(t.r, max(t.g, t.b));
-    // Premultiplied over: light where sparse, ink where dense (see header).
-    gl_FragColor = vec4(t, a);
+    // Premultiplied over: light where sparse, ink where dense (see header). A trail also covers a
+    // little more than it lights, or blue on a white cloud is nothing (TRAIL_COVER).
+    gl_FragColor = vec4(t, 1.0 - pow(1.0 - min(a, 1.0), ${TRAIL_COVER.toFixed(1)}));
 }`;
 
 /** Half-float (binary16) bits → number; for readback() on a HalfFloat target. */

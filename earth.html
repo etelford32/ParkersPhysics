@@ -3604,8 +3604,8 @@ import './js/telemetry.js';
 <button type="button" id="evm-natural" aria-pressed="true">Natural</button>
 <div class="lyr" data-l="lyr-weather" title="Air temperature 2 m above the ground, on the scale below. The dark notch is the freezing line."><input type="checkbox" id="lyr-weather"><span class="lyr-status" data-layer="weather-temp" title="waiting"></span><label for="lyr-weather">Temperature</label></div>
 <div class="lyr" data-l="lyr-tempvol" title="Ray-marched 3-D temperature volume: surface 2 m + real 850/500 hPa anchors (Open-Meteo pressure levels), lapse-extrapolated to the tropopause. The bright sheet is the 0 °C freezing level. Vertical scale exaggerated for visibility; temperatures are real. Scrub the timeline — the next 24 h evolve via the in-browser multi-level advection model (each level advected by its own steering wind), blending into NWP out to +72 h."><input type="checkbox" id="lyr-tempvol"><span class="lyr-status" data-layer="tempvol" title="waiting"></span><label for="lyr-tempvol">Temperature in 3D</label></div>
-<div class="lyr" data-l="lyr-precip-rate" title="Open-Meteo precipitation rate as a NEXRAD-style radar palette (mm/hr)."><input type="checkbox" id="lyr-precip-rate"><label for="lyr-precip-rate">Rain</label></div>
-<div class="lyr" data-l="lyr-obs-precip-rate" title="NASA IMERG: precipitation seen by satellites, for the slider’s day."><input type="checkbox" id="lyr-obs-precip-rate"><span class="lyr-status" data-layer="precip-rate" title="waiting"></span><label for="lyr-obs-precip-rate">Rain, satellite</label><span class="lyr-count" data-obs-date="precip-rate">latest</span></div>
+<div class="lyr" data-l="lyr-precip-rate" title="How hard it is forecast to rain or snow, mm an hour. Our own GFS run where it covers the clock."><input type="checkbox" id="lyr-precip-rate"><label for="lyr-precip-rate">Rain</label></div>
+<div class="lyr" data-l="lyr-obs-precip-rate" title="Rain and snow that satellites saw (NASA GPM IMERG, every half hour, about 5½ hours behind). The same colours as the forecast."><input type="checkbox" id="lyr-obs-precip-rate"><span class="lyr-status" data-layer="precip-rate" title="waiting"></span><label for="lyr-obs-precip-rate">Rain, satellite</label><span class="lyr-count" data-obs-date="precip-rate">latest</span></div>
 <div class="lyr" data-l="lyr-humidity" title="Relative humidity (%): tan = dry, blue = saturated. Hidden below 30% RH so deserts stay readable."><input type="checkbox" id="lyr-humidity"><label for="lyr-humidity">Humidity</label></div>
 <div class="lyr" data-l="lyr-mist" title="Mist and fog: gated on RH ≥ 85% AND low-cloud fraction ≥ 0.3. Coastal valleys and tropical convergence zones glow soft white."><input type="checkbox" id="lyr-mist"><label for="lyr-mist">Mist and fog</label></div>
 <div class="lyr" data-l="lyr-convergence" title="Wind convergence / uplift — the dynamical signal the forecast grows precipitation from. Indigo→cyan = converging air rising (storms building); amber = diverging air sinking (clearing). Scrub the timeline to watch storm-genesis lines develop."><input type="checkbox" id="lyr-convergence"><label for="lyr-convergence">Uplift</label></div>
@@ -4212,6 +4212,13 @@ import './js/telemetry.js';
                 <span style="position:absolute;right:0;">50 °C</span>
             </div>
         </div>
+        <!-- Rain key, painted from js/rain-scale.js: one logarithmic scale for the
+             forecast and the satellites. Ticks are placed by the same function. -->
+        <div id="wx-rain-legend-box" style="display:none;">
+            <div style="margin:4px 0 4px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">Rain, mm an hour</div>
+            <canvas id="wx-rain-legend" width="200" height="8" style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
+            <div id="wx-rain-ticks" style="position:relative;height:12px;font-size:9px;color:#668;margin-top:2px;margin-bottom:6px;"></div>
+        </div>
         <div class="wx-section-title">Pressure &amp; wind</div>
         <div class="wx-row"><span class="wx-k">P low</span>    <span class="wx-v" id="wx-pmin">—</span></div>
         <div class="wx-row"><span class="wx-k">P high</span>   <span class="wx-v" id="wx-pmax">—</span></div>
@@ -4701,6 +4708,11 @@ import { regionList, regionById, regionView, parseAtParam, viewTier, groundKmPer
 import { labelRegion } from './js/geo-regions.js';
 import { WeatherHistory }        from './js/weather-history.js';
 import { WeatherFrameResolver }  from './js/weather-frame-resolver.js';
+import { RainLayers } from './js/rain-layer.js';
+import { rainPos } from './js/rain-scale.js';
+import { AURORA, AURORA_VOLUME_VERT, AURORA_VOLUME_FRAG } from './js/aurora-volume.js';
+import { WindGPU } from './js/wind-gpu.js';          // trails moved on the graphics card
+import { EarthGlobeFields, needsOf, CLOUD_VARS } from './js/earth-globe-fields.js';   // our 0.25° forecast on the globe
 import { WeatherForecastFeed }   from './js/weather-forecast-feed.js';
 import { ForecastRegistry, PersistenceForecaster, OpenMeteoNWPForecaster, ForecastPaintProvider, CHANNEL_NAMES, FORECAST_HORIZONS_H } from './js/weather-forecast.js';
 import { WeatherForecastWorkerBridge } from './js/weather-forecast-worker-bridge.js';
@@ -4757,7 +4769,9 @@ import { mountEvMenu } from './js/ev-menu.js';
 import { makePanelDraggable, resetPanelPosition, makePanelResizable, resetPanelSize } from './js/draggable-panel.js';
 import { NWSAlerts, ALERT_COLORS, ALERT_CSS_COLORS, ALERT_PULSE_FREQ, SEVERITY_ORDER, classifyAlertEvent } from './js/nws-alerts.js';
 import { getAlertIconTexture, precomputeAlertIcons } from './js/alert-icons.js';
-import { IsobarLayer, geoWindMs, ISOBAR_LEVELS } from './js/isobar-engine.js';
+import { IsobarLayer, geoWindMs } from './js/isobar-engine.js';
+import { PressureLayer } from './js/pressure-layer.js';
+import { gridFromFields } from './js/pressure-lines.js';
 import { WeatherScrubBridge, isobarLane } from './js/weather-scrub-bridge.js';
 import { FrontLayer }                            from './js/front-engine.js';
 import {
@@ -6443,10 +6457,17 @@ window.__evCloudMode = () =>
 // its nightside mask stays in sync with the earth/cloud terminators.
 const auroraU   = createAuroraUniforms(SUN_EQ.clone());
 const auroraGeo = new THREE.IcosahedronGeometry(R_AURORA, ICO_LEVEL);
+// The oval as a glowing layer between 95 and 330 km (js/aurora-volume.js), marched
+// from the inside of its top so it works from below it too; it finds the planet
+// itself, so no depth test. `?aurora=shell` is the painted shell it replaced (the A/B).
+const _auroraVolume = new URLSearchParams(location.search).get('aurora') !== 'shell';
+Object.assign(auroraU, { u_lift: { value: 0 }, u_px: { value: 1e-3 }, u_gain: { value: 1 }, u_to_local: { value: new THREE.Matrix3() } });
 const auroraMat = new THREE.ShaderMaterial({
-    vertexShader: AURORA_VERT, fragmentShader: AURORA_FRAG,
+    vertexShader: _auroraVolume ? AURORA_VOLUME_VERT : AURORA_VERT,
+    fragmentShader: _auroraVolume ? AURORA_VOLUME_FRAG(_softwareGL || _isMobileUA ? 18 : 36) : AURORA_FRAG,
     uniforms: auroraU,
     transparent: true, depthWrite: false,
+    side: _auroraVolume ? THREE.BackSide : THREE.FrontSide, depthTest: !_auroraVolume,
     blending: THREE.AdditiveBlending,
 });
 const auroraMesh = new THREE.Mesh(auroraGeo, auroraMat);
@@ -6747,12 +6768,6 @@ const _weatherOverlays = {
         cloudTexture:   cloudU.u_cloud_layers.value,
         upliftTexture:  upliftTex,
     }),
-    'precip-rate': createWeatherOverlay({
-        THREE, radius: R_EARTH * 1.0040, icoLevel: ICO_LEVEL, mode: 'precip-rate',
-        weatherTexture: earthU.u_weather.value,
-        cloudTexture:   cloudU.u_cloud_layers.value,
-        upliftTexture:  upliftTex,
-    }),
     mist: createWeatherOverlay({
         THREE, radius: R_EARTH * 1.0028, icoLevel: ICO_LEVEL, mode: 'mist',
         weatherTexture: earthU.u_weather.value,
@@ -6800,6 +6815,14 @@ const _weatherOverlays = {
     }),
 };
 for (const ov of Object.values(_weatherOverlays)) earthMesh.add(ov.mesh);
+
+// Rain: the forecast and the satellites through one scale (js/rain-layer.js).
+const rainLayers = new RainLayers(earthMesh, {
+    exposure: HDR_ON ? TONE_EXPOSURE : null, radius: R_EARTH * 1.004, ico: ICO_LEVEL,
+    onStatus: (state, text) => _setLayerPipById('precip-rate', state, text),
+});
+rainLayers.setForecastTexture(cloudU.u_cloud_layers.value);
+window.__evRainLayers = rainLayers;
 
 // Live cloud imagery is delivered by SatelliteFeed below — it polls a
 // GOES-East / GOES-West / Himawari geostationary mosaic with
@@ -7521,9 +7544,9 @@ function _renderHoverReadouts(lat, lon) {
         // Decoder caps at 10 mm/hr; show "10+" when at the ceiling so users
         // know the displayed value is clipped, not the true rate.
         const p = cl.precipMmHr;
-        const txt = p >= 9.95 ? '10+ mm/hr' : `${p.toFixed(p < 1 ? 2 : 1)} mm/hr`;
+        const txt = p >= 9.95 && !_globeFields?.has('precipMm') ? '10+ mm/hr' : `${p.toFixed(p < 1 ? 2 : 1)} mm/hr`;
         rows.push(wxRow('🌧') +
-            `<span class="ct-rd-val">${txt}</span></div>`);
+            `<span class="ct-rd-val">${txt}</span>${rainLayers.seen.visible ? ` · seen from space: ${rainLayers.seenAt(lat, lon).toFixed(1)}` : ''}</div>`);
     }
 
     // Mist & fog — derived from RH × low-cloud (matches the layer's gating
@@ -8265,7 +8288,16 @@ document.addEventListener('temp-volume-error', () => {
         });
     };
     wireOverlay('lyr-humidity',   'humidity');
-    wireOverlay('lyr-precip-rate', 'precip-rate');
+    for (const id of ['lyr-precip-rate', 'lyr-obs-precip-rate']) {
+        document.getElementById(id)?.addEventListener('change', e => {
+            if (id === 'lyr-precip-rate') rainLayers.setForecastOn(e.target.checked); else rainLayers.setSeenOn(e.target.checked);
+            document.getElementById('wx-rain-legend-box').style.display =
+                document.getElementById('lyr-precip-rate').checked || document.getElementById('lyr-obs-precip-rate').checked ? '' : 'none';
+        });
+    }
+    RainLayers.paintKey(document.getElementById('wx-rain-legend'));
+    document.getElementById('wx-rain-ticks').innerHTML = [0.1, 0.5, 2, 8, 32].map((v) =>
+        `<span style="position:absolute;left:${(rainPos(v) * 100).toFixed(1)}%;transform:translateX(${v === 0.1 ? 0 : -50}%);">${v}</span>`).join('');
     wireOverlay('lyr-mist',        'mist');
     wireOverlay('lyr-convergence', 'convergence');
     wireOverlay('lyr-cape',        'cape');
@@ -8789,7 +8821,7 @@ class WindParticles {
     }
 
     /** True when this instance has any wind field to advect against. */
-    hasData() { return this._lvlU != null || this.windBuf != null; }
+    hasData() { return this._lvlU != null || this.windBuf != null || !!this.fineAt?.(0, 0); }
 
     /**
      * Point this instance at a pressure-level coarse grid (m/s U/V views
@@ -8801,6 +8833,7 @@ class WindParticles {
         if (u && v && gridW > 0 && gridH > 0) {
             this._lvlU = u; this._lvlV = v;
             this._lvlW = gridW; this._lvlH = gridH;
+            this._lvlTex = null;             // rebuilt when the trails next ask for it
         } else {
             this._lvlU = null; this._lvlV = null;
             this._lvlW = 0; this._lvlH = 0;
@@ -8815,6 +8848,18 @@ class WindParticles {
      *           latMin:number, lonMin:number, latSpan:number, lonSpan:number}} p
      */
     setPatchWind(p) { this._patch = p || null; }
+
+    /** The pressure-level grid as the texture js/wind-gpu.js reads (R, G = u, v ÷ full scale · 0.5 + 0.5). */
+    levelTexture() {
+        if (!this._lvlU) return null;
+        if (!this._lvlTex) {
+            const n = this._lvlW * this._lvlH, d = new Float32Array(n * 4), k = 0.5 / this._maxWindMs;
+            for (let i = 0; i < n; i++) { d[i * 4] = (this._lvlU[i] || 0) * k + 0.5; d[i * 4 + 1] = (this._lvlV[i] || 0) * k + 0.5; d[i * 4 + 3] = 1; }
+            const t = this._lvlTex = new THREE.DataTexture(d, this._lvlW, this._lvlH, THREE.RGBAFormat, THREE.FloatType);
+            t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.flipY = true; t.needsUpdate = true;
+        }
+        return this._lvlTex;
+    }
 
     /** ((lat, lon) → signed convergence [-1,1] | null) for spawn biasing. */
     setUpliftSampler(fn) { this._upliftSample = fn || null; }
@@ -8928,6 +8973,13 @@ class WindParticles {
      * weather-patch footprint, cross-fades to the patch's m/s field.
      */
     _lookupWind(lat, lon, out) {
+        // Our 0.25° run, where it covers the clock (js/earth-globe-fields.js).
+        const w = this.fineAt?.(lat, lon);
+        if (w) {
+            const k = 1 / this._maxWindMs;
+            out.u = Math.max(-1, Math.min(1, w[0] * k)); out.v = Math.max(-1, Math.min(1, w[1] * k)); out.s = Math.min(1, Math.hypot(w[0], w[1]) * k);
+            return;
+        }
         if (this._lvlU) { this._lookupLevelWind(lat, lon, out); return; }
         if (!this.windBuf) { out.u = 0; out.v = 0; out.s = 0; return; }
         this._lookupGlobalWind(lat, lon, out);
@@ -9084,6 +9136,17 @@ class WindParticles {
         if (dt > WIND_DT_MAX_S) dt = WIND_DT_MAX_S;
 
         this._setFocusFromCamera(camera, parent);
+
+        // The trails on the graphics card (js/wind-gpu.js) stand in for the
+        // whole of the work below; this instance keeps the layer's switch,
+        // its lookups and the focus the other wind glyphs read.
+        const field = this.gpu && this.mesh.visible ? this.gpuField() : null;
+        if (this.gpu) this.gpu.setVisible(!!field);
+        if (field) {
+            this.gpu.setField(field.tex, field.maxMs);
+            this.gpu.update(dt, camera, { radius: this._radius, gain: WIND_GPU_GAIN * _trailBoostMul });
+            return;
+        }
 
         // Hidden layer → keep the focus/zoom state fresh (WindArrows reads
         // it) but skip the advection + vertex rebuild entirely. With four
@@ -9556,6 +9619,25 @@ var trailCompositor = new TrailCompositor(THREE, renderer, {
 trailCompositor.setSamples(_TRAIL_SAMPLES_BY_TIER[Math.min(_cloudQIdx, 2)]);
 if (new URLSearchParams(location.search).get('trailcomp') === '0') trailCompositor.setEnabled(false);
 trailCompositor.adopt(windParticles.mesh);
+// Trails on the graphics card where it can keep float state (js/wind-gpu.js);
+// `?wind=cpu` keeps the page's own particles (the A/B).
+const WIND_GPU_GAIN = 1.25;
+const _windOnGpu = new URLSearchParams(location.search).get('wind') !== 'cpu' && WindGPU.supported(renderer);
+function _attachWindGPU(wp, level = null) {
+    wp.fineAt = (lat, lon) => {
+        const u = _globeFields?.at(level ? 'u' + level : 'uMs', lat, lon), v = u == null ? null : _globeFields.at(level ? 'v' + level : 'vMs', lat, lon);
+        return v == null ? null : [u, v];
+    };
+    if (!_windOnGpu) return;
+    wp.gpu = new WindGPU({ THREE, renderer, parent: earthMesh, ramp: (s, o) => wp._speedColor(s, o), topMs: wp._maxWindMs,
+        side: _softwareGL ? 64 : _isMobileUA ? 80 : 128, renderOrder: wp.mesh.renderOrder });
+    wp.gpuField = () => _globeFields?.windTexture(level)
+        ?? (level ? (wp.levelTexture() ? { tex: wp.levelTexture(), maxMs: wp._maxWindMs } : null) : (wp.windBuf ? { tex: windTex, maxMs: MAX_WIND_MS } : null));
+    wp.mesh.geometry.setDrawRange(0, 0);
+    trailCompositor.adopt(wp.gpu.mesh);
+}
+_attachWindGPU(windParticles);
+window.__evWind = windParticles;
 window.setTrailCompositing = (on) => {
     trailCompositor.setEnabled(!!on);
     console.info(`[WindDebug] trail compositing ${on ? 'ON' : 'OFF'}`);
@@ -9720,11 +9802,12 @@ function _sampleRGBA4(buf, lat, lon, out) {
 const _wxSampleTmp = new Float32Array(4);
 function _sampleWeatherAt(lat, lon) {
     if (!_sampleRGBA4(_lastWeatherBuf, lat, lon, _wxSampleTmp)) return null;
+    const g = _globeFields, u = g?.at('uMs', lat, lon), v = g?.at('vMs', lat, lon);
     return {
-        tempC:   _wxSampleTmp[0] * 110 - 60,    // -60…+50 °C
-        presHpa: _wxSampleTmp[1] * 210 + 850,   // 850…1060 hPa
-        rhPct:   _wxSampleTmp[2] * 100,         //   0…100 %
-        speedMs: _wxSampleTmp[3] * MAX_WIND_MS, //   0…60 m/s
+        tempC:   g?.at('tempC', lat, lon)  ?? _wxSampleTmp[0] * 110 - 60,    // -60…+50 °C
+        presHpa: g?.at('mslHpa', lat, lon) ?? _wxSampleTmp[1] * 210 + 850,   // 850…1060 hPa
+        rhPct:   g?.at('rhPct', lat, lon)  ?? _wxSampleTmp[2] * 100,         //   0…100 %
+        speedMs: u != null && v != null ? Math.hypot(u, v) : _wxSampleTmp[3] * MAX_WIND_MS, //   0…60 m/s
     };
 }
 function _sampleCloudAt(lat, lon) {
@@ -9733,7 +9816,8 @@ function _sampleCloudAt(lat, lon) {
         clLow:       _wxSampleTmp[0] * 100,     //   0…100 %
         clMid:       _wxSampleTmp[1] * 100,
         clHigh:      _wxSampleTmp[2] * 100,
-        precipMmHr:  _wxSampleTmp[3] * 10,      //   0…10  mm/hr (capped)
+        precipMmHr:  _globeFields?.at('precipMm', lat, lon) != null       // a 3 h amount → a rate
+            ? _globeFields.at('precipMm', lat, lon) / 3 : _wxSampleTmp[3] * 10,   //   0…10  mm/hr (capped)
     };
 }
 function _sampleUpliftAt(lat, lon) {
@@ -10041,6 +10125,7 @@ function _ensureWindLevel(key) {
     st.inst.setVisible(false);
     st.inst.setUpliftSampler(_windUpliftSample);
     trailCompositor.adopt(st.inst.mesh);   // same offscreen sum as the surface
+    _attachWindGPU(st.inst, d.uKey.slice(1));
     _windLevelAppliedT = null;   // new consumer — bust the frame memo
     _refreshWindLevelData();
     return st.inst;
@@ -11531,8 +11616,9 @@ function _updateLayerTooltips() {
     const al = _dataRecency.alerts;
     const tsu = _dataRecency.tsunami;
 
+    const fine = _globeFieldLine ? `Drawn from our own ${_globeFieldLine}\n` : '';
     const wxTip = wx
-        ? `Source: ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
+        ? `${fine}Source: ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
         : 'Weather data not yet loaded';
     const satTip = sat
         ? `Source: ${sat.source}\n` +
@@ -11544,10 +11630,10 @@ function _updateLayerTooltips() {
           `Last fetch: ${_timeAgo(sat.updated)}`
         : 'Satellite data not yet loaded';
     const windTip = wx
-        ? `Wind field: ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
+        ? `${fine}Wind field: ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
         : 'Wind data not yet loaded';
     const isoTip = wx
-        ? `Mean sea-level pressure contours from ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
+        ? `${fine}Mean sea-level pressure contours from ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
         : 'Isobar data not yet loaded';
     const stormTip = st
         ? `${st.count} active storm${st.count !== 1 ? 's' : ''}\nUpdated: ${_timeAgo(st.updated)}\nRefreshes every 30 min`
@@ -11681,7 +11767,8 @@ let _baseGridStr  = '—';
 let _patchGridStr = '';
 function _refreshGridReadout() {
     const el = document.getElementById('wx-grid');
-    if (el) el.textContent = _patchGridStr ? `${_baseGridStr} ${_patchGridStr}` : _baseGridStr;
+    const base = _globeFieldLine ?? _baseGridStr;       // our 0.25° run, or the 5° frame it stands in for
+    if (el) el.textContent = _patchGridStr ? `${base} ${_patchGridStr}` : base;
 }
 
 {
@@ -13079,7 +13166,9 @@ function _getObsNoDataTexture() {
 // "waiting" → "fetching" so the user gets feedback.
 for (const layer of EARTH_OBS_LAYERS) {
     const checkbox = document.getElementById(`lyr-obs-${layer.id}`);
-    if (!checkbox) continue;
+    // Rain has its own half-hourly layer (js/rain-layer.js); the daily picture is
+    // still fetched for the forecast's bias check and is not drawn.
+    if (!checkbox || layer.id === 'precip-rate') continue;
     checkbox.addEventListener('change', e => {
         const overlay = _obsOverlays[layer.id] ?? _createObsOverlay(layer.id);
         overlay.mesh.visible = e.target.checked;
@@ -13095,7 +13184,7 @@ window.addEventListener('earth-obs-update', e => {
     const { textures, meta, enabled } = e.detail;
     for (const layerId of enabled) {
         const tex = textures[layerId];
-        if (!tex) continue;
+        if (!tex || layerId === 'precip-rate') continue;
         const overlay = _obsOverlays[layerId] ?? _createObsOverlay(layerId);
         // ShaderMaterial path (PR-E): u_tex uniform replaces the old
         // mat.map. u_has_tex flips from 0 → 1 so the fragment shader's
@@ -13113,6 +13202,7 @@ window.addEventListener('earth-obs-update', e => {
 // the feed; hover reveals the failure reason when something's red.
 window.addEventListener('earth-obs-status', (e) => {
     const d = e.detail ?? {};
+    if (d.layerId === 'precip-rate') return;          // js/rain-layer.js reports its own
     const dateChip = document.querySelector(`.lyr-count[data-obs-date="${d.layerId}"]`);
     if (dateChip) {
         dateChip.classList.remove('live', 'replay', 'clamped', 'error');
@@ -13834,17 +13924,66 @@ window.addEventListener('satellite-update', e => {
     _updateLayerTooltips();
 });
 
+// ── Our own 0.25° forecast (js/earth-globe-fields.js, EARTHVIEW_VISUALS_PLAN.md 6.1) ──
+// The page's three weather textures are 1° pictures of a 5° grid. Where our GFS run
+// covers the clock, finer versions of the same three are drawn on the graphics card and
+// every shader entry below reads those instead; the originals stay as the fallback for
+// anything the run does not have. `var`: the frame loop starts above this block.
+const _wxBase = { weather: earthU.u_weather.value, cloud: cloudU.u_cloud_layers.value, wind: windTex };
+function _bindWeatherTextures(t) {
+    earthU.u_weather.value = cloudU.u_weather.value = tempVolU.u_weather.value = t.weather;
+    earthU.u_cloud_layers.value = cloudU.u_cloud_layers.value = t.cloud;
+    cloudU.u_wind.value = t.wind;
+    for (const ov of Object.values(_weatherOverlays)) {
+        ov.mat.uniforms.u_weather.value = t.weather;
+        ov.mat.uniforms.u_cloud_layers.value = t.cloud;
+    }
+    rainLayers.setForecastTexture(t.cloud);
+}
+var _globeFields = new EarthGlobeFields({
+    THREE, renderer, base: _wxBase, bind: _bindWeatherTextures,
+    // Phones, software renderers and data saver get every second node; ?globefield=1 forces all of them.
+    small: new URLSearchParams(location.search).get('globefield') !== '1' && (_softwareGL || _isMobileUA || !!navigator.connection?.saveData),
+    enabled: new URLSearchParams(location.search).get('globefield') !== '0',
+    needs: () => needsOf((id) => !!document.getElementById(id)?.checked, [
+        // Forecast cloud only for a time the satellites have not seen; rain for the shafts near the ground.
+        ...(document.getElementById('lyr-clouds')?.checked && _satTiming.weight < 0.95 ? CLOUD_VARS : []),
+        ...(precipShafts?.visible && camera.position.length() < 1.16 ? ['precipMm', 'tempC', 'rhPct'] : []),
+    ]),
+    refresh: () => wxResolver?.invalidate(),
+    onStatus: (st) => { _setOverlaysHaveData(); _showGlobeFieldStatus(st); },
+});
+window.__evGlobeFields = _globeFields;
+// A layer draws once real numbers are in its texture: the 5° frame's, or our own run's alone.
+var _wxFrameIsReal = false;
+function _setOverlaysHaveData() {
+    const own = (...v) => v.every((x) => _globeFields.has(x));
+    for (const [k, ov] of Object.entries(_weatherOverlays)) {
+        if (k === 'residual') continue;               // its data is a verified forecast, not the weather frame
+        ov.setHasData(_wxFrameIsReal || (k === 'humidity' ? own('rhPct') : k === 'mist' ? own('rhPct', 'cloudLowPct') : k === 'convergence' ? own('uMs', 'vMs') : false));
+    }
+    rainLayers.setHasForecast(_wxFrameIsReal || own('precipMm'));
+}
+var _globeFieldLine = null;
+function _showGlobeFieldStatus(st) {
+    const line = st.line ?? null;
+    if (line === _globeFieldLine) return;
+    _globeFieldLine = line;
+    _refreshGridReadout();
+    _updateLayerTooltips();
+}
+
 function updateWeatherTextures(weatherBuf, wBuf, cloudBuf) {
     // Update weather DataTexture (temperature/pressure/humidity overlay)
-    earthU.u_weather.value.image.data.set(weatherBuf);
-    earthU.u_weather.value.needsUpdate = true;
+    _wxBase.weather.image.data.set(weatherBuf);
+    _wxBase.weather.needsUpdate = true;
     // Update wind buffer for particle advection. The WindParticles class
     // reads from this Float32Array directly — no DataTexture needed.
     windParticles.setWindData(wBuf);
     // Update cloud-layer fractions (low/mid/high clouds + precipitation)
-    if (cloudBuf && cloudU.u_cloud_layers.value) {
-        cloudU.u_cloud_layers.value.image.data.set(cloudBuf);
-        cloudU.u_cloud_layers.value.needsUpdate = true;
+    if (cloudBuf) {
+        _wxBase.cloud.image.data.set(cloudBuf);
+        _wxBase.cloud.needsUpdate = true;
     }
     // Wind for the cloud shaders' advection (see windTex). wBuf R/G are
     // U/V in [-1,1] MAX_WIND units; pack to snorm bytes. This is the SAME
@@ -13922,7 +14061,12 @@ const _satSurfaceK = (lat, lon) =>
         ? _satSurfaceTmp[0] * 110 - 60 + 273.15 : null;
 
 document.addEventListener('weather-update', e => {
-    const { weatherBuffer, windBuffer, cloudBuffer, meta } = e.detail;
+    const { meta } = e.detail;
+    // The page's own code works from the same numbers the globe is drawn from (0.25° run where it
+    // covers this instant, the 5° frame elsewhere).
+    const { weather: weatherBuffer, wind: windBuffer, cloud: cloudBuffer } = _globeFields.refine(
+        { weather: e.detail.weatherBuffer, wind: e.detail.windBuffer, cloud: e.detail.cloudBuffer },
+        meta?.replayT != null && (meta.replay || meta.isForecast) ? meta.replayT : Date.now());
     updateWeatherTextures(weatherBuffer, windBuffer, cloudBuffer);
 
     // Couple the high-res patch to the time scrubber. A past instant
@@ -13961,15 +14105,8 @@ document.addEventListener('weather-update', e => {
     // (humidity / precip-rate / mist). Skip when the feed flags itself
     // as the procedural demo — those buffers carry uniform fake values
     // that would render as a featureless globe-wide haze.
-    if (!meta?.demo) {
-        for (const [ovKey, ov] of Object.entries(_weatherOverlays)) {
-            // The residual layer's source of truth is the validation event
-            // (a verified forecast), not the weather frame — same pattern
-            // as the CAPE layer's pressure-level gate.
-            if (ovKey === 'residual') continue;
-            ov.setHasData(true);
-        }
-    }
+    _wxFrameIsReal = !meta?.demo || _wxFrameIsReal;
+    _setOverlaysHaveData();
 
     // Rebuild isobar contours from the fresh pressure field — but only while
     // the layer is visible. Marching squares + chain assembly over 360×180 is
@@ -13980,7 +14117,7 @@ document.addEventListener('weather-update', e => {
     // latest-wins; ~58 ms off the main thread per repaint, measured
     // 2026-10-31) and the panel refreshes when the result lands.
     if (isobarLayer.visible) {
-        isobarLayer.requestUpdate(weatherBuffer).then(() => updateIsobarPanel());
+        isobarLayer.requestUpdate(_pressureField()).then(() => updateIsobarPanel());
         _isobarStale = false;
     } else {
         _isobarStale = true;
@@ -15424,7 +15561,16 @@ document.addEventListener('click', (e) => {
 // ═══════════════════════════════════════════════════════════════
 //  ISOBAR LAYER — marching-squares pressure contours
 // ═══════════════════════════════════════════════════════════════
-const isobarLayer = new IsobarLayer(earthMesh);
+// js/pressure-layer.js over js/pressure-lines.js. `?isobars=old` is the layer it replaced
+// (one-pixel coloured lines on the 1° picture of the 5° frame) — the A/B.
+const isobarLayer = new URLSearchParams(location.search).get('isobars') === 'old'
+    ? new IsobarLayer(earthMesh)
+    : new PressureLayer(earthMesh, { renderer, exposure: HDR_ON ? TONE_EXPOSURE : null });
+// The pressure field on hand for the clock: our 0.25° run at every half degree, else the page's own frame.
+function _pressureField() {
+    const p = _globeFields?.has('mslHpa') && isobarLayer instanceof PressureLayer ? _globeFields.feed.pair('mslHpa') : null;
+    return p ? gridFromFields(p.A, p.B, p.f) : _lastWeatherBuf;
+}
 if (wxScrubBridge) isobarLayer.setWorker(isobarLane(wxScrubBridge));
 window.__evIsobars = isobarLayer;
 // Frontal-line overlay. Sits between the isobar contours and the H/L sprites
@@ -15444,9 +15590,8 @@ document.getElementById('lyr-isobars').addEventListener('change', e => {
     // landed in the meantime, rebuild from the newest buffer now so the
     // layer doesn't reappear showing an old pressure field.
     if (e.target.checked && _isobarStale && _lastWeatherBuf) {
-        isobarLayer.update(_lastWeatherBuf);
+        isobarLayer.requestUpdate(_pressureField()).then(() => updateIsobarPanel());
         _isobarStale = false;
-        updateIsobarPanel();
     }
 });
 document.getElementById('lyr-fronts')?.addEventListener('change', e => {
@@ -15493,7 +15638,7 @@ function updateIsobarPanel() {
     const topL = extrema.filter(e => e.type === 'L')[0];
     const fmtE = e => {
         if (!e) return '—';
-        const { lat, lon } = { lat: (e.y / 180) * 180 - 90, lon: (e.x / 360) * 360 - 180 };
+        const lat = e.lat ?? e.y - 90, lon = e.lon ?? e.x - 180;
         const ls = lat >= 0 ? `${lat.toFixed(0)}°N` : `${(-lat).toFixed(0)}°S`;
         const lo = lon >= 0 ? `${lon.toFixed(0)}°E` : `${(-lon).toFixed(0)}°W`;
         return `${Math.round(e.hPa)} hPa @ ${ls} ${lo}`;
@@ -15503,10 +15648,7 @@ function updateIsobarPanel() {
       + `<span style="color:#33aaff">L</span> ${fmtE(topL)}`;
 
     // Isobar segment count
-    const geo = isobarLayer._lines?.geometry;
-    const nSeg = geo ? (geo.getAttribute('position').count / 2) : 0;
-    document.getElementById('wx-iso-count').textContent =
-        `${ISOBAR_LEVELS.length} levels · ${nSeg.toLocaleString()} segs`;
+    if (isobarLayer.count) document.getElementById('wx-iso-count').textContent = `${isobarLayer.count} lines · every 4 hPa`;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -17287,7 +17429,12 @@ function _applyAtmoScale() {
     // volume — they are not on the troposphere ramp.
     const outer = AtmoScale.outerShellRadii(R.volumeTop, {
         aurora: R_AURORA_BASE, strat: R_STRAT_BASE, atm: R_ATM_BASE });
-    auroraMesh.scale.setScalar(outer.aurora / R_AURORA);
+    if (_auroraVolume) {
+        // At its real height; lifted only as far as a fanned-out cloud stack needs.
+        const lift = auroraU.u_lift.value = Math.max(0, R.volumeTop + 0.001 - (1 + AURORA.footKm / 6371));
+        // A little over the top: a mesh's faces lie inside its sphere.
+        auroraMesh.scale.setScalar((1 + lift + AURORA.topKm / 6371) * 1.004 / R_AURORA);
+    } else auroraMesh.scale.setScalar(outer.aurora / R_AURORA);
     stratMesh.scale.setScalar(outer.strat  / R_STRAT);
     atmMesh.scale.setScalar(outer.atm      / R_ATM);
 
@@ -17485,6 +17632,11 @@ function _animateFrame() {
     earthU.u_time.value  = t;
     cloudU.u_time.value  = t;
     auroraU.u_time.value = t;
+    if (_auroraVolume) {
+        auroraU.u_to_local.value.setFromMatrix4(earthMesh.matrixWorld).transpose();
+        auroraU.u_gain.value = HDR_ON ? TONE_EXPOSURE / Math.max(renderer.toneMappingExposure, 1e-3) : 1;
+        auroraU.u_px.value = 2 / (camera.projectionMatrix.elements[5] * renderer.domElement.height);
+    }
     // ── Cloud timeline (js/cloud-time.js) — SIMULATION time, not the
     // animation clock: pause freezes the clouds, 60× runs them 60× faster,
     // and a revisited instant renders the same. The mosaic lead / weight
@@ -17547,6 +17699,9 @@ function _animateFrame() {
         }
     }
 
+    _globeFields?.tick(simTimeMs);
+    rainLayers.setTime(simTimeMs);
+
     // ── Wind particle advection (tropospheric weather). Camera + parent
     // are passed so the LOD path can derive sub-camera lat/lon and zoom01.
     windParticles.update(dt, camera, earthMesh);
@@ -17579,7 +17734,7 @@ function _animateFrame() {
         windParticles.zoom01,
         windParticles.focusLat,
         windParticles.focusLon,
-        windParticles.windBuf != null,
+        windParticles.windBuf != null && !windParticles.gpu,      // the tapered trails show direction themselves
     );
 
     // ── Vertical wind-profile columns (js/wind-column.js) ────────────────
@@ -18792,7 +18947,7 @@ window.__evFrameStats = ({ x = 0, y = 0, w = 0, h = 0, lit = 60, white = 200 } =
              sumAll, sumG };
 };
 // Test hook (inert): the rendered frame on a strided grid — [ndcX, ndcY, max
-// channel] per sample — so a gate can pick each sample's lat/lon analytically
+// channel, green, red, blue] per sample — so a gate can pick each sample's lat/lon analytically
 // (__evPickMany) and ask WHERE light was drawn, not just how much
 // (tests/aurora-power-pages.spec.js, the OVATION placement gate).
 window.__evFrameGrid = (step = 8) => {
@@ -18809,7 +18964,7 @@ window.__evFrameGrid = (step = 8) => {
         for (let x = Math.floor(step / 2); x < W; x += step) {
             const i = (y * W + x) * 4;
             out.push([((x + 0.5) / W) * 2 - 1, ((y + 0.5) / H) * 2 - 1,
-                Math.max(px[i], px[i + 1], px[i + 2]), px[i + 1]]);
+                Math.max(px[i], px[i + 1], px[i + 2]), px[i + 1], px[i], px[i + 2]]);
         }
     }
     return out;
@@ -19973,8 +20128,7 @@ const _layerRegistry = {
     // overlay mesh. _obsOverlays is populated lazily by _createObsOverlay,
     // so fall through to the checkbox's own state when the mesh hasn't
     // been built yet (which would cause a spurious "mismatch" warning).
-    'lyr-obs-precip-rate':     () => _obsOverlays['precip-rate']?.mesh?.visible
-                                   ?? document.getElementById('lyr-obs-precip-rate')?.checked ?? false,
+    'lyr-obs-precip-rate':     () => document.getElementById('lyr-obs-precip-rate')?.checked ?? false,
     'lyr-obs-sst':             () => _obsOverlays['sst']?.mesh?.visible
                                    ?? document.getElementById('lyr-obs-sst')?.checked ?? false,
     // Tsunami warnings deliberately disappear outside the live window even

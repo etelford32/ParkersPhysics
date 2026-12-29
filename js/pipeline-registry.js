@@ -430,6 +430,13 @@ export const PIPELINES = [
       warnAgeS: 30 * 3600, critAgeS: 54 * 3600,
       notes: 'Same archive and degradation rules as climalytix-nwp; our archive only — no third-party grid stands in for it.' },
 
+    { id: 'climalytix-globe', label: 'Climalytix GFS whole-globe fields (EarthView)',
+      endpoint: '/api/climalytix/globe',
+      category: 'weather', upstream: 'NOAA GFS 0.25° (AWS Open Data) → our R2 (globe.py layout)',
+      cadence_s: 86_400, prewarm: null, probeTimeoutMs: 15_000,
+      warnAgeS: 30 * 3600, critAgeS: 54 * 3600,
+      notes: 'The no-parameter form is the run index. Written by the gfs ingest job beside the point tiles. R2 unset / no run / a run without the layout (no_globe_layout) is 200 + freshness:expired + reasons; EarthView then draws its 5° frame and says so.' },
+
     { id: 'seafloor-srtm15', label: 'Sea floor 15″ archive (SRTM15+ V2.7 in R2)',
       endpoint: '/api/seafloor/tile',
       category: 'ocean', upstream: 'SRTM15+ V2.7 (Scripps, topex.ucsd.edu) → our R2 tiles',
