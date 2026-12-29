@@ -115,6 +115,16 @@ export function pathView(tl, view) {
         if ((p.ahead > 0 && Math.abs(p.x) < side && p.y < OPENING.pathTop) || d > 6000) return seen(pos, aim, d);
     }
 }
+/**
+ * The whole globe, whatever the shape of the picture: `az`, `el` (deg) round its centre, the crater at the top; `fill` its share of the
+ * picture's narrower side; `lift` moves it up (in Earth radii) where words lie over the foot of the picture.
+ */
+export function globeView({ fovDeg, aspect }, { az = -23, el = 54, fill = 0.86, lift = 0 } = {}) {
+    const half = Math.atan(Math.tan(fovDeg * RAD / 2) * Math.min(1, aspect)), d = R_KM / Math.sin(Math.atan(Math.tan(half) * fill)), a = az * RAD, e = el * RAD, target = [0, -R_KM - lift * R_KM, 0];
+    return { pos: add(target, [Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)], d), target, d };
+}
+/** Afloat, off the crater: km east and south of the impact, and how high over the water (stage.js "From the sea", and the film). */
+export const AFLOAT = Object.freeze({ east: -40, south: 330, upKm: 0.3 });
 /** What the page draws: the moving shot, or for a reader who asked for less motion one still beside the body and then the path. */
 export function openingPose(tl, t, view, { calm = false } = {}) {
     if (!calm) return openingShot(tl, Math.min(0, t), view);

@@ -143,6 +143,25 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-film', date: '2026-12-29', pr: null,
+      title: 'Chicxulub, the film: from space to stone in four and a half minutes', kind: 'layer',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'One Play runs through the whole page: the last twenty seconds in real time, the crater cut open, a river bank in North Dakota as the Sun goes out and the sky burns, up to orbit, the dark years, and the rock that lies there today.',
+      highlights: [
+          'The film uses the page’s own views, in the order things happened: it cuts between places, but its clock never runs backwards. The small line under the picture says what is calculated, published or invented.',
+          'With sound, if you want it. When things are heard is calculated: the impact and the burning sky are silent, and the blast reaches North Dakota two and a half hours late. The music is invented.',
+          'Touch the picture and it stops: look around, then press Play and it carries on. Nineteen marks on the slider take you straight to a part.',
+      ],
+      links: [{ href: 'chicxulub.html?film=1', label: 'Watch the film' }, { href: 'chicxulub.html' }] },
+    { id: 'chicxulub-play-fixed', date: '2026-12-29', pr: null,
+      title: 'Play on the Chicxulub page now runs on fast screens', kind: 'fix',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'On a computer that draws the page smoothly, pressing Play did nothing: the clock stayed at 20 seconds before the impact. It now runs at the right pace on every screen.',
+      highlights: [
+          'The clock kept its place in the slider, and the slider rounds. At 60 pictures a second each step was too small to survive the rounding. On slow computers the steps were big enough, so we had not seen it.',
+          'The same fault made “Stand there” stand still and the filling of the crater run too slowly. A test now holds Play to its pace at 60 and 240 pictures a second.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-today', date: '2026-12-29', pr: null,
       title: 'Chicxulub today: buried, found, and drilled', kind: 'layer',
       section: 'earth-orbit', icon: 'volcano',

@@ -108,7 +108,7 @@ section('5. what draws it');
     ok(/SW\.waveField\(/.test(wv) && !/9\.81|waterDepthKm|tsunamiFoam|runLine/.test(wv) && !/from '\.\/tsunami\.js'/.test(wv + st), 'the renderer draws the kernel\'s grid and holds no wave law');
     ok(/OP\.openingPose\(/.test(st) && /createWave\(/.test(st) && /SW\.wavePhase\(/.test(pg), 'the stage takes the camera and the wave from them, the page its words');
     ok(/THE STARS ARE INVENTED/.test(air) && /stars[^<]{0,80}invented/i.test(read('chicxulub.html')), 'the stars are invented, and the page says so');
-    ok((st.match(/S\.riding = S\.afloat = false/g) ?? []).length === 1, 'a drag ends the ride and the float');
+    ok(/controls\.addEventListener\('start', \(\) => \{ tween = null; S\.riding = S\.afloat = false;/.test(st), 'a drag ends the ride and the float');
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`); if (failed) process.exit(1);

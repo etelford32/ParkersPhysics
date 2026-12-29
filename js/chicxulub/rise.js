@@ -72,6 +72,7 @@ export function createRise({ stage, ground, canvas, now, hold, onChange, onStart
     function settle(dt) { const k = Math.exp(-dt / 1.1); S.off.yaw *= k; S.off.pitch *= k; S.turn = A.qPart(S.turn, k); }
     /** The words and the scale follow the height; written only when they change. */
     function tell(force = false) {
+        if (S.quiet) { S.rescale = false; return; }      // (in the film the words are the film's)
         if (S.rescale) { S.rescale = false; scale(); force = true; }
         const h = height(), el = $('chx-height-range'); if (el && document.activeElement !== el || S.flight) el.value = S.u;
         const m = up() ? A.milestoneAt(marks(), h) : null, words = up() ? A.heightWords(h) : 'on the ground';
@@ -138,8 +139,10 @@ export function createRise({ stage, ground, canvas, now, hold, onChange, onStart
     return {
         tick, fresh, press, wheel, caption, rows, moment, stop, fly, goTo, scale,
         /** Down at once (a new place, leaving). */
-        reset() { S.flight = null; S.goal = null; S.u = 0; apply(); S.lifted = false; S.moment = ''; S.words = ''; S.mark = null; if (now().wit) { moment(true); scale(); } else { S.at = null; S.marks = null; stage.setMoment(null); } tell(true); },
-        leave() { S.flight = null; S.goal = null; S.u = 0; S.lifted = false; ground.setRise(null); stage.setMoment(null); S.moment = ''; $('chx-watch').dataset.up = '0'; },
+        reset() { S.quiet = false; S.flight = null; S.goal = null; S.u = 0; apply(); S.lifted = false; S.moment = ''; S.words = ''; S.mark = null; if (now().wit) { moment(true); scale(); } else { S.at = null; S.marks = null; stage.setMoment(null); } tell(true); },
+        /** For the film: this high (share of the scale), looking the way the view from the ground does; no words, no scale. */
+        place(u) { S.quiet = true; S.flight = null; S.goal = null; S.off = { yaw: 0, pitch: 0 }; S.turn = [...A.NO_TURN]; if (u > 0) moment(false, true); S.u = u; if (u > 0 && S.lifted) S.look = { yaw: listen().yaw, pitch: listen().pitch }; apply(); },
+        leave() { S.quiet = false; S.flight = null; S.goal = null; S.u = 0; S.lifted = false; ground.setRise(null); stage.setMoment(null); S.moment = ''; $('chx-watch').dataset.up = '0'; },
         get up() { return up(); }, get hKm() { return up() ? height() / 1000 : 0; },
         /** test hook: this much of the ground view, whatever the height (null = as it should be). */
         forceShare(x) { S.force = x; apply(); },

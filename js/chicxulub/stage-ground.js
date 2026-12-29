@@ -713,6 +713,8 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
         },
         /** test hook: draw now, with the eye already adapted. */
         renderNow() { S.dirty = true; draw(0, true); },
+        /** Paint what is on the screen once more (the film copies it for a dissolve): nothing is worked out again. */
+        repaint() { if (!S.now) { S.dirty = true; draw(0, true); return; } const d = S.dirty; S.dirty = false; draw(0); S.dirty = d; },
         look(yaw, pitch) { S.yaw = yaw; S.pitch = clampPitch(pitch); S.turn = null; S.redraw = true; },
         setShake(on) { S.shakeOn = !!on; },
         /** test hooks: take away the rock overhead, or the glowing layer (the browser gate's controls). */

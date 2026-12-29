@@ -292,6 +292,31 @@ camera stood, because the dust's shadow was taken at the camera and the exposure
 - **Not modelled:** shadows cast in the fire's light, an uneven fireball, light scattered by the smoke onto the ground.
 - **Open:** never seen on a GPU. Next in the review: plan 3 (rock you can believe), plan 4 (one unbroken pull-back).
 
+### AK. One film — *built 2026-12-29*
+
+**Asked for:** "Start plan 4" of the review along the clock: a single Play from space to the ground at Tanis, up to orbit, through the dark years and on to today, with sound.
+
+**Built.** 19 parts, 270 s. `js/chicxulub/film.js` (PURE) is the running order: for every second of the film, which picture is on, at which moment of the event, from where, what is written, what may be heard. `film-words.js`
+(PURE) holds the lines, every number asked of the module that works it out. `film-view.js` puts it on the screen with the page's own pictures: `stage.film()`, `stand.js film` (ground and climb), `today-view.js film`. Between two of
+them the last frame of the old one is laid over the new one and fades; far jumps in time go through black. "Watch the film" in the header, `?film=1`.
+
+**Rules, each gated with a control** (`tests/chicxulub-film.mjs`): the event's clock never runs backwards although the film cuts between places; a line that names a moment is up while that moment passes; numbers are the modules' own (looked
+for again, finer); at most 17 letters a second; one Sun; cameras that neither jump nor sink; no music where the point is that nothing could be heard (the impact, the burning sky, the seconds before the blast); a part that did not load
+(no ground, no map of today) is left out and the film closes up.
+
+**Choices.** The hour: 15:00 at the crater. At that hour the Sun stands clear of the trees at Tanis, 26° from the stage's own Sun, and goes out at 8.2 min, before the horizon glows at 10.1: dark first, then the red line, then the
+sky. (At 16:18, nearest the stage's Sun, it went out behind the trees and after the glow.) The fall is in real time, 20 s. The way down to Tanis goes through the rock in flight: a second or two of darkness that
+is computed, not a fade.
+**Invented, and said so:** the music (eleven slow chords, about −27 dB of full scale), the landscape, the order and the cameras.
+
+**FOUND ON THE WAY: PLAY STOOD STILL ON A SMOOTH SCREEN.** Play kept its place in the slider (`value` written, then read back). A range input rounds what it is given to its step (0.0005), and at 60 frames a second a step of the 70 s
+story is 0.00024: rounded away, every time. At 20 frames a second it ran a third too slow. Proved on the code that was live (60 and 144 Hz: clock at T−20 s after 23 frames); every session here had only ever seen it on a software renderer at
+3–10 frames a second, where the steps are big enough. The place is now kept in `W.s`; the browser gate drives Play at 60 and 240 Hz with the old way as the control. Also: Pause and Play within one frame started two clocks (`W.run`).
+
+**Without a graphics card** each part is made when it is reached and the clock waits for it (making all of them first took most of a minute); with one they are made behind the title card.
+
+**Not done.** Nobody has heard the sound or seen the film on a real graphics card. No subtitles in other languages, no file to download.
+
 ### AJ. The crater today — *built 2026-12-29*
 
 **Asked for:** "Start plan 3" of the review along the clock: the crater as it is now, buried under Yucatán, with the 2016 drill site, and the faint groove in the ground.
@@ -421,7 +446,7 @@ seen any of it on a real graphics card.
 
 2. **The years after.** Done 2026-12-29: §AI.
 3. **The crater today.** Done 2026-12-29: §AJ.
-4. **One film**, from space through Tanis to orbit, the dark years and today, with sound. Needs 1–3.
+4. **One film.** Done 2026-12-29: §AK.
 
 ### AG. One unbroken pull-back, from a person to the planet — *built 2026-12-28*
 

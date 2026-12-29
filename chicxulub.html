@@ -143,6 +143,28 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 /* stand there: the ground-level view borrows the stage, the slider and Play */
 .chx-go { background:#8a3414; border-color:rgba(255,170,120,.55); }
 #chx-watch:not([data-stand]) .chx-near, #chx-watch:not([data-today]) .chx-now, #chx-watch[data-stand] .chx-far, #chx-watch[data-today] .chx-far, #chx-watch[data-today] #chx-stand, #chx-watch[data-today] #chx-follow, #chx-watch[data-today] #chx-over, #chx-watch[data-stand] #chx-today { display:none !important; }
+/* the film: the picture alone, as wide as the page, with its words in it */
+#chx-watch:not([data-film]) .chx-show, #chx-watch[data-film] :is(.chx-far, .chx-near, .chx-now, #chx-stand, #chx-today, #chx-follow, #chx-side, #chx-stage-clock, #chx-stage-note, #chx-stage-phase) { display:none !important; }
+#chx-watch[data-film] #chx-pair-views { grid-template-columns:minmax(0, 1fr); }
+#chx-watch[data-film] #chx-stage { height:clamp(340px, calc(100vh - 258px), 1000px); }
+#chx-top #chx-film { margin:-4px 0 -3px auto; min-height:32px; align-self:center; white-space:nowrap; background:linear-gradient(180deg, #b4491f, #8a3414); border-color:rgba(255,190,140,.65); padding:3px 14px; } #chx-film b { font-weight:750; } #chx-film span { color:#ffdcc4; font-size:.72rem; margin-left:6px; } #chx-film[aria-pressed=true] { background:#1c3a6b; border-color:rgba(160,190,255,.35); }
+#chx-film-box { position:absolute; inset:0; pointer-events:none; color:#fff; }
+#chx-film-veil, #chx-film-dark { position:absolute; inset:0; width:100%; height:100%; opacity:0; } #chx-film-dark { background:#000; }
+#chx-film-head { position:absolute; left:16px; top:13px; text-shadow:0 0 6px #000, 0 1px 3px #000; } #chx-film-head b { display:block; font-size:1.02rem; font-weight:700; font-variant-numeric:tabular-nums; } #chx-film-head span { font-size:.76rem; color:#dfe5f5; }
+#chx-film-foot { position:absolute; left:0; right:0; bottom:0; padding:46px 20px 12px; text-align:center; background:linear-gradient(to top, rgba(2,4,10,.80), rgba(2,4,10,.40) 55%, rgba(2,4,10,0)); }
+#chx-film-line { color:#fff !important; margin:0 auto; max-width:46em; min-height:2.7em; display:flex; align-items:flex-end; justify-content:center; font-size:clamp(1rem, 1.55vw, 1.32rem); line-height:1.35; font-weight:550; text-wrap:balance; text-shadow:0 0 8px #000, 0 1px 3px #000; }
+#chx-film-line[data-on="1"] { animation:chx-line .45s ease-out; } @keyframes chx-line { from { opacity:0; } to { opacity:1; } }
+#chx-film-how { display:block; margin-top:7px; min-height:1.4em; font-size:.68rem; line-height:1.4; color:#b9c3dc; text-shadow:0 0 4px #000; }
+#chx-film-title { position:absolute; left:5.5%; top:24%; text-align:left; opacity:0; transition:opacity 1.1s; text-shadow:0 0 22px rgba(0,0,0,.9), 0 2px 8px #000; } #chx-film-title[data-on="1"] { opacity:1; }
+#chx-film-title b { display:block; font-size:clamp(1.9rem, 5vw, 4.6rem); font-weight:800; letter-spacing:.13em; margin-right:-.13em; text-transform:uppercase; line-height:1.1; } #chx-film-title span { display:block; margin-top:10px; font-size:clamp(.86rem, 1.5vw, 1.2rem); color:#e8edf9; letter-spacing:.04em; }
+#chx-film-photo { position:absolute; right:3.2%; top:9%; bottom:24%; width:auto; margin:0; opacity:0; transition:opacity .7s; display:flex; flex-direction:column; gap:6px; align-items:flex-end; } #chx-film-photo[data-on="1"] { opacity:1; }
+#chx-film-photo > div { position:relative; flex:1; min-height:0; } #chx-film-photo i { position:absolute; left:-30px; width:26px; border-top:3px solid #ffb070; transform:translateY(-1.5px); box-shadow:0 0 0 1.5px rgba(0,0,0,.75); } #chx-film-photo img { display:block; height:100%; max-width:34vw; object-fit:cover; border-radius:8px; border:1px solid rgba(255,255,255,.5); box-shadow:0 8px 30px rgba(0,0,0,.6); } #chx-film-photo figcaption { font-size:.7rem; color:#e8edf9; text-shadow:0 0 5px #000, 0 0 3px #000; }
+#chx-film-hint { position:absolute; left:50%; top:16px; transform:translateX(-50%); padding:4px 12px; border-radius:999px; background:rgba(4,7,15,.74); font-size:.76rem; opacity:0; transition:opacity .3s; white-space:nowrap; } #chx-film-hint[data-on="1"] { opacity:1; }
+.chx-film-card { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:18px; text-align:center; pointer-events:auto; background:radial-gradient(ellipse at center, rgba(4,7,15,.84), rgba(4,7,15,.46)); } .chx-film-card[hidden] { display:none; }
+.chx-film-card h3 { font-size:1.5rem; font-weight:780; } .chx-film-card p { max-width:560px; font-size:.88rem; line-height:1.55; color:#dfe5f5; } .chx-film-card div { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; } .chx-film-card button:disabled { opacity:.45; cursor:default; }
+.chx-film-card .chx-film-load { flex-direction:column; align-items:center; gap:5px; min-height:30px; } .chx-film-load i { display:block; width:230px; height:3px; border-radius:2px; background:rgba(255,255,255,.18); overflow:hidden; } .chx-film-load u { display:block; height:100%; width:0; background:#ffb070; } .chx-film-load[data-done="1"] { visibility:hidden; } .chx-film-load small { font-size:.72rem; color:#cfd6ea; }
+#chx-film-marks button[aria-current=true] { color:#ffc79c; }
+@media (max-width:640px) { #chx-film-title { left:0; right:0; top:11%; text-align:center; } #chx-film-how { font-size:.6rem; } #chx-film-foot { padding:40px 12px 9px; } #chx-film-photo { right:3%; top:16%; bottom:36%; } #chx-film-photo img { max-width:44vw; } .chx-film-card p { font-size:.8rem; line-height:1.45; } #chx-top #chx-film { margin:6px 0 0; } }
 #chx-watch[data-stand] #chx-stage { height:clamp(360px, calc(100vh - 332px), 900px); }      /* a second row of buttons; still one screen */
 #chx-watch[data-today] #chx-stage { height:clamp(340px, calc(100vh - 330px), 900px); }
 #chx-watch[data-today] #chx-stage-phase { padding-top:44px; background:linear-gradient(to top, rgba(4,7,15,.95) 55%, rgba(4,7,15,.72) 78%, rgba(4,7,15,0)); }   /* (the maps under it are pale) */
@@ -192,7 +214,7 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
   /* the picture comes first, then the slider, then the buttons */
   #chx-theatre { display:flex; flex-direction:column; }
   #chx-stage-wrap { order:-2; margin-top:0; }
-  #chx-watch #chx-stage, #chx-watch[data-stand] #chx-stage { height:clamp(340px, 60vh, 640px); }
+  #chx-watch #chx-stage, #chx-watch[data-stand] #chx-stage, #chx-watch[data-film] #chx-stage { height:clamp(340px, 60vh, 640px); }
   #chx-clock { order:-1; }
   #chx-theatre > .chx-ctl { margin-top:8px; }
   #chx-stand-place .km { display:none; }
@@ -287,7 +309,8 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
 
   <section class="chx-panel chx-span" id="chx-watch">
     <header id="chx-top"><h1>Chicxulub, backwards</h1>
-      <p>The asteroid that ended the Cretaceous, from twenty seconds before it struck to what is left of its crater today. Drag to look around.</p></header>
+      <p>From the last twenty seconds to what is left today. Drag to look around.</p>
+      <button type="button" class="chx-play" id="chx-film" aria-pressed="false" title="Everything on this page in one go: the fall, the crater, the burning sky over North Dakota, the dark years, and the rock that lies there today"><b>Watch the film</b> <span>4½ minutes, with sound</span></button></header>
     <div id="chx-theatre">
     <div class="chx-ctl">
       <button type="button" class="chx-play" id="chx-play" aria-pressed="false">Play</button>
@@ -316,7 +339,9 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <button type="button" class="chx-play" id="chx-dust" aria-pressed="false" title="Leave out the dust and soot that hide the planet for about three years, and see the ground freeze under them. With the camera following, the story does this by itself for the first year">See through the dust</button>
       <button type="button" class="chx-play" id="chx-land" aria-pressed="true" title="Draw the land and sea of 66 million years ago (an elevation map by Scotese &amp; Wright 2018) on the planet view">Show continents</button>
       </div></details>
+      <button type="button" class="chx-play chx-show chx-toggle" id="chx-film-sound" aria-pressed="false" title="Synthesised sound and music. When things are heard is calculated; the music is invented">Sound off</button>
       <button type="button" class="chx-play chx-toggle" id="chx-full" aria-pressed="false" hidden>Full screen</button>
+      <button type="button" class="chx-play chx-show chx-toggle" id="chx-film-leave" aria-pressed="false">Leave the film</button>
     </div>
     <div class="chx-ctl chx-near" id="chx-stand-bar">
       <span class="chx-seg" id="chx-stand-place" role="group" aria-label="Where to stand"></span>
@@ -355,6 +380,20 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <div id="chx-stand-card" class="chx-near" hidden><h3></h3><p></p><div>
         <button type="button" class="chx-play chx-go" id="chx-stand-loud">Play with sound</button>
         <button type="button" class="chx-play" id="chx-stand-mute">Play in silence</button></div></div>
+      <div id="chx-film-box" class="chx-show">
+        <canvas id="chx-film-veil" aria-hidden="true"></canvas><div id="chx-film-dark"></div>
+        <div id="chx-film-head"><b id="chx-film-when"></b><span id="chx-film-where"></span></div>
+        <div id="chx-film-title" data-on="0"><b></b><span></span></div>
+        <figure id="chx-film-photo" data-on="0" data-key=""><div><img alt=""><i hidden></i></div><figcaption></figcaption></figure>
+        <div id="chx-film-foot"><p id="chx-film-line" aria-live="polite" data-on="0"></p><small id="chx-film-how"></small></div>
+        <div id="chx-film-hint" data-on="0">Paused. Look around; Play goes on with the film.</div>
+        <div id="chx-film-start" class="chx-film-card" hidden><h3>From space to stone</h3>
+          <p>The whole story in four and a half minutes: the last twenty seconds, the crater, a river bank in North Dakota, the dark years, and what lies there now. What happens, and when, is calculated here or taken from published simulations; the small line under the picture says which. Landscapes and music are invented.</p>
+          <div><button type="button" class="chx-play chx-go" id="chx-film-loud">Play with sound</button><button type="button" class="chx-play" id="chx-film-mute">Play in silence</button></div>
+          <div class="chx-film-load"><i><u id="chx-film-bar"></u></i><small id="chx-film-load" aria-live="polite"></small></div></div>
+        <div id="chx-film-end" class="chx-film-card" hidden><h3>Now look for yourself</h3>
+          <div><button type="button" class="chx-play chx-go" id="chx-film-stand">Stand at Tanis</button><button type="button" class="chx-play" id="chx-film-under">Look under Yucatán</button><button type="button" class="chx-play" id="chx-film-again">Watch again</button></div></div>
+      </div>
       <div id="chx-height" class="chx-near" role="group" aria-label="How high you are">
         <output id="chx-height-now" for="chx-height-range">on the ground</output>
         <div><div id="chx-height-marks"></div><input type="range" id="chx-height-range" min="0" max="1" step="0.001" value="0" aria-label="Height, from the ground to orbit" aria-orientation="vertical"></div></div>
@@ -376,6 +415,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <div id="chx-clock-marks" class="chx-far chx-marks"></div>
       <div id="chx-stand-marks" class="chx-near chx-marks"></div>
       <div id="chx-today-marks" class="chx-now chx-marks"></div>
+      <div id="chx-film-marks" class="chx-show chx-marks"></div>
     </div>
     </div>
     <p class="chx-fine chx-far chx-truth"><b>Computed here:</b> the asteroid's size, speed and path, the shaking, the falling rock and its heat, the blast,
@@ -390,6 +430,11 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       (<a href="https://doi.org/10.14379/iodp.proc.364.2017" target="_blank" rel="noopener">Gulick et al. 2017</a>, CC BY 4.0). Seen from space: NASA, Landsat and Blue Marble.</p>
     <div class="chx-legend chx-far" id="chx-rock-key" aria-label="Rock colours in the 3-D view">
       <span><i style="background:#b09f7c"></i>old sea floor</span><span><i style="background:#74685f"></i>the Earth's crust</span><span><i style="background:#b58c7f"></i>rock that ends as the ring of peaks</span><span><i style="background:linear-gradient(90deg,#2a201c 45%,#ff8a3a 55%)"></i>melted rock, with what is left of the asteroid on it</span></div>
+    <p class="chx-fine chx-show chx-truth"><b>The film</b> runs the page's own views one after another: nothing in it is made up for the film but the order, the cameras and the music.
+      <b>From published work:</b> how the crater opens and falls in (<a href="https://doi.org/10.1038/s41467-020-15269-x" target="_blank" rel="noopener">Collins et al. 2020</a>, CC BY 4.0), the light and cold of the years after
+      (<a href="https://doi.org/10.1594/PANGAEA.909529" target="_blank" rel="noopener">Tabor et al. 2019</a>, CC BY 4.0), the land of the time (Scotese &amp; Wright 2018, CC BY 4.0), the drill core
+      (<a href="https://doi.org/10.14379/iodp.proc.364.2017" target="_blank" rel="noopener">Gulick et al. 2017</a>, CC BY 4.0). <b>Calculated here:</b> the fall, the shaking, the falling rock, the blast, the wave.
+      <b>Invented:</b> the landscape at Tanis, the hour of the day, the stars, all sound and music.</p>
     <p class="chx-fine chx-near chx-truth"><b>Calculated:</b> what reaches you, and when. <b>This page's own calculation, not a published result:</b>
       the thrown-out rock that hides the Sun. <b>Invented:</b> the landscape, the land's look from the air, and every sound.</p>
     <div class="chx-folds">

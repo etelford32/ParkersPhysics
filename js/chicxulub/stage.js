@@ -1103,18 +1103,14 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         // the years after: the same globe from over the Atlantic, where most of the land is, at noon there (over years it is noon everywhere)
         years: { globe: true, from: { az: 118, el: 47 }, sun: [0.38, 0.90, -0.10] },
     };
-    /** Where to stand to see the whole globe: `az`, `el` (deg) round its centre, the crater at the top. `fill`: the globe's share of the picture's narrower side. */
-    function globePose(cam, { az = -23, el = 54, fill = 0.86, lift = 0 } = {}) {
-        const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.min(1, cam.aspect)), d = R_KM / Math.sin(Math.atan(Math.tan(half) * fill)), a = az * Math.PI / 180, e = el * Math.PI / 180;
-        const target = centre.clone(); target.y -= lift * R_KM;
-        return { pos: new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)).multiplyScalar(d).add(target), target, d };
-    }
+    /** Where to stand to see the whole globe (opening.js globeView). */
+    function globePose(cam, opts) { const g = OP.globeView({ fovDeg: cam.fov, aspect: cam.aspect }, opts); return { pos: new THREE.Vector3(...g.pos), target: new THREE.Vector3(...g.target), d: g.d }; }
     /**
      * From the sea: 300 m over the water, 330 km south of the impact, looking level — and AFLOAT: when the wave comes the view rises over it
      * as a ship would. (The sea there lies 8.7 km below the crater's own level, because the Earth is round: until 2026-12-29 this view was
      * given in the crater's level and stood 19 km up.)
      */
-    const AFLOAT = { east: -40, south: 330, upKm: 0.3 };
+    const { AFLOAT } = OP;
     /** The drawn water at distance r on a bearing: still sea level over the curved Earth, and the wave on it. */
     const waterY = (r, az) => SM.SEA_LEVEL_KM * S.exaggeration + surfaceKm(S.t, r, az) - SM.curvatureDropKm(r);
     function seaPose() {
@@ -1220,6 +1216,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         land.visible = coastLine.visible = S.land && !planet && landStats.loaded && dCam > 1800;
         // labels hold a constant size on screen
         for (const l of labels) { const d = l.getWorldPosition(tmp).distanceTo(cam.position), s = l.userData.px * k * d; l.scale.set(s * l.userData.aspect, s, 1); }
+        path.material.opacity = S.cinema ? 0 : 0.45;
+        if (S.cinema && cam === camera && dCam < 2500) { rings.visible = false; for (const f of frontObjs) f.line.material.opacity = 0; for (const l of labels) if (l.visible) { l.visible = false; l.userData.hid = true; } }      // (in the film the words are under the picture, not in it)
         if (S.climbing) for (const l of labels) if (!l.userData.onPlanet && l.visible) { l.visible = false; l.userData.hid = true; }
         if (cam === camera || S.climbing) printLabels(cam, k, hPx);
     }
@@ -1400,6 +1398,17 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         /** Lend the canvas to another view (stage-ground.js: { frame(now), resize() }), or take it back with null. */
         setGuest(view) { S.guest = view; controls.enabled = !view; tween = null; if (view) view.resize(); else { resize(); apply(); } },
         fly,
+        /** For the film (film-view.js): the camera where the film says, now; `sun`: { to, w } turns the light toward another side of the planet. */
+        film(p) {
+            if (!p) { S.cinema = false; S.dirty = true; return; }
+            tween = null; S.riding = S.afloat = false; S.preset = 'film'; S.cinema = true; scale.visible = false;
+            controls.enableDamping = false; controls.update(); controls.enableDamping = true;      // (what is left of the reader's last drag would push the film's view aside)
+            camera.position.set(...p.pos); controls.target.set(...p.target); controls.update();
+            if (!S.moment) turnSun(new THREE.Vector3(...LT.STAGE_SUN).normalize().lerp(tmp.set(...(p.sun?.to ?? LT.STAGE_SUN)).normalize(), p.sun?.w ?? 0).normalize()); S.dirty = true;
+        },
+        /** The film's opening and its view from the water are the page's own. */
+        cinema(on) { S.cinema = !!on; S.dirty = true; },
+        get lens() { return { fovDeg: camera.fov, aspect: camera.aspect }; },
         /** capture hook: put the camera somewhere by hand (a one-shot, like a preset). */
         pose(pos, target) { tween = null; camera.position.set(...pos); controls.target.set(...target); controls.update(); S.dirty = true; },
         get state() { return { t: S.t, clear: S.clear ?? 0, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0, sea: S.sea, land: S.land, air: S.air, airQuality: air.quality, reentry: S.reentry ?? null, filled: seaF.sea.filled(S.t), cut: !!S.cutOn, rock: S.rock, blocks: S.blocks ?? 0, iris: S.iris ?? 1, cameraDays: S.air ? LT.cameraLight(tl, S.t, camera.position.toArray()).L : 1 }; },

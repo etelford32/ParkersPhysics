@@ -180,6 +180,11 @@ export function createToday(renderer, canvas, { map, head, photoUrl, low = false
         const to = poseOf(name); S.preset = name; if (instant) { camera.position.copy(to.p); controls.target.copy(to.t); controls.update(); S.flight = null; S.dirty = true; return; }
         const a = sph(camera.position, controls.target), b = sph(to.p, to.t); b.az = a.az + Math.atan2(Math.sin(b.az - a.az), Math.cos(b.az - a.az)); S.flight = { t0: performance.now(), ms, a, b, ta: controls.target.clone(), tb: to.t }; S.dirty = true;
     }
+    /** The film's camera: between two of the views, each turned `round` degrees and `wide` times as far back. */
+    function film({ from, to, w }) {
+        const one = ([name, round, wide]) => { const q = poseOf(name), v = sph(q.p, q.t); return { t: q.t, r: v.r * wide, el: v.el, az: v.az + round * Math.PI / 180 }; }, a = one(from), b = one(to), turn = Math.atan2(Math.sin(b.az - a.az), Math.cos(b.az - a.az));
+        const r = a.r * (b.r / a.r) ** w, el = a.el + (b.el - a.el) * w, az = a.az + turn * w; S.flight = null; S.preset = null; controls.target.lerpVectors(a.t, b.t, w); camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).multiplyScalar(r).add(controls.target); controls.update(); S.dirty = true;
+    }
     controls.addEventListener('start', () => { S.flight = null; S.user = true; onUser?.(); });
     const ray = new THREE.Raycaster(), plane = new THREE.Plane(new V3(0, 1, 0), 0), at = new V3();
     canvas.addEventListener('pointermove', (e) => { if (!S.on || !onHover || e.buttons) return; const r = canvas.getBoundingClientRect(); ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }, camera); const p = ray.ray.intersectPlane(plane, at); onHover(p && Math.abs(p.x) <= H && Math.abs(p.z) <= H && S.view === 'land' ? { E: p.x, N: -p.z } : null); });
@@ -210,7 +215,7 @@ export function createToday(renderer, canvas, { map, head, photoUrl, low = false
         renderer.render(scene, camera); S.dirty = false; S.frames++;
     }
     return {
-        frame, draw, fly, apply, scene, camera, controls, uniforms: U,
+        frame, draw, fly, film, apply, scene, camera, controls, uniforms: U,
         resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; camera.aspect = w / h; frameUp(); camera.updateProjectionMatrix(); if (S.on && !S.user && S.preset && !S.flight) fly(S.preset, { instant: true }); S.dirty = true; },
         enter() { S.on = true; S.user = false; controls.enabled = true; }, leave() { S.on = false; controls.enabled = false; S.flight = null; },
         /** The filling at a time (today.js fillShare), 0–1. */

@@ -24,7 +24,7 @@ export async function loadToday(gunzip) {
 }
 
 export function createTodayView({ stage, canvas, tl, low, head, map, hooks }) {
-    const view = createToday(stage.renderer, canvas, { map, head, photoUrl: `${DATA}today-photo.webp`, low, onUser: () => {}, onHover: (p) => { S.under = p; facts(); } });
+    const view = createToday(stage.renderer, canvas, { map, head, photoUrl: `${DATA}today-photo.webp`, low, onUser: () => hooks.onUser?.(), onHover: (p) => { S.under = p; facts(); } });
     const ring = T.ringAnswer(head), along = T.grooveAlong(map, ring), lapse = T.lapseEvents(map), dive = T.drillEvents(), miss = T.compareFloor(tl);
     const S = { on: false, tab: 'land', look: 'photo', s: 0, event: null, playing: false, under: null, whole: false, photo: null, seen: { land: 1, hole: 0 } };
     const guest = { frame: (now) => view.frame(now), resize: () => view.resize(), hKm: 0 };
@@ -103,7 +103,7 @@ export function createTodayView({ stage, canvas, tl, low, head, map, hooks }) {
     function url() { const u = new URL(location.href); u.searchParams.set('today', hole() ? 'hole' : S.look === 'photo' ? '1' : S.look); history.replaceState(null, '', u); }
     let markW = 0; new ResizeObserver(() => { const w = $('chx-today-marks').clientWidth; if (S.on && w && w !== markW) { markW = w; marks(); write(); } }).observe($('chx-today-marks'));
     return {
-        clock, setTime, view, map, ring, along, miss,
+        clock, setTime, view, map, head, ring, along, miss, photoWords: (k) => T.PHOTO_WORDS[k] ?? '',
         moment() {}, setFollow() {},
         /** `then`: 'lapse' (start at the crater and let it fill), 'hole', or a way of looking at today's ground. */
         enter(then = 'lapse') { S.on = true; S.seen = { land: 1, hole: 0 }; S.look = 'photo'; stage.setGuest(guest); view.enter(); view.setLook('photo'); view.settleLook(); if (then === 'hole') { view.fly('cut', { instant: true }); tab('hole', { at: 0 }); } else { const go = then === 'lapse' && !still(); S.s = go ? 0 : 1; view.fly(go ? 'lapse' : 'photo', { instant: true }); tab('land', { at: S.s }); if (LOOKS.includes(then)) look(then); } },
@@ -112,6 +112,16 @@ export function createTodayView({ stage, canvas, tl, low, head, map, hooks }) {
         /** The whole cut, or back to the hole. */
         whole(on = !S.whole) { S.whole = on; view.setUser(false); view.fly(on ? 'cut' : 'hole', { instant: still() }); buttons(); },
         next() { const e = events().find((x) => sOf(x) > S.s + 1e-4); return e ? sOf(e) : 1; },
+        /** For the film (film-view.js): the picture alone. `pose`: { from: [view, degrees round, how wide], to, w }. */
+        film: {
+            show() { S.film = true; stage.setGuest(guest); view.enter(); view.setLook('photo'); view.settleLook(); S.filmView = null; },
+            set({ view: v, ma: at, depthM, lookAs, pose }, { instant = false, insetPx = 0 } = {}) {
+                if (v !== S.filmView) { S.filmView = v; view.setView(v); }
+                if (v === 'hole') { view.setFill(1); view.setDepth(depthM); } else view.setFill(T.fillShare(at));
+                if (view.state.look !== lookAs) view.setLook(lookAs); if (instant) view.settleLook(); view.setInset(insetPx, instant); view.film(pose);
+            },
+            draw() { view.draw(); }, hide() { if (!S.film) return; S.film = false; view.leave(); stage.setGuest(null); },
+        },
         get state() { return { on: S.on, tab: S.tab, look: S.look, s: S.s, ma: hole() ? null : ma(), depthM: hole() ? depth() : null, event: S.event, photo: S.photo, view: view.state }; },
     };
 }

@@ -28,15 +28,15 @@ const lux = (x) => (x >= 1 ? `${round2(x)} lux` : x >= 0.0005 ? `${x.toPrecision
 const kW = (w) => (w >= 9500 ? Math.round(w / 1000) : (w / 1000).toFixed(1));
 
 export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
-    const ground = createGround(stage.renderer, canvas, { low, onLook: () => { hooks.onLook(); note(); }, onWheel: (f) => S.era === 'day' && rise.wheel(f) });
+    const ground = createGround(stage.renderer, canvas, { low, onLook: () => { hooks.onLook(); if (!S.film) note(); }, onWheel: (f) => S.era === 'day' && !S.film && rise.wheel(f) });
     const sound = createSound(), cloud = W.debrisCloud(), made = new Map();
     const S = { on: false, wit: null, place: 'tanis', hour: 'evening', era: 'day', pace: 'story', t: -W.LEAD_S, event: null, playing: false, follow: true, heard: false, strips: 0 };
     let dustUsed = null;
     // up from the ground to orbit and back, at this one moment (rise.js); the stage draws whichever of the two pictures the height calls for
-    const rise = createRise({ stage, ground, canvas, now: () => ({ wit: S.era === 'day' ? S.wit : null, t: S.t, event: S.wit ? W.eventAt(S.wit, S.t) : null }), hold: () => { if (S.playing) hooks.hold(); }, onChange: (small) => { if (S.wit && S.on) write(small); },
+    const rise = createRise({ stage, ground, canvas, now: () => ({ wit: S.era === 'day' ? S.wit : null, t: S.t, event: S.wit ? W.eventAt(S.wit, S.t) : null }), hold: () => { if (S.playing) hooks.hold(); }, onChange: (small) => { if (S.wit && S.on && !S.film) write(small); },
         onStart: (on) => { S.rising = on; if (on) card(false); sound.play(S.playing || on); if (on) hear(); note(); } });
     const guest = { frame(now, again) { rise.tick(now); if (rise.fresh() || again || S.playing) ground.frame(now); }, resize: () => ground.resize(), get hKm() { return rise.hKm; } };
-    const witnessFor = (place, hour) => { if (dust() !== dustUsed) { dustUsed = dust(); made.clear(); } const key = `${place}|${hour}`; if (!made.has(key)) made.set(key, W.witness(place, { hour: W.HOURS.find((h) => h.key === hour).hour, tl, quake, dust: dustUsed, cloud })); return made.get(key); };
+    const witnessFor = (place, hour) => { if (dust() !== dustUsed) { dustUsed = dust(); made.clear(); } const key = `${place}|${hour}`; if (!made.has(key)) made.set(key, W.witness(place, { hour: typeof hour === 'number' ? hour : W.HOURS.find((h) => h.key === hour).hour, tl, quake, dust: dustUsed, cloud })); return made.get(key); };
 
     const laterFor = (place) => { const key = `${place}|years`; if (!made.has(key)) made.set(key, later(place, { tl })); return made.get(key); };
 
@@ -138,9 +138,18 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
 
     let markW = 0; new ResizeObserver(() => { const w = $('chx-stand-marks').clientWidth; if (S.on && w && w !== markW) { markW = w; marks(); write(); } }).observe($('chx-stand-marks'));
     // a hidden tab stops the clock, so it must stop the sound too
-    document.addEventListener('visibilitychange', () => { if (S.on) sound.play(S.playing && !document.hidden); });
+    document.addEventListener('visibilitychange', () => { if (S.on && !S.film) sound.play(S.playing && !document.hidden); });
+    /** The same ground, climb and sound for the film (film-view.js), with none of the words, buttons and links round them. */
+    const film = {
+        show(wit) { S.film = S.on = true; S.playing = false; S.era = wit.era === 'years' ? 'years' : 'day'; S.wit = wit; S.t = null; rise.leave(); stage.setGuest(guest); ground.enter(wit); },
+        /** `u`: how high (0 the ground); `look`: [degrees right of the crater, degrees up]. */
+        set(t, { playing, look, u = 0 }) { S.t = t; S.playing = playing; ground.setTime(t, { playing: playing && u === 0 }); ground.look(...look); if (u > 0 || rise.up) { if (!ground.now) ground.renderNow(); rise.place(u); } },
+        draw() { ground.renderNow(); }, repaint() { ground.repaint(); },
+        hide() { if (!S.film) return; S.film = S.on = S.playing = false; rise.leave(); ground.leave(); stage.setGuest(null); },
+        get now() { return ground.now; },
+    };
     const api = {
-        clock, setTime, ground, sound, witnessFor, rise,
+        clock, setTime, ground, sound, witnessFor, laterFor, rise, film,
         /** The stage behind has been put at a new time: its Sun and the rock in flight follow. */
         moment() { if (S.on && S.wit) rise.moment(); },
         enter({ place = S.place, hour = S.hour, era = 'day', ask = true } = {}) { S.on = true; stage.setGuest(guest); go(place, hour, era); card(ask); soundButton(); canvas.tabIndex = 0; note(); },

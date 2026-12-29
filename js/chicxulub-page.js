@@ -1216,7 +1216,7 @@ function renderClimate() {
 // three.js is imported dynamically so a browser without WebGL still gets the
 // rest of the page; the stage draws scene-model.js and nothing else.
 const TL = SM.timeline(FWD, { fromAzimuthDeg: O.TRAJECTORY.fromAzimuthDeg.value });
-const W = { t: -SM.APPROACH_S, playing: false, stage: null, last: 0, loopS: 70, follow: true, view: 'approach' };
+const W = { t: -SM.APPROACH_S, s: 0, playing: false, stage: null, last: 0, loopS: 70, follow: true, view: 'approach' };
 // the scene's own marks, plus ONE seismic mark (seismic.js's arrival time): the stretch between the
 // crater and the debris is already crowded, and three marks there covered "crater formed" (measured)
 const EVENTS = SM.timelineEvents(TL).concat([
@@ -1267,7 +1267,7 @@ function renderRain() {
     el.textContent = ` For this impact: ${(r.rainKg / 1e12).toFixed(2)} km³ of rain in all (${(r.steamKg / 1e12).toFixed(2)} km³ of steam and ${(r.entrainedKg / 1e12).toFixed(3)} km³ wrung out of the air mixed in), falling from about ${Math.round(r.startS / 60)} minutes to ${(r.endS / 3600).toFixed(1)} hours after impact under a cloud that grows to ${Math.round(r.endRadiusKm)} km in radius. Spread over that footprint it is ${meanMm.toFixed(0)} mm; ${Math.round(r.depthAt(50) * 1000)} mm falls 50 km out, and far more under the column itself, where the cloud is still narrow (up to ${Math.round(r.peak.rateMmH).toLocaleString('en-US')} mm an hour by this even-spread rule, a rough number). The rain arrives ${Math.round(r.peak.delayS / 60)} minutes after the steam that made it left the floor. Integrated, the plume equations put the top at ${col.topCoeff.toFixed(2)} F^¼ N^-¾ for an entrainment rate of ${SA.RAIN.alpha}, against the recalled law's 5.0.`;
 }
 function renderStageText() {
-    if (STAND || TODAY) return;                // the ground view and the crater today write their own words (chicxulub/stand.js, today-view.js)
+    if (STAND || TODAY || FILM) return;        // the film, the ground view and the crater today write their own words (chicxulub/stand.js, today-view.js)
     const ph = SW.wavePhase(W.t) ?? SM.phaseAt(TL, W.t), st = SM.impactorState(TL, W.t), fr = SM.frontsAt(W.t), sky = SM.skyAt(W.t), local = W.t <= SM.END_S;
     $('chx-stage-clock').textContent = SM.formatClock(W.t);
     $('chx-stage-phase').querySelector('b').textContent = ph.title;
@@ -1372,7 +1372,7 @@ async function setCut(on) {
 function setFollow(on) { W.follow = on; if (on) W.dustSet = false; $('chx-follow').setAttribute('aria-pressed', String(on)); if (!on) W.stage?.ride(false); if (STAND) STAND.setFollow(on); else if (on) followStory({ instant: false }); }
 /** With "Camera follows" on, the story picks the scale: approach → crater → planet. One-shot flights only. */
 function followStory({ instant = false } = {}) {
-    if (STAND || TODAY || !W.follow || !W.stage) return;
+    if (STAND || TODAY || FILM || !W.follow || !W.stage) return;
     const chapter = SM.chapterAt(W.t), want = W.cut && chapter !== 'planet' && chapter !== 'years' ? 'section' : chapter;
     if (want !== W.view) setView(want, { instant });
     W.stage.ride(want === 'approach');      // before the impact the camera falls beside the asteroid (opening.js)
@@ -1387,11 +1387,14 @@ const MAIN_CLOCK = { toTime: SM.sliderToTime, toSlider: SM.timeToSlider, startS:
 let STAND = null, standKit = null;
 // … or while they look at the crater as it is now (chicxulub/today-view.js); never both
 let TODAY = null, todayKit = null;
-const clockNow = () => STAND?.clock ?? TODAY?.clock ?? MAIN_CLOCK;
+// … or the film, which runs through all of them in one go (chicxulub/film-view.js) and has the canvas, the slider and Play to itself
+let FILM = null, filmKit = null;
+const clockNow = () => FILM?.clock ?? STAND?.clock ?? TODAY?.clock ?? MAIN_CLOCK;
 function setStageTime(t, { fromSlider = false } = {}) {
     const K = clockNow();
     W.t = Math.max(K.startS, Math.min(K.endS, t));
-    if (!fromSlider) $('chx-time').value = K.toSlider(W.t);
+    if (!fromSlider) $('chx-time').value = W.s = K.toSlider(W.t);
+    if (FILM) { if (FILM.setTime(W.t, { playing: W.playing })) W.last = 0; return; }      // (a new shot may take a moment to draw: the film waits for it)
     if (TODAY) { TODAY.setTime(W.t, { playing: W.playing }); return; }
     if (STAND) {
         STAND.setTime(W.t, { playing: W.playing });
@@ -1406,27 +1409,32 @@ function setStageTime(t, { fromSlider = false } = {}) {
 function setPlaying(on) {
     W.playing = on; W.last = 0;
     $('chx-play').textContent = on ? 'Pause' : 'Play'; $('chx-play').setAttribute('aria-pressed', String(on));
-    STAND?.play(on); TODAY?.play(on);
-    if (on) requestAnimationFrame(playTick);
+    STAND?.play(on); TODAY?.play(on); FILM?.play(on);
+    const run = (W.run = (W.run ?? 0) + 1);      // (one clock at a time, also when Pause and Play come within one frame)
+    if (on) requestAnimationFrame(function playTick(now) { if (run === W.run && playStep(now)) requestAnimationFrame(playTick); });
 }
-function playTick(now) {
-    if (!W.playing) return;
-    const K = clockNow(), dt = W.last ? Math.min(0.1, (now - W.last) / 1000) : 0; W.last = now;
-    if (K.real) { setStageTime(W.t + dt); if (W.t >= K.endS) setPlaying(false); else requestAnimationFrame(playTick); return; }
-    const s0 = Number($('chx-time').value), s = s0 + dt / K.loopS * (K.pace?.(s0) ?? 1);      // the slider's own (stretched) clock
-    if (s >= 1) { setStageTime(K.endS); setPlaying(false); return; }
-    $('chx-time').value = s; setStageTime(K.toTime(s), { fromSlider: true });
-    requestAnimationFrame(playTick);
+/** One frame of Play. Its place is kept in W.s, never read back from the slider: a range input rounds what it is given to its step, and at 60
+ *  frames a second the steps are smaller than half of that. Until 2026-12-29 it was read back, and on a smooth screen Play stood still. */
+function playStep(now) {
+    const K = clockNow(), dt = W.last ? Math.min(K.dtCap ?? 0.1, (now - W.last) / 1000) : 0; W.last = now;
+    if (K.real) { setStageTime(W.t + dt); if (W.t >= K.endS) setPlaying(false); return W.playing; }
+    const s = W.s + dt / K.loopS * (K.pace?.(W.s) ?? 1);      // the slider's own (stretched) clock
+    if (s >= 1) { setStageTime(K.endS); setPlaying(false); return false; }
+    $('chx-time').value = W.s = s; setStageTime(K.toTime(s), { fromSlider: true });
+    return true;
 }
-$('chx-time').addEventListener('input', (e) => { if (W.playing) setPlaying(false); setStageTime(clockNow().toTime(Number(e.target.value)), { fromSlider: true }); });
+$('chx-time').addEventListener('input', (e) => { if (W.playing) setPlaying(false); W.s = Number(e.target.value); setStageTime(clockNow().toTime(W.s), { fromSlider: true }); });
 $('chx-play').addEventListener('click', () => {
-    if (!W.playing && Number($('chx-time').value) >= 0.999) setStageTime(clockNow().startS);
+    if (!W.playing && W.s >= 0.999) setStageTime(clockNow().startS);
     setPlaying(!W.playing);
 });
 // ── stand there: the view from the ground at a real place ──
+const standKitWith = (createStand) => createStand({ stage: W.stage, canvas: $('chx-stage'), tl: TL, quake: quakeBundle().q, dust: () => COL.run ?? DUST0, low: W.stage.state.airQuality === 'low',
+    hooks: { onLook: () => { if (FILM) FILM.touched(); else if (W.follow) setFollow(false); }, hold: () => setPlaying(false), onMoment: (t) => W.stage.setTime(t), onPlace: (p) => { if (W.playing) setPlaying(false); W.t = -Infinity; $('chx-time').value = W.s = 0; W.stage.setYou(p); } } });
+const todayKitWith = (createTodayView, data) => createTodayView({ stage: W.stage, canvas: $('chx-stage'), tl: TL, low: W.stage.state.airQuality === 'low', ...data, hooks: { hold: () => { if (W.playing) setPlaying(false); }, seek: (s) => setStageTime(s), onUser: () => FILM?.touched() } });
 /** `ask`: show the card with the two Play buttons first. `place` / `hour`: keys of witness.js PLACES / HOURS. */
 async function setStand(on, { place, hour, era, ask = true } = {}) {
-    const b = $('chx-stand'); if (!W.stage || b.disabled || TODAY || !!STAND === on) return;
+    const b = $('chx-stand'); if (!W.stage || b.disabled || TODAY || FILM || !!STAND === on) return;
     if (W.playing) setPlaying(false);
     if (!on) {
         const kit = STAND; STAND = null; delete $('chx-watch').dataset.stand; kit.leave(); W.stage.setYou(null); b.textContent = 'Stand there'; b.setAttribute('aria-pressed', 'false');
@@ -1437,8 +1445,7 @@ async function setStand(on, { place, hour, era, ask = true } = {}) {
         const { createStand } = await import('./chicxulub/stand.js');
         await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));        // (so the button's words are on the screen first)
         W.mainT = W.t; W.mainFollow = W.follow; era ??= W.t > SM.YEARS_FROM_S ? 'years' : 'day';      // (pressed while the planet lies in the dark: down into those years, at that moment)
-        standKit ??= createStand({ stage: W.stage, canvas: $('chx-stage'), tl: TL, quake: quakeBundle().q, dust: () => COL.run ?? DUST0, low: W.stage.state.airQuality === 'low',
-            hooks: { onLook: () => { if (W.follow) setFollow(false); }, hold: () => setPlaying(false), onMoment: (t) => W.stage.setTime(t), onPlace: (p) => { if (W.playing) setPlaying(false); W.t = -Infinity; $('chx-time').value = 0; W.stage.setYou(p); } } });
+        standKit ??= standKitWith(createStand);
         $('chx-watch').dataset.stand = '1'; STAND = standKit; window.__chicxulub.stand = standKit;
         if (!W.follow) setFollow(true);
         standKit.enter({ place, hour, era, ask }); setStageTime(era === 'years' ? Math.max(standKit.clock.startS, Math.min(standKit.clock.endS, W.mainT)) : standKit.clock.startS);
@@ -1454,7 +1461,7 @@ async function setStand(on, { place, hour, era, ask = true } = {}) {
 // ── the crater today: how it was buried, how it is found, and what the drill brought up ──
 /** `then`: 'lapse' (66 million years, then today), 'ground', 'gravity', 'under' or 'hole'. */
 async function setToday(on, then = 'lapse') {
-    const b = $('chx-today'); if (!W.stage || b.disabled || STAND || !!TODAY === on) return;
+    const b = $('chx-today'); if (!W.stage || b.disabled || STAND || FILM || !!TODAY === on) return;
     if (W.playing) setPlaying(false);
     if (!on) {
         const kit = TODAY; TODAY = null; delete $('chx-watch').dataset.today; kit.leave(); b.textContent = 'The crater today'; b.setAttribute('aria-pressed', 'false');
@@ -1464,7 +1471,7 @@ async function setToday(on, then = 'lapse') {
     try {
         const { createTodayView, loadToday } = await import('./chicxulub/today-view.js'), data = todayKit ? null : await loadToday(gunzip);
         W.mainT = W.t;
-        todayKit ??= createTodayView({ stage: W.stage, canvas: $('chx-stage'), tl: TL, low: W.stage.state.airQuality === 'low', ...data, hooks: { hold: () => { if (W.playing) setPlaying(false); }, seek: (s) => setStageTime(s) } });
+        todayKit ??= todayKitWith(createTodayView, data);
         $('chx-watch').dataset.today = 'land'; TODAY = todayKit; window.__chicxulub.today = todayKit; todayKit.enter(then); b.textContent = 'Back to the impact'; b.setAttribute('aria-pressed', 'true');
         if ($('chx-clock').getBoundingClientRect().bottom > innerHeight) $('chx-theatre').scrollIntoView({ block: 'start' });
         if (then === 'lapse' && !matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(true);
@@ -1474,6 +1481,43 @@ async function setToday(on, then = 'lapse') {
     }
     b.disabled = false;
 }
+// ── the film: everything above in one go, from twenty seconds before the impact to the crater today ──
+async function setFilm(on) {
+    const b = $('chx-film'); if (!W.stage || b.disabled || !!FILM === on) return;
+    if (W.playing) setPlaying(false);
+    if (!on) {
+        const kit = FILM; FILM = null; delete $('chx-watch').dataset.film; kit.leave(); filmButton(false);
+        W.stage.setCut(W.cut); W.view = null; setStageTime(W.mainT ?? -SM.APPROACH_S); if (!W.follow) setView('approach', { instant: true }); return;
+    }
+    if (STAND) await setStand(false); if (TODAY) await setToday(false);
+    b.disabled = true; W.mainT = W.t;
+    try {
+        // each part that cannot be had is left out, and the film closes up round it
+        const missing = (what) => (e) => { console.warn(`[chicxulub] the film goes on without ${what}:`, e?.message ?? e); return null; };
+        const [view, ground, today] = await Promise.all([import('./chicxulub/film-view.js'), import('./chicxulub/stand.js').catch(missing('the ground')), todayKit ? {} : import('./chicxulub/today-view.js').then(async (m) => ({ m, data: await m.loadToday(gunzip) })).catch(missing('the crater today')), loadSection().then((r) => W.stage.setSection(r)).catch(missing('the cut'))]);
+        if (ground) try { standKit ??= standKitWith(ground.createStand); } catch (e) { missing('the ground')(e); }
+        if (today?.m) try { todayKit ??= todayKitWith(today.m.createTodayView, today.data); } catch (e) { missing('the crater today')(e); }
+        filmKit ??= view.createFilm({ stage: W.stage, canvas: $('chx-stage'), tl: TL, stand: standKit, today: todayKit, hasCut: !!W.section, low: W.stage.state.airQuality === 'low', hooks: { hold: () => { if (W.playing) setPlaying(false); } } });
+        $('chx-watch').dataset.film = '1'; FILM = filmKit; window.__chicxulub.film = filmKit; $('chx-time').value = W.s = 0; W.t = 0; filmButton(true);
+        if ($('chx-clock').getBoundingClientRect().bottom > innerHeight || $('chx-theatre').getBoundingClientRect().top < 0) $('chx-theatre').scrollIntoView({ block: 'start' });
+        b.disabled = false; await filmKit.enter();
+    } catch (err) {
+        console.warn('[chicxulub] the film did not start:', err?.message ?? err);
+        FILM = null; W.stage.setGuest(null); delete $('chx-watch').dataset.film; filmButton(false); b.querySelector('b').textContent = 'The film did not start'; setStageTime(W.mainT ?? W.t);
+    }
+    b.disabled = false;
+}
+function filmButton(on) { const u = new URL(location.href); if (on) u.searchParams.set('film', '1'); else u.searchParams.delete('film'); history.replaceState(null, '', u);
+    const b = $('chx-film'); b.setAttribute('aria-pressed', String(on)); b.querySelector('b').textContent = on ? 'Leave the film' : 'Watch the film'; b.querySelector('span').hidden = on; }
+$('chx-film').addEventListener('click', () => setFilm(!FILM)); $('chx-film-leave').addEventListener('click', () => setFilm(false));
+$('chx-film-loud').addEventListener('click', async () => { await FILM?.setSound(true); setPlaying(true); });
+$('chx-film-mute').addEventListener('click', () => { FILM?.setSound(false); setPlaying(true); });
+$('chx-film-sound').addEventListener('click', () => FILM?.setSound(!FILM.state.sound.on));
+$('chx-film-again').addEventListener('click', () => { setStageTime(0); setPlaying(true); });
+$('chx-film-stand').addEventListener('click', async () => { await setFilm(false); setStand(true, { place: 'tanis', hour: 'evening', era: 'day' }); });
+$('chx-film-under').addEventListener('click', async () => { await setFilm(false); setToday(true, 'under'); });
+$('chx-film-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !FILM) return; const go = W.playing; if (go) setPlaying(false); setStageTime(Number(b.dataset.f) + 0.001); if (go) setPlaying(true); });
+document.addEventListener('keydown', (e) => { if (e.key !== ' ' || !FILM || e.target.closest?.('button, input, summary, a, select, textarea')) return; e.preventDefault(); if (FILM.state.card !== 'start') setPlaying(!W.playing); });
 $('chx-today').addEventListener('click', () => setToday(!TODAY));
 $('chx-today-tab').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && TODAY) TODAY.tab(b.dataset.v); });
 $('chx-today-look').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && TODAY) TODAY.look(b.dataset.v); });
@@ -1500,7 +1544,7 @@ if (document.fullscreenEnabled) {
 document.addEventListener('pointerdown', (e) => { const m = $('chx-layers'); if (m.open && !m.contains(e.target)) m.open = false; });
 $('chx-layers').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('chx-layers').open = false; $('chx-layers').querySelector('summary').focus(); } });
 /** Swap the two views: what is small becomes the large one. */
-const swapViews = () => { if (STAND || TODAY || !W.stage) return; setFollow(false); setView(W.stage.overview.shows === 'planet' ? 'planet' : 'crater'); };
+const swapViews = () => { if (STAND || TODAY || FILM || !W.stage) return; setFollow(false); setView(W.stage.overview.shows === 'planet' ? 'planet' : 'crater'); };
 $('chx-over-swap').addEventListener('click', swapViews);
 // a link to something inside a fold opens the fold
 const openTo = () => { const el = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null; if (!el) return; for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; el.scrollIntoView(); };
@@ -1520,7 +1564,7 @@ async function bootStage() {
         const { q, places } = quakeBundle();
         // ?air=0 draws the stage without the sky, the haze and the emission march (the old look: the A/B); ?airq=high|low forces a rung
         const qp = new URLSearchParams(location.search), airq = qp.get('airq');
-        W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); }, onSettle: () => renderStageText(), quake: q, air: qp.get('air') !== '0', quality: airq === 'high' || airq === 'low' ? airq : null,
+        W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (FILM) FILM.touched(); else if (W.follow) setFollow(false); }, onSettle: () => renderStageText(), quake: q, air: qp.get('air') !== '0', quality: airq === 'high' || airq === 'low' ? airq : null,
             sites: places.filter((p) => p.key === 'deccan' || p.key === 'tanis').map((p) => ({ key: p.key, label: p.key === 'deccan' ? 'Deccan Traps' : 'Tanis', rKm: p.rKm, bearingDeg: p.bearingDeg })) });
         if (COL.run) W.stage.setDust(COL.run);
         W.stage.setOverview($('chx-overview'), { onChange: renderFarKey, onPress: swapViews });
@@ -1554,6 +1598,7 @@ async function bootStage() {
     followStory({ instant: true });
     window.__chicxulub.stage = W.stage; window.__chicxulub.stageReady = true;
     const stand = new URLSearchParams(location.search).get('stand');       // ?stand=tanis&hour=night, ?stand=tanis&then=years
+    if (new URLSearchParams(location.search).get('film') && W.stage) { await setFilm(true); return; }       // ?film=1
     const today = new URLSearchParams(location.search).get('today');       // ?today=1, ?today=ground, gravity, under or hole
     if (today && !stand && W.stage) await setToday(true, ['ground', 'gravity', 'under', 'hole'].includes(today) ? today : 'photo');
     if (stand && W.stage) { await setStand(true, { place: ['tanis', 'gulf', 'deccan'].includes(stand) ? stand : 'tanis', hour: ['morning', 'midday', 'evening', 'night'].find((h) => h === new URLSearchParams(location.search).get('hour')) ?? 'evening', era: new URLSearchParams(location.search).get('then') === 'years' ? 'years' : undefined }); $('chx-theatre').scrollIntoView({ block: 'start' }); }
