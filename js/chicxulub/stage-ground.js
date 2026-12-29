@@ -57,7 +57,7 @@ export const GROUND_DISPLAY = Object.freeze({
 });
 /** Where to look as the story goes on: degrees right of the crater, degrees up. One turn of the head per event; any drag stops it. */
 const LOOK = Object.freeze({ before: [0, 9], impact: [0, 9], cloud: [0, 15], fire: [0, 7], sunout: 'sun', p: [0, 8], glow: [0, 11], s: [4, 6], r: [6, 0], sky: [-6, 30], surge: [16, -7], first: [6, -8], hail: [0, 1], blast: [54, 4], sea: [0, 5], dawn: [0, 12],
-    lamp: [-14, -4], week: [22, 6], freeze: [-20, -9], year: [10, -2], glimmer: [0, 12], light: [-12, 4], sun: 'sunback', thaw: [-18, -8], six: [20, 3], green: [14, -3] });
+    lamp: [-14, -4], summer: [18, 4], coldest: [-10, 2], week: [22, 6], freeze: [-20, -9], year: [10, -2], glimmer: [0, 12], light: [-12, 4], sun: 'sunback', thaw: [-18, -8], six: [20, 3], green: [14, -3] });
 
 // ── the painted plants ──────────────────────────────────────────────────────
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -615,7 +615,7 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
         // in the dark the faint even light that is always drawn is turned well down: the lamp is what one sees by
         const floor = 1 - 0.72 * y.lamp; U.uNightSky.value.set(...GROUND_DISPLAY.nightSky).multiplyScalar(floor * (1 - 0.5 * y.lamp)); U.uFloorE.value.set(...GROUND_DISPLAY.nightGround).multiplyScalar(floor);
         // what falls: thin snow and soot while it is freezing, ash-grey (the amount is drawn)
-        S.flakes = y.yr < 5 ? 0.10 + 0.45 * y.snow * (1 - ramp(0.5, 0.95, y.light)) : 0; U.uLen.value = 1 / 22;
+        S.flakes = y.yr < 7 ? 0.10 + 0.45 * y.snow * (1 - ramp(0.5, 0.95, y.light)) : 0; U.uLen.value = 1 / 22;
     }
     const ramp = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
     const clampPitch = (p) => Math.max(-55, Math.min(88, p));

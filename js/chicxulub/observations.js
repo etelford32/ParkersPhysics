@@ -41,6 +41,7 @@ export const PAPERS = Object.freeze({
     kaiho2016: row({ cite: 'Kaiho et al. 2016, Sci. Rep. 6', url: 'https://doi.org/10.1038/srep28427' }),
     lowery2018: row({ cite: 'Lowery et al. 2018, Nature 558', url: 'https://doi.org/10.1038/s41586-018-0163-6' }),
     nesvorny2021: row({ cite: 'Nesvorný, Bottke & Marchi 2021, Icarus (arXiv copy)', url: 'https://arxiv.org/abs/2107.03458' }),
+    tabor2019: row({ cite: 'Tabor et al. 2019, the soot run\'s output (PANGAEA)', url: 'https://doi.org/10.1594/PANGAEA.909529' }),
     morgan2022: row({ cite: 'Morgan et al. 2022, Nat. Rev. Earth Environ. 3, 338 (accepted copy)', url: 'https://doi.org/10.1038/s43017-022-00283-y' }),
     rodiouchkina2025: row({ cite: 'Rodiouchkina et al. 2025, Nat. Commun. 16', url: 'https://doi.org/10.1038/s41467-024-55145-6' }),
     wilf2023: row({ cite: 'Wilf et al. 2023, Cambridge Prisms: Extinction 1', url: 'https://doi.org/10.1017/ext.2023.13' }),
@@ -300,7 +301,7 @@ export const VOLATILES = Object.freeze({
 export const CLIMATE_TARGETS = Object.freeze([
     row({ id: 'soot', agent: 'soot', massTg: 15000, peakCoolingK: 16, darkYears: 2,
           source: 'Bardeen et al. 2017 PNAS: −16 °C global mean; sunlight below 1 % for almost 2 yr',
-          verified: 'search', note: 'The same team\'s soot run in Morgan et al. 2022 (read) is −15.95 °C in its coldest year, the third; the text there has photosynthesis stopped for more than a year, more than 20 °C of cooling on land, and 10–15 years to come back.' }),
+          verified: 'search', note: 'The same team\'s soot run (its own output, read): −15.7 °C in its coldest year, the third; under 1 % of sunlight for 20 months; land 27 °C colder, sea 12.' }),
     row({ id: 'dust', agent: 'fine silicate dust', massTg: null, peakCoolingK: 15, darkYears: 2,
           source: 'Senel et al. 2023: up to −15 °C; photosynthesis shut down for almost 2 yr; dust lingers ~15 yr',
           verified: 'search', note: 'Cooling and duration confirmed; the injected mass is not, so the box is not run for it.' }),
@@ -342,7 +343,7 @@ export const LIFE_RECORD = Object.freeze([
 
 /** What opening the papers changed (2026-12-27), for the page's list. The test never fitted (Tanis) is worked out on the page. */
 export const CORRECTIONS = Object.freeze([
-    { id: 'recovery', readIn: 'morgan2022', text: 'The recovery: this page was still 13 °C cold ten years on. Published soot runs are within 2 °C by then. Land and sea now cool and warm apart, and the page follows the published run.' },
+    { id: 'recovery', readIn: 'tabor2019', text: 'The recovery: this page was still 13 °C cold ten years on. It now uses the output of a published soot run, land and sea apart, which is within 2 °C by then. In that run the light comes back slowly, too: a tenth of it after three years, half after nearly six.' },
     { id: 'sulfur', readIn: 'rodiouchkina2025', text: 'Sulfur: about five times less than this table said. Rocks from five places give 67 ± 39 billion tonnes; the 325 came from a simulation. Climate models that used 325 probably made the first years too cold, though cooling does not fall in step with sulfur.' },
     { id: 'sulfate-run', readIn: 'gulick2019', text: 'The −26 °C sulfate result stood beside the wrong amount: that model was given 100 billion tonnes of sulfur, not 325.' },
     { id: 'iridium', readIn: 'goderis2021', text: 'The iridium figure, 55 ± 3, is Donaldson and Hildebrand\'s of 2001. This table had credited the paper that quotes it.' },

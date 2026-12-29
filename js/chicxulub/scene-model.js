@@ -828,8 +828,8 @@ let _climate = null;
 /**
  * The dark years (after.js): when the page's marks fall. Night falls place by
  * place as the cloud of dust and soot closes over (the debris front, hours),
- * and lifts as the published models say (two years), and the temperature is
- * the two boxes held to the published soot run.
+ * and lifts as the published soot run has it (20 months under 1 %, half back
+ * after 5.7 years); the temperature is that run's too, land and sea apart.
  * (Until 2026-12-29 this was soot alone, spreading for weeks, over ONE box of
  * ocean: dark from day 23, when the same page had already put out the Sun over
  * most of the planet, and still 13 °C cold after ten years.)
@@ -933,9 +933,9 @@ function yearsPhase(t, c, sky, pct) {
     if (yr < 0.25) return { id: 'freeze', title: 'The land freezes first',
         text: `No sunlight reaches the ground. Land has almost no heat of its own: it is already ${deg(sky.landK)} colder, and about ${ice} % of it is frozen. The sea has barely noticed: ${deg(sky.seaK)}.` };
     if (t < c.darkEndS) return { id: 'darkness', title: 'Frozen in the dark',
-        text: `Too dark for plants to grow, for about two years in the published models. The land is ${deg(sky.landK)} colder and ${ice >= 95 ? 'nearly all of it is' : `about ${ice} % of it is`} frozen. The sea, ${deg(sky.seaK)} colder, stays open away from the poles.` };
-    if (t < c.halfLightS * 1.12) return { id: 'light', title: 'The light comes back',
-        text: `${t < c.halfLightS ? `Only ${pct(sky.light)} % of normal sunlight, but enough for something to grow.` : `${pct(sky.light)} % of normal sunlight.`} ${yr < c.run.coldestYr + 0.15 ? 'These are the coldest months: the sea is still losing heat.' : 'The land warms at once. The sea, stirred cold to a depth of hundreds of metres, follows slowly.'} Land ${deg(sky.landK)} colder than before, sea ${deg(sky.seaK)}.` };
+        text: `Too dark for plants to grow, for ${Math.round(c.run.lightYr * 12)} months in the published run. The land is ${deg(sky.landK)} colder and ${ice >= 95 ? 'nearly all of it is' : `about ${ice} % of it is`} frozen. The sea, ${deg(sky.seaK)} colder, stays open away from the poles.` };
+    if (t < c.run.clearYr * YEAR_S) return { id: 'light', title: 'The light comes back',
+        text: `${t < c.halfLightS ? `Slowly: ${pct(sky.light)} % of normal, enough for something to grow.` : `${pct(sky.light)} % of normal, and the last of the soot is going.`} ${yr < c.run.coldestYr + 0.35 ? 'It is still getting colder, or as cold as it will get.' : 'The land warms with the light. The sea was chilled to a great depth and follows slowly.'} Land ${deg(sky.landK)} colder than before, sea ${deg(sky.seaK)}.` };
     if (t < c.nearlyS) return { id: 'thaw', title: 'The thaw',
         text: `The sky is ${sky.light > 0.97 ? 'clear' : 'clearing'}. The land is still ${deg(sky.landK)} colder than before and the sea ${deg(sky.seaK)}; about ${ice} % of the land is frozen.` };
     return { id: 'after', title: 'Warm again, not the same',

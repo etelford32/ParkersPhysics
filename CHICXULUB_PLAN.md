@@ -15,7 +15,7 @@
 | 3-D stage, one clock T−20 s → T+30 yr, planet view with four fronts | built — software-rendered only |
 | The opening beside the asteroid, and the tsunami round the crater as one breaking front (§AH) | built |
 | How the hole opens and falls in: the published iSALE-3D runs of Collins et al. 2020, read frame by frame, with the rock in section | built 2026-12-27 (§Z) — replaces the sketch |
-| Climate: land and sea apart, held to a published soot run, with two results held out (§AI) | built 2026-12-29 — replaces the one-reservoir box; the recovery is fitted, not predicted |
+| Climate: the output of a published soot run, by latitude, land and sea apart (§AI) | built 2026-12-29 — replaces the one-reservoir box; one run, one amount of soot |
 | The years after on the planet and from the ground (§AI) | built — software-rendered only |
 | Earthquake (`seismic.js`): PREM arrival times, surface-wave ground motion and dynamic stress, antipodal focus, ripple on the stage | built 2026-12-14 — order of magnitude, coefficients from memory |
 | Volcanism (`volcanism.js`): where the Deccan was, how hard it shook, the energy budget, three readings | built 2026-12-14 — interpretive; Deccan numbers from memory |
@@ -33,8 +33,8 @@ with 5–20 % of its iridium in the global layer.
    inner rim (outer ring −2.5σ), resting on two sections.
 4. **The trajectory uses today's geography**: site latitude, obliquity, and
    present-day distances to every ejecta site.
-5. **The climate is two boxes of heat fitted to one published soot run** (§AI):
-   yearly means, no seasons, rain or carbon cycle, and one amount of soot.
+5. **The climate is one published soot run** (§AI): 15,000 Tg, which other evidence
+   puts lower; yearly means by latitude, no carbon cycle.
 6. The collapse is no longer a sketch (§Z), but it is one slice per angle at one
    speed, and the whole stage has never been seen on a GPU.
 
@@ -297,40 +297,41 @@ camera stood, because the dust's shadow was taken at the camera and the exposure
 **Asked for:** "Start plan 2" of the review along the clock: see through the dust to the light and cold on the ground, stand at Tanis after a week, a
 year and at the first returning sunlight, and let land and sea cool separately so that the recovery matches the published models.
 
-**What was wrong, measured.** (1) The page was 13 °C cold ten years on and 7.5 °C after 29; Morgan et al. 2022 (read in full; the
-accepted copy is at par.nsf.gov) has soot runs near normal in 10–15 years. The old box misses that team's yearly curve by 9.1 °C a year.
-(2) The page had two darknesses: the ground went dark with the debris front, the readout and the strip on day 23. (3) From twelve hours to a
-year Play showed the same tan ball.
+**What was wrong, measured.** (1) The page was 13 °C cold ten years on; the published soot run is within 2. (2) The page had two darknesses: the ground
+went dark with the debris front, the readout and the strip on day 23. (3) From twelve hours to a year Play showed the same tan ball.
 
-**Built.**
-- `scripts/build-chicxulub-climate-runs.py` → `climate-runs-data.js`: Fig. 4a of that review is vector art, so its eight global curves are read off the
-  drawing, one vertex a year; 4b,c (Brugger et al. 2021's maps, before and in the coldest year) are read by colour onto 24 × 16 cells.
-- `js/chicxulub/after.js` (PURE): two boxes of heat, land (0.3 W yr m⁻² K⁻¹) and 50 m of sea over 438 m that mix when the top is chilled, exchanging
-  heat. All sunlight goes for the published two years. Fitted to the soot run's years 1–15 (0.77 °C a year) and to the study's land and sea
-  numbers (−28 and −11, seen in search results; ours −29 and −13). Spread over latitude by the pattern of the maps.
+**Built twice on the same day.** The first version (f27c5aa) fitted two boxes of heat, land and sea, to the soot run's yearly curve as printed in Morgan
+et al. 2022, on a made-up law for the light: dark for "almost two years", then clearing with an even fall-out. Its temperatures were within a degree. When the owner
+allowed PANGAEA, the run's own output showed the LIGHT to be wrong: 69 % back after three years, where the run has 11. So the boxes went and the run
+itself is used.
+- `scripts/build-chicxulub-soot-run.py` → `soot-run-data.js` (20 KB): Tabor et al. 2019, PANGAEA.909529, CC BY 4.0, CESM/WACCM, 15,000 Tg of soot, monthly for
+  20 years. Kept: sunlight at the ground by month (planet's mean), temperature by 24 belts of latitude, land and sea apart, before and at 78 moments.
+  The files have no land mask; land is where the skin cools by more than 13 °C in its first lit season without light (27 % of the planet).
+- `js/chicxulub/after.js` (PURE): that, joined into curves. Nothing fitted. `climate-runs-data.js` (eight runs off the review's figure) stays for the spread.
+- The planet: newly frozen ground white, dead green brown, the dust left out of the picture by the story until the sky clears and by a button at any time (the stage says
+  so, and how much light there really is). The snow line comes south for 2.7 years and goes back; most of the tropics never freeze. Seen from over the North Atlantic.
+- `js/chicxulub/later.js` (PURE): Stand there, from the second day to the twelfth year, at the same three places. At Tanis the river freezes after two months, the summer does
+  not come, noon is twilight after half a year, the coldest time is 2.7 years in at −21 °C, the ice goes out after 5.4 years and the Sun is back in the sixth.
 - One light for the whole page: `clearing(yr)`, reached at each place when the debris front closes over it (the whole planet after 24 h).
-- The planet: newly frozen ground white, dead green brown, the dust left out of the picture for the first year of the story and by a button at any
-  time (the stage says so while it is); the camera moves to where most of the land is; two captions for the dark, four for the way back.
-- `js/chicxulub/later.js` (PURE): Stand there, from the second day to the twelfth year, at the same three places. The river at Tanis freezes after
-  15 days and opens after 4.0 years; the Gulf shore never freezes; the first glimmer (1 lux at noon) comes after 20 months.
-- Step 4 compares the page with the published curves, all eight of them, in a chart and a table.
 
-**Checks nothing was fitted to.** The same team's dust run: five months of darkness, set by its first year, then −1.8 −1.3 −0.9 −0.7 against the
-published −2.3 −1.2 −0.8 −0.6. Another team's maps cool land 2.0 times as much as sea; here 2.2. **The recovery is not one of them**: boxes that fit
-only the first four years miss the next eight by 0.5 to 3.7 °C. It is fitted, and the page says so.
+**Checks.** The run's yearly means against the same run read off the figure: 0.27 °C (the nearest of the other seven runs is 1.4 away). Land 27 °C and sea 12 °C colder, against
+28 and 11 as the press gave that study's. Land cools 2.2 times as much as sea; 1.9 in another team's maps. **Against the ground itself:** the page's surface sea at 35° N against the
+6–7 °C measured off Texas and New Jersey (the table in Step 4).
+
+**The first half year.** The run starts in January. In the far north its first weeks are WARMER than a usual January (heated upper air shining down on a polar winter: +6 °C at Tanis's
+latitude). The event was in the northern spring (fossil fish), so for six months the pace of cooling is taken from the tropics, where the starting month hardly matters. The run's own
+months are used in words only: the first July at Tanis's latitude averages −4 °C, where it used to be 25.
 
 **Invented, and listed on the page.** How deep and patchy the snow lies, how leaves brown and fall, dead wood, the lamp, when and how thickly the
-ferns come. **Left out:** seasons and hours (always noon at the equinox; yearly means), whether the river ran with 70–80 % less rain, burnt forests.
+ferns come. **Left out:** seasons and hours in the picture (always noon at the equinox), whether the river ran with 70–80 % less rain, burnt forests, inland against coast.
 
-**Found on the way.** (1) `max(our dust, the published light)` let daylight back in early, because this page's dust alone falls faster than soot. (2) A
-constant haze greyed the sky in the eleventh year. (3) Leaves punched out of the living trees' pictures left bare posts: the dead trees are
-painted as their own set, limbs and all.
+**Found on the way.** (1) A sentence in a review ("below 1 % for almost two years") says nothing about how the light comes back; only the run does. (2) A constant haze greyed the sky in the
+eleventh year. (3) Leaves punched out of the living trees' pictures left bare posts: the dead trees are painted as their own set, limbs and all.
 
 **Speed** (no graphics card, 640 × 360): the crater, region and planet views and the ground view within 3 % of before; the planet with the dust left out is as fast.
 
-**Not done.** No rise to orbit from the years (the climb hands over to a planet drawn for one Sun and one hour). The tabulated output of the soot
-runs (Tabor et al., PANGAEA) would replace curves and maps read off a figure and give rain and seasons; the site is not reachable from here. No
-sulfate or dust choice for the reader. Never seen on a real graphics card.
+**Not done.** No rise to orbit from the years (the climb hands over to a planet drawn for one Sun and one hour). The same archive holds the dust and sulfur runs, rain, and every month on a grid:
+a choice of scenario, real seasons at each place, and maps instead of belts are all possible now. The run assumes 15,000 Tg of soot; Kaiho et al. 2016 have 500–2,600. Never seen on a real graphics card.
 
 ### AH. The opening, and the tsunami round the crater — *built 2026-12-29*
 

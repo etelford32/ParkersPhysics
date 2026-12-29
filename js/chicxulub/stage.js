@@ -1101,7 +1101,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         region: { pos: [-140, 560, 760], target: [0, 0, 20] },
         planet: { globe: true },                                      // the whole globe, whatever the shape of the picture (globePose)
         // the years after: the same globe from over the Atlantic, where most of the land is, at noon there (over years it is noon everywhere)
-        years: { globe: true, from: { az: 62, el: 47 }, sun: [0.42, 0.72, 0.62] },
+        years: { globe: true, from: { az: 118, el: 47 }, sun: [0.38, 0.90, -0.10] },
     };
     /** Where to stand to see the whole globe: `az`, `el` (deg) round its centre, the crater at the top. `fill`: the globe's share of the picture's narrower side. */
     function globePose(cam, { az = -23, el = 54, fill = 0.86, lift = 0 } = {}) {

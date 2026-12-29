@@ -426,7 +426,7 @@ section('9. the 3-D scene kernel');
     ok(share(0, 900) > 0.15 && share(900, 2 * 86400) > 0.15 && share(2 * 86400, SM.LONG_END_S) > 0.2, `seconds, hours and years each get room (${[share(0, 900), share(900, 172800), share(172800, SM.LONG_END_S)].map((x) => (x * 100).toFixed(0) + ' %').join(' / ')})`);
     ok(SM.chapterAt(-3) === 'approach' && SM.chapterAt(60) === 'crater' && SM.chapterAt(600) === 'crater' && SM.chapterAt(SM.END_S) === 'region' && SM.chapterAt(3600) === 'planet', 'chapters: approach → crater → the sea round it, for the wave → planet');
     const cl = SM.climateTrack();
-    const ids = [-15, -3, tl.contactS / 2, 30, 200, 800, 3600, 20 * 3600, 10 * 86400, SM.YEAR_S, 2.5 * SM.YEAR_S, 5 * SM.YEAR_S, 15 * SM.YEAR_S].map((t) => SM.phaseAt(tl, t).id);
+    const ids = [-15, -3, tl.contactS / 2, 30, 200, 800, 3600, 20 * 3600, 10 * 86400, SM.YEAR_S, 2.5 * SM.YEAR_S, 8 * SM.YEAR_S, 15 * SM.YEAR_S].map((t) => SM.phaseAt(tl, t).id);
     ok(ids.join() === SM.PHASES.join(), `phases in order: ${ids.join(' → ')}`);
     ok(SM.formatClock(-12.34) === 'T−12 s' && SM.formatClock(3.21) === 'T+3.2 s' && SM.formatClock(230) === 'T+3 min 50 s' && SM.formatClock(30000) === 'T+8 h 20 min' && SM.formatClock(5e6) === 'T+58 days' && SM.formatClock(1.2e8) === 'T+3.8 years', 'clock text from seconds to years');
 
@@ -443,11 +443,11 @@ section('9. the 3-D scene kernel');
     ok(rel(SM.landingRadiusKm(SM.frontArrivalS('debris', SM.DEBRIS_MOST_KM)), SM.DEBRIS_MOST_KM) < 1e-3, 'debris mark is the exact flight time to 90 % of the way');
 
     // the sky: anchored on the published darkness, cooling to the published depth
-    ok(SM.skyAt(-5).light === 1 && SM.skyAt(-5).tempK === 0 && near(1 - SM.skyAt(3600).light, SM.underCloud(3600), 1e-9) && SM.underCloud(3600) > 0.3 && SM.underCloud(3600) < 0.7, `clear before impact; an hour after, dark under the cloud that covers ${(100 * SM.underCloud(3600)).toFixed(0)} % of the planet`);
-    ok(cl.darkStartS > 10 * 3600 && cl.darkStartS < 2 * 86400 && near(cl.darkEndS / SM.YEAR_S, 2, 0.05), `dark from day ${(cl.darkStartS / 86400).toFixed(0)} to year ${(cl.darkEndS / SM.YEAR_S).toFixed(1)}`);
-    ok(SM.skyAt((cl.darkStartS + cl.darkEndS) / 2).light < M.DARK_THRESHOLD && SM.skyAt(cl.darkEndS * 1.6).light > 0.5, 'below the photosynthesis threshold inside that window, bright after it');
+    ok(SM.skyAt(-5).light === 1 && SM.skyAt(-5).tempK === 0 && near(1 - SM.skyAt(3600).light, SM.underCloud(3600), 1e-6) && SM.underCloud(3600) > 0.3 && SM.underCloud(3600) < 0.7, `clear before impact; an hour after, dark under the cloud that covers ${(100 * SM.underCloud(3600)).toFixed(0)} % of the planet`);
+    ok(cl.darkStartS > 10 * 3600 && cl.darkStartS < 2 * 86400 && near(cl.darkEndS / SM.YEAR_S, 1.63, 0.05), `dark from day ${(cl.darkStartS / 86400).toFixed(0)} to year ${(cl.darkEndS / SM.YEAR_S).toFixed(1)}`);
+    ok(SM.skyAt((cl.darkStartS + cl.darkEndS) / 2).light < M.DARK_THRESHOLD && SM.skyAt(cl.darkEndS * 1.6).light > 3 * M.DARK_THRESHOLD && SM.skyAt(cl.darkEndS * 4).light > 0.95, 'below the photosynthesis threshold inside that window, coming back slowly after it, and whole by year 6.5');
     ok(near(cl.coldestK, cl.targetCoolingK, 0.3) && near(SM.skyAt(cl.coldestS).tempK, -cl.coldestK, 0.05) && cl.coldestS > cl.darkEndS, `coldest (−${cl.coldestK.toFixed(1)} K) after the first light returns`);
-    ok(Math.abs(SM.skyAt(SM.LONG_END_S).tempK) < 0.1 && near(cl.nearlyS / SM.YEAR_S, 9.6, 0.5) && near(cl.recoveredS / SM.YEAR_S, 11.7, 0.7), `and back: within 2 °C after ${(cl.nearlyS / SM.YEAR_S).toFixed(1)} yr, 1 °C after ${(cl.recoveredS / SM.YEAR_S).toFixed(1)} (after.js; its own gate is chicxulub-after.mjs)`);
+    ok(Math.abs(SM.skyAt(SM.LONG_END_S).tempK) < 0.1 && near(cl.nearlyS / SM.YEAR_S, 9.6, 0.5) && near(cl.recoveredS / SM.YEAR_S, 12, 0.7), `and back: within 2 °C after ${(cl.nearlyS / SM.YEAR_S).toFixed(1)} yr, 1 °C after ${(cl.recoveredS / SM.YEAR_S).toFixed(1)} (after.js; its own gate is chicxulub-after.mjs)`);
     {   // the two-layer box: same cold, exact heat budget, and (measured) still no recovery
         const soot = O.CLIMATE_TARGETS.find((c) => c.id === 'soot');
         const tau0 = M.opticalDepth(soot.massTg, soot.agent), lifetimeYr = M.lifetimeFromDarkness(tau0, soot.darkYears);

@@ -17,9 +17,10 @@
 #                   every shape of screen) and the tsunami round the crater:
 #                   one front, its speed against the exact law for a breaking
 #                   wave, where the foam is made and where it goes.
-#   chicxulub-after.mjs  the years after: land and sea cooling apart, held to a
-#                   published soot run, two results held out; the same places
-#                   from the ground, later.
+#   chicxulub-after.mjs  the years after: a published soot run's own output (light by
+#                   month, land and sea by latitude) against the same run off a
+#                   review's figure; the two models it replaced as controls; the
+#                   same places from the ground, later.
 #   chicxulub-globe.mjs  the planet of 66 Ma the stage draws: one map for the land
 #                   and the wave, its frame, the places, the labels (each with
 #                   the bug it replaced as the control).
@@ -67,6 +68,7 @@ on:
       - 'tests/chicxulub-ascent.mjs'
       - 'tests/chicxulub-wave.mjs'
       - 'tests/chicxulub-after.mjs'
+      - 'scripts/build-chicxulub-soot-run.py'      # (needs PANGAEA's files: --check is run by hand)
       - 'scripts/build-chicxulub-climate-runs.py'  # (needs the paper's PDF: --check is run by hand)
       - 'tests/chicxulub-globe.mjs'
       - 'tests/chicxulub-light.mjs'

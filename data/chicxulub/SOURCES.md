@@ -48,16 +48,21 @@ search-confirmed; its width in the fit (a factor of 2.5) was left alone on purpo
 
 `scripts/chicxulub-report.mjs` prints the reconstruction; `node tests/chicxulub.mjs` gates the table (§1).
 
-## Read off a figure: the years after (2026-12-29)
+## The years after: one run's own output, and eight off a figure (2026-12-29)
 
-Morgan et al. 2022, *The Chicxulub impact and its environmental consequences*, Nature Reviews Earth & Environment 3, 338–354,
-doi 10.1038/s43017-022-00283-y, read in full from the accepted copy on par.nsf.gov (purl 10349743; sha-pinned in the baker).
-`js/chicxulub/climate-runs-data.js` is derived from its Fig. 4 by `scripts/build-chicxulub-climate-runs.py --pdf <file> [--check]`:
-4a's eight curves of global temperature change (Tabor et al. 2020 and Senel et al. 2021, each with soot, sulfate and dust;
-two of Brugger et al. 2021; vector art with one vertex a year) and 4b,c, Brugger et al. 2021's surface temperature before the impact and in the coldest year (colour
-bands, so ± half a band; that paper is CC BY 4.0, keep the credit). The numbers are readings of a drawing, not the
-runs' own output, which is on PANGAEA (doi 10.1594/PANGAEA.909529) and could not be reached.
-The land and sea cooling of the soot run, −28 and −11 °C, were seen in search results only.
+**Tabor et al. 2019**, *Simulations of the Impact Winter at the Cretaceous-Paleogene Boundary*, PANGAEA, doi 10.1594/PANGAEA.909529, **CC BY 4.0** (keep the
+credit): the output behind Tabor et al. 2020, GRL 47, e60121. `cntl_mon_30yr.nc.gz` and `soot_mon_20yr.nc.gz` (sha-pinned, not committed), reduced to
+`js/chicxulub/soot-run-data.js` by `scripts/build-chicxulub-soot-run.py --dir <dir> [--check]`. **Changes made**: sunlight at the ground averaged over the planet and divided by the
+same month's before; air temperature averaged over 24 belts of latitude, land and sea apart (a mask of our own: how fast the skin cools without light), over a year around each moment;
+the first six months' pace from the tropics (the run starts in January). The big file is on tape: the server answers "please wait" for some minutes.
+
+**Morgan et al. 2022**, *The Chicxulub impact and its environmental consequences*, Nature Reviews Earth & Environment 3, 338–354, doi 10.1038/s43017-022-00283-y, read in full from
+the accepted copy (par.nsf.gov, purl 10349743; sha-pinned). `js/chicxulub/climate-runs-data.js` is read off its Fig. 4 by `scripts/build-chicxulub-climate-runs.py --pdf <file> [--check]`: 4a's
+eight curves (Tabor et al. 2020 and Senel et al. 2021, each with soot, sulfate and dust; two of Brugger et al. 2021; vector art, one vertex a year), and 4b,c, Brugger et al. 2021's
+temperature before the impact and in the coldest year (colour bands; CC BY 4.0). The land and sea cooling of the soot study as the press gave it, 28 and 11 °C, was seen in search results; the run's own
+output gives 27 and 12.
+
+Bardeen et al. 2017's own PDF (opensky.ucar.edu) is behind a check for human readers and was not fetched.
 
 ## Read from the source: the crater's opening and collapse (2026-12-27)
 

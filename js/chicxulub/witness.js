@@ -528,7 +528,7 @@ export function witness(placeKey, { hour = 12, tl, quake, dust, cloud = debrisCl
     // the first morning that should have come
     let dawnS = null; for (let t = 600; t < 30 * 3600; t += 120) if (sunAt(place, hour, t).altDeg > 6 && sunAt(place, hour, t - 120).altDeg <= 6) { dawnS = t; break; }
     const lastE = ev.reduce((m, e) => Math.max(m, e.t), 0);
-    add(dawnS, 'dawn', 'no morning', 'Morning does not come', `The Sun has been up for half an hour, above the dust. None of it gets down here. In the published models it stays too dark for any plant to grow for about two years.`, 'our dust model; the two years are published');
+    add(dawnS, 'dawn', 'no morning', 'Morning does not come', `The Sun has been up for half an hour, above the dust. None of it gets down here. In the published climate run this page uses, it stays too dark for any plant to grow for 20 months.`, 'our dust model; the 20 months are the run\'s');
     ev.sort((a, b) => a.t - b.t);
     const endS = 1.04 * Math.max(lastE, dawnS ?? 0) + 600;
     return { place, hour, w, pulse, beads, blast, events: ev, at, sample, beam, cloud, sun0, sunUp: up, riseS, sunGoneS, sunHalfS: half, glowS, endS, clock: standClock(ev, endS), peakHeat, sunShare: (t) => beam(t).left };
