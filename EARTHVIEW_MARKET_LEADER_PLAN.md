@@ -156,7 +156,7 @@ The ladder in `CLIMALYTIX_PLAN.md` §18, in this order because each step pays fo
 
 | Step | Why here | Size |
 |---|---|---|
-| 1.1 global 0.25° fields | every layer improves at once; data is already ours | 1–2 weeks |
+| 1.1 global 0.25° fields (**built 2026-12-29**, `EARTHVIEW_VISUALS_PLAN.md` Step 6) | every layer improves at once; data is already ours | 1–2 weeks |
 | 3.1 score raw models at stations | every accuracy claim needs it | days |
 | 2.2 + 2.1 finer mosaic, low cloud | the planet people see first | 1–2 weeks |
 | 3.2 station correction | first forecast that is better than the source | 1–2 weeks |

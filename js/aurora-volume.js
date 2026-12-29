@@ -53,7 +53,7 @@ export const AURORA_VOLUME_VERT = /* glsl */`varying vec3 vW; void main() { vec4
 export const AURORA_VOLUME_FRAG = (steps) => /* glsl */`
 precision highp float;
 ${GEO_GLSL}
-uniform float u_kp, u_time, u_enabled, u_bz_south, u_ovation_on, u_lift;
+uniform float u_kp, u_time, u_enabled, u_bz_south, u_ovation_on, u_lift, u_aurora_power;
 uniform vec3 u_sun_dir, u_mag_pole;
 uniform sampler2D u_ovation;
 uniform mat3 u_to_local;                 // world direction → the globe's own frame
@@ -64,7 +64,7 @@ float vn(vec2 p) { vec2 i = floor(p), g = fract(p); g = g * g * (3.0 - 2.0 * g);
 // The old Kp ring, for a dead feed or another day.
 float ring(float absLat) {
     float k = max(u_kp, 1.5) + clamp(u_bz_south, 0.0, 1.0) * 1.8, d = absLat - max(52.0, 72.0 - k * 1.888889);
-    return smoothstep(-(3.0 + k * 0.55), 0.0, d) * (1.0 - smoothstep(0.0, 6.0 + k * 1.1, d)) * smoothstep(1.5, 3.0, k) * mix(0.30, 1.0, smoothstep(0.0, 2.0, u_kp)) * 0.7;
+    return smoothstep(-(3.0 + k * 0.55), 0.0, d) * (1.0 - smoothstep(0.0, 6.0 + k * 1.1, d)) * smoothstep(1.5, 3.0, k) * mix(0.30, 1.0, smoothstep(0.0, 2.0, u_kp)) * 0.5 * (1.0 + u_aurora_power);   // NOAA's map carries the storm itself; the ring needs the reported power
 }
 const float RE = 6371.0;
 float km(float r) { return (r - 1.0 - u_lift) * RE; }

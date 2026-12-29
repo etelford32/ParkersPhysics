@@ -297,6 +297,36 @@ Terrain and ground imagery are in `EARTHVIEW_TERRAIN_ZOOM_PLAN.md`.
 
 ### Step 6 — weather layers worth looking at (2–3 weeks)
 
+**Built 2026-12-29.** Software renderer; real GFS data of 28 December, real satellite cloud and rain.
+
+| | Before | Now |
+|---|---|---|
+| Forecast grid behind temperature, wind, rain, pressure, model cloud | 5° (about 550 km) | 0.25° (28 km); 0.5° on phones |
+| Pressure | one-pixel coloured lines on a 1° picture, no numbers, two marks on one trough, no low above 1006 hPa | even lines every 4 hPa, numbered, one H or L a system |
+| Wind trails in view, 400 km against 3,000 km up (gate) | under 0.4 as many | the same, within 25 % |
+| Rain | faint wash over the globe | its own colours, one scale for forecast and satellite |
+| Aurora from the side | flat green shell | about 240 km tall: green foot, red top |
+
+- **6.1** The forecast run we already collect twice a day is now also stored as whole-globe files, one per quantity and
+  3-hour step (`scripts/climalytix_ingest/globe.py`), served by `/api/climalytix/globe`. Only what a switched-on layer
+  needs is loaded: about 0.45 MB a file, two files a quantity for the moment on the clock (0.15 MB on phones). **It appears
+  once the collection has run with this code**; until then, or if a file is missing, the page shows the 5° frame and the
+  legend names what is drawn. `?globefield=0` is the old frame.
+- **6.2** `js/pressure-lines.js`. Smoothing is 70 km everywhere (it was a number of cells, so four times narrower across at
+  75° N). A mark needs to stand 3 hPa clear of its surroundings. About 0.4 s in the background worker. `?isobars=old`.
+- **6.3** `js/wind-gpu.js`. Trails are born at random points of the screen, so they are even by construction, and move at one
+  pace at every zoom: colour is the speed, and the page says so. `?wind=cpu`.
+- **6.4** Forecast rain and NASA's half-hourly satellite rain (IMERG) are two choices under Colour. NASA's was 5 hours old on
+  28 December; its time and age are in the tooltip. If NASA is down nothing is drawn.
+- **6.5** `js/aurora-volume.js`. NOAA's map sets where and how strong; the folds and the heights of the colours are a display,
+  from memory. `?aurora=shell`.
+- **Found on the way:** with background workers off, pressure lines stopped after the first picture. Zooming out left the
+  wind trails bunched in the middle for a few seconds. Both fixed and gated.
+- **Still wrong:** two wind levels at once crowd a bright sky. The aurora costs a software renderer up to five times a plain
+  frame when it fills the view; never timed on a graphics card. Cloud edges still show square steps near some coasts.
+
+![The new layers](docs/earthview-visuals/after-step-6-2026-12-29.jpg)
+
 | | Do |
 |---|---|
 | 6.1 | **The globe reads our own 0.25° forecast** (`EARTHVIEW_MARKET_LEADER_PLAN.md` Phase 1.1). Everything else here waits on it |

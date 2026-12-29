@@ -116,7 +116,8 @@ test('NEGATIVE CONTROL: ?scrubworker=0 pays the old inline cost', async ({ page 
     expect(inline.decode.inline).toBeGreaterThan(10);
     expect(withWorkers, 'run serially after the worker test').not.toBeNull();
     // What is left on the page is the decode: the pressure lines wait for the scrub to pass (js/pressure-layer.js request).
-    expect(inline.p90).toBeGreaterThan(1.8 * withWorkers.p90);
+    // It alone no longer fits the frame the worker path fits in (a ratio of two p90s flapped with the machine's load).
+    expect(inline.p90).toBeGreaterThan(16.7);
     expect(inline.applies, 'without workers the lines are still drawn').toBeGreaterThan(1);
     expect(inline.isobarsMatch).toBe(true);
 });
