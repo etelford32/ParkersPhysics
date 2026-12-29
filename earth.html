@@ -4737,6 +4737,8 @@ import { makeScreenSegments } from './js/screen-line.js';
 import { ovalSummary, isolines as ovationIsolines, probabilityAt as ovationProbabilityAt, ISO_LEVELS as OVATION_ISO_LEVELS } from './js/ovation-analysis.js';
 import { WeatherPatchFeed }      from './js/weather-patch.js';
 import { EarthDetailInset, stitchGlobalBase, GIBS_LAYERS } from './js/earth-detail-inset.js';
+import { describePeriods } from './js/clear-ground.js';
+import { cloudNearShare } from './js/cloud-near.js';
 import { EarthFineInset } from './js/earth-fine-inset.js';
 import { EarthSeaNight } from './js/earth-sea-night.js';
 import { describeLooks } from './js/hls-composite.js';
@@ -5606,7 +5608,7 @@ window.__evTerrain = () => ({
 // `?cloudtone=legacy` draws every cloud white, as until 2026-12-28 (the A/B and
 // the gate's control).
 var _cloudTone = new URLSearchParams(location.search).get('cloudtone') !== 'legacy';
-const TONE_DEFINES = _cloudTone ? { CLOUD_TONE: 1 } : {};
+const TONE_DEFINES = { ...(_cloudTone ? { CLOUD_TONE: 1 } : {}), CLOUD_NEAR: 1 };
 const cloudGeo = new THREE.IcosahedronGeometry(R_CLOUDS, ICO_LEVEL);
 const cloudMat = new THREE.ShaderMaterial({
     vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG,
@@ -5772,6 +5774,7 @@ window.__cloudLook = {
     set: (on) => { cloudVolumeU.u_look.value = on ? 1 : 0; cloudVolumeCompositor?.resetAccumulation(); return cloudVolumeU.u_look.value; },
     get: () => cloudVolumeU.u_look.value,
     accumulate: (on) => cloudVolumeCompositor?.setAccumulate(on),
+    carry: (on) => cloudVolumeCompositor?.setCarry(on),
     state: () => ({ look: cloudVolumeU.u_look.value, accumulate: !!cloudVolumeCompositor?.accumulate,
                     alpha: cloudVolumeCompositor?.lastAlpha ?? null, pxAngle: cloudVolumeU.u_px_angle.value }),
     // Test hook (inert): render the march ALONE `frames` times (a new jitter
@@ -5781,7 +5784,9 @@ window.__cloudLook = {
     // horizontal neighbours, which is what the jitter stipple is. `accumulated`
     // reads the frame-accumulated history the page shows; otherwise the last
     // raw march.
-    soloStats: ({ steps = 24, frames = 1, accumulated = false } = {}) => {
+    // `pan` turns the planet that many radians a frame under the camera; `keep` holds the
+    // picture, and `err` is the rms difference in light from the one last kept.
+    soloStats: ({ steps = 24, frames = 1, accumulated = false, pan = 0, keep = false } = {}) => {
         const C = cloudVolumeCompositor;
         const vis = cloudVolumeMesh.visible, st = cloudVolumeU.u_steps.value;
         cloudVolumeMesh.visible = true;
@@ -5792,6 +5797,7 @@ window.__cloudLook = {
         for (let i = 0; i < frames; i++) {
             cloudVolumeU.u_frame.value = (cloudVolumeU.u_frame.value + 1) % 4096;
             C.extraMotion = 0;
+            cloudVolumeU.u_earth_rot.value += pan;
             C.render(renderer, camera);
         }
         cloudVolumeMesh.visible = vis;
@@ -5811,7 +5817,15 @@ window.__cloudLook = {
                 if (x + 1 < w) { const a2 = v(k + 7); if (a2 > 0.05) { rough += Math.abs(a2 - al); nr++; } }
             }
         }
-        return { w, h, n, rgb: n ? [r / n, g / n, b / n] : [0, 0, 0], alpha: n ? a / n : 0, rough: nr ? rough / nr : 0,
+        const light = new Float32Array(w * h);
+        for (let k = 0; k < light.length; k++) light[k] = 0.2126 * v(4 * k) + 0.7152 * v(4 * k + 1) + 0.0722 * v(4 * k + 2);
+        let err = null;
+        if (window.__cloudLook._kept?.length === light.length) { let s = 0; for (let k = 0; k < light.length; k++) s += (light[k] - window.__cloudLook._kept[k]) ** 2; err = Math.sqrt(s / light.length); }
+        if (keep) window.__cloudLook._kept = light;
+        // grain: how far a pixel's light is from the mean of its four neighbours'
+        let grain = 0;
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const k = y * w + x; grain += Math.abs(light[k] - (light[k - 1] + light[k + 1] + light[k - w] + light[k + w]) / 4); }
+        return { w, h, n, err, grain: grain / (w * h), rgb: n ? [r / n, g / n, b / n] : [0, 0, 0], alpha: n ? a / n : 0, rough: nr ? rough / nr : 0,
                  // light and shade over the SOLID cloud: standard deviation ÷ mean of its luminance
                  shade: ns ? Math.sqrt(Math.max(l2 / ns - (l1 / ns) ** 2, 0)) / (l1 / ns) : 0, solid: ns,
                  accumulated: accumulated && C.accumulate, lastAlpha: C.lastAlpha };
@@ -5851,6 +5865,14 @@ window.__evLimb = (on) => {
     if (on !== undefined) { _limbNew = !!on; cloudVolumeCompositor?.setEdge(_limbNew); cloudVolumeCompositor?.resetAccumulation(); }
     return { on: _limbNew, strip: cloudVolumeCompositor?.quad.material.uniforms.u_edge.value.toArray() ?? null, airR: skyPass?.uniforms.u_es_r.value ?? null, exag: _atmoExag };
 };
+// Close to the camera the cloud thins so that the ground shows (js/cloud-near.js):
+// below about 100 km the satellite's picture of it has no more detail to give.
+// `?cloudnear=0` / __evCloudNear(false) keeps it whole (the A/B and the gate's control).
+window.__evCloudNear = (on) => {
+    if (on !== undefined) { for (const u of [earthU, cloudU, cloudVolumeU]) if (u) u.u_cloud_near.value = on ? 1 : 0; cloudVolumeCompositor?.resetAccumulation(); }
+    return earthU.u_cloud_near.value > 0.5;
+};
+window.__evCloudNear(new URLSearchParams(location.search).get('cloudnear') !== '0');
 function _tickSky() {
     if (!skyPass) { _skyWeight = 0; return; }
     skyPass.air = atmMat.visible;                         // the Atmosphere switch: no air along the limb when off
@@ -11728,14 +11750,19 @@ function _refreshGridReadout() {
 
 // ── GIBS imagery detail inset (zoom LOD) ───────────────────────────────────
 // Second subscriber to the same FocusFootprint events: past the activation
-// threshold it stitches VIIRS true-colour WMTS tiles over the visible
-// footprint (down to ~150 m/px at full zoom) and the surface shader blends
-// them over the Blue Marble base with the shared inset-edge falloff.
-// `?imagerymask=0` is the A/B for the no-data mask (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1):
-// the unimaged swath gaps of the daily VIIRS mosaic are drawn as the black they arrive as.
-const earthDetailInset = new EarthDetailInset(
-    new URLSearchParams(location.search).get('imagerymask') === '0'
-        ? { layer: { ...GIBS_LAYERS.imagery, noDataMask: false } } : {});
+// threshold it stitches the ground seen WITHOUT CLOUD over the visible
+// footprint (js/clear-ground.js: the clearest of NASA's last four 8-day
+// pictures, 500 m) and the surface shader blends it over the Blue Marble base
+// with the shared inset-edge falloff.
+// `?ground=daily` is yesterday's photograph, clouds and all, as it was until
+// 2026-12-29 (the A/B and the gate's control); `?imagerymask=0` is that one
+// without its no-data mask (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1).
+const _groundDaily = ['daily'].includes(new URLSearchParams(location.search).get('ground')) || new URLSearchParams(location.search).get('imagerymask') === '0';
+earthU.u_detail_sea.value = _groundDaily ? 0 : 1;
+const earthDetailInset = new EarthDetailInset({
+    layer: !_groundDaily ? GIBS_LAYERS.clearGround
+        : new URLSearchParams(location.search).get('imagerymask') === '0' ? { ...GIBS_LAYERS.imagery, noDataMask: false } : GIBS_LAYERS.imagery,
+});
 
 document.addEventListener('earth-detail-inset', (ev) => {
     const { canvas, bounds } = ev.detail;
@@ -11769,7 +11796,8 @@ document.addEventListener('earth-detail-clear', () => {
 const earthFineInset = (() => {
     const q = new URLSearchParams(location.search);
     if (q.get('hls') === '0' || q.get('topoinset') === '1') return null;
-    return new EarthFineInset({ s2: q.get('s2') !== '0', match: ({ '0': 'off', off: 'off', down: 'down', '1': 'down' })[q.get('tiermatch')] || 'up' });
+    const lean = matchMedia('(max-width: 640px)').matches || navigator.connection?.saveData === true;
+    return new EarthFineInset({ wide: !lean, s2: q.get('s2') !== '0', match: ({ '0': 'off', off: 'off', down: 'down', '1': 'down' })[q.get('tiermatch')] || 'up' });
 })();
 window.__evFineInset = earthFineInset;
 document.addEventListener('earth-fine-inset', (ev) => {
@@ -12851,6 +12879,7 @@ const _cloudWide = { 1: true, 0: false }[new URLSearchParams(location.search).ge
     ?? (!_softwareGL && !matchMedia('(pointer: coarse)').matches && renderer.capabilities.maxTextureSize >= 8192
         && !(Number.isFinite(navigator.deviceMemory) && navigator.deviceMemory < 8));
 const satFeed = new SatelliteFeed({ large: _cloudWide });
+regionalClouds.visibleMaxPx = _cloudWide ? 4096 : 2048;
 satFeed.start();
 // The mosaic follows the SAME shared clock as the weather grid, the sun and
 // the NASA daily layers (see js/satellite-feed.js setTime): a scrubbed
@@ -17719,17 +17748,16 @@ function _animateFrame() {
     // Volumetric clouds march into their half-res target first; the quad in
     // the scene composites the result at renderOrder 3 (see the shell block).
     if (cloudVolumeMesh?.visible && cloudVolumeCompositor) {
-        // What moved the picture besides the camera — the Sun, the planet's
-        // spin, the exaggeration ramp, a jump of the clock — so the frame
+        // What moved the picture besides the camera and the planet's spin, which
+        // the compositor follows itself — the Sun, the exaggeration ramp, a jump of the clock — so the frame
         // accumulation lets go of a view that no longer exists (cloud-volume.js
         // accumAlpha). At 1× the clock adds 3e-5 a frame; an hour's scrub, 6.
         const sd = cloudVolumeU.u_sun_dir.value, k = _cloudAccKey;
         cloudVolumeCompositor.extraMotion =
               (Math.abs(sd.x - k[0]) + Math.abs(sd.y - k[1]) + Math.abs(sd.z - k[2])) * 20
-            + Math.abs(cloudVolumeU.u_earth_rot.value - k[3]) * 10
             + Math.abs(cloudVolumeU.u_exag.value - k[4]) * 0.1
             + Math.abs(cloudVolumeU.u_sim_time.value - k[5]) / 600;
-        k[0] = sd.x; k[1] = sd.y; k[2] = sd.z; k[3] = cloudVolumeU.u_earth_rot.value;
+        k[0] = sd.x; k[1] = sd.y; k[2] = sd.z;
         k[4] = cloudVolumeU.u_exag.value; k[5] = cloudVolumeU.u_sim_time.value;
         cloudVolumeCompositor.render(renderer, camera);
     }
@@ -19041,7 +19069,7 @@ document.addEventListener('earth-detail-inset', (e) => {
     // gaps; those pixels show the base map — EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1).
     _lodSources.imagery = Number.isFinite(z) ? {
         kmPerPx: (288 / 2 ** z / 512) * 111.195,
-        date: e.detail?.date ?? null,
+        date: e.detail?.date ?? null, periods: e.detail?.periods ?? null,
         coverage: Number.isFinite(e.detail?.coverage) ? e.detail.coverage : 1,
     } : null;
 });
@@ -19097,11 +19125,18 @@ function _tickLodReadout(nowMs) {
     const c = _lodSources.clouds;
     if (c?.status === 'live') parts.push(`Clouds ${formatScale(c.kmPerPx)} (${c.used.join(', ')})`);
     else if (c?.status === 'loading' || c?.status === 'waiting') parts.push('Clouds: loading regional detail…');
+    if (window.__evCloudNear() && document.getElementById('lyr-clouds').checked) {
+        // The layer is drawn clear of the terrain (atmo-scale.js SURFACE_CLEARANCE_R), so a
+        // camera under ~20 km is already beneath it.
+        const share = cloudNearShare((dist - R_EARTH) * 6371), under = cloudVolumeU && dist < cloudVolumeU.u_r_base.value;
+        if (share < 0.9) parts.push(under ? 'Clouds left out below you, so the ground shows' : `Clouds drawn at ${Math.round(share * 100)} % this close, so the ground shows`);
+    }
     if (_lodSources.imagery) {
         const im = _lodSources.imagery;
+        if (im.periods) parts.push(`Ground ${formatScale(im.kmPerPx)} (${describePeriods(im.periods)})`);
         const when = im.date && /^\d{4}-/.test(im.date) ? ` (${im.date}` : ' (';
         const cov = im.coverage < 0.995 ? `${im.date ? ', ' : ''}${Math.round(100 * im.coverage)} % imaged, base map elsewhere)` : (im.date ? ')' : '');
-        parts.push(`Imagery ${formatScale(im.kmPerPx)}${when === ' (' && !cov ? '' : when + cov}`);
+        if (!im.periods) parts.push(`Imagery ${formatScale(im.kmPerPx)}${when === ' (' && !cov ? '' : when + cov}`);
     }
     if (_lodSources.fine) {
         const f = _lodSources.fine;

@@ -154,6 +154,7 @@ const CLOUD_AIR_STEPS = EARTH_SKY.groundSteps;
  */
 export const CLOUD_BOUNCE = 0.5 * 0.6;
 import { CLOUD_TONE_GLSL } from './cloud-tone.js';
+import { CLOUD_NEAR_GLSL } from './cloud-near.js';
 import { SAT_MOTION_GLSL, SAT_ADVECT_ALT_KM } from './cloud-motion.js';
 
 /**
@@ -1118,6 +1119,7 @@ float lightTransmittance(vec3 p, Column col) {
     return exp(-tau * slant * sigmaScale()) * shadow;
 }
 
+${CLOUD_NEAR_GLSL}
 void main() {
     vec3 ro = cameraPosition;
     vec3 rd = normalize(vWorldPos - cameraPosition);
@@ -1329,6 +1331,12 @@ void main() {
         airS += (1.0 - airT) * clSunColour(seenKm / alpha, sunUp, 0.0) * (${CLOUD_BOUNCE.toFixed(2)} * sunUp);
         scattered = scattered * airT + airS * alpha;
     }
+    // Close to the camera the picture has no more detail and the ground behind it does.
+    if (u_cloud_near > 0.0 && hSurf.x > 0.0) {
+        float km = length(normalize(seenAt) * (u_r_surface + seenKm / alpha * u_exag / ${R_EARTH_KM.toFixed(1)}) - ro) * ${R_EARTH_KM.toFixed(1)};
+        float k = cloudNearShare(km, dot(-rd, normalize(ro)));
+        scattered *= k; alpha *= k;
+    }
     // 'scattered' is already transmittance-weighted along the ray, i.e. it is
     // PREMULTIPLIED radiance. The material blends with (ONE,
     // ONE_MINUS_SRC_ALPHA) for exactly this reason — standard
@@ -1396,6 +1404,7 @@ export function createVolumeUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_night:        { value: null },
         u_city_lights:  { value: 0 },
         u_lamps_bm:     { value: 0 },
+        u_cloud_near:   { value: 0 },   // js/cloud-near.js
         u_moon:         { value: new THREE.Vector4(1, 0, 0, 0) },   // js/moonlight.js
         u_px_angle:     { value: 0.003 },
         u_es_r:         { value: EARTH_SKY.R },
@@ -1513,17 +1522,6 @@ export function horizonStrip(camR, rSurf, rTop, px) {
     return { lo: rSurf - EDGE.below * perPx, hi: Math.min(rTop + f, rSurf + EDGE.above * perPx), feather: f };
 }
 
-// Frame accumulation: history ← mix(history, this frame, alpha).
-const ACCUM_FRAG = /* glsl */`
-precision highp float;
-uniform sampler2D u_cur;
-uniform sampler2D u_hist;
-uniform float u_alpha;
-varying vec2 vUv;
-void main() {
-    gl_FragColor = mix(texture2D(u_hist, vUv), texture2D(u_cur, vUv), u_alpha);
-}`;
-
 /**
  * How much of the new frame the accumulation takes, from how far the picture
  * moved since the last one. PURE. `motion` = Σ|Δ camera matrix| + the page's
@@ -1531,16 +1529,102 @@ void main() {
  *   still        → ACCUM.still: the jitter averages out over ~1/still frames
  *   drifting     → ACCUM.drift: an auto-rotating camera smears by ~2 px
  *   really moved → 1: nothing of the old view is kept
- * There is no reprojection: a moving view shows this frame's jitter, which
- * motion hides, rather than a ghost of the last view.
+ * This is the rule for everything reprojection cannot follow: the horizon strip
+ * (its history is not carried) and, through `accumFloor`, what is not the camera
+ * (the Sun, the clock, the exaggeration).
  */
-export const ACCUM = Object.freeze({ still: 0.12, drift: 0.4, driftAt: 0.03, movedAt: 0.3 });
+export const ACCUM = Object.freeze({ still: 0.12, drift: 0.4, driftAt: 0.03, movedAt: 0.3,
+    settled: 0.06,          // least share of a new frame once a still view has settled
+    moving: 0.15, movingFar: 0.5,   // share of a new frame where the picture slides: close up the dots are the
+    soft: 0.5,                      // fault; from orbit there are hardly any and a long mean only blurs the detail
+    nearR: 0.25, farR: 1.0,         // camera height (planet radii) between the two
+    clip: 1.25,             // history held to the new frame's 3 × 3 mean ± this many deviations
+    carryAt: 0.3 });        // the carrying sphere's height, share of the way up the cloud layer
+/** Share of the new frame in a carried mean, for the n-th frame of a view (n from 0): 1/(n+1), never below what `other` motion asks. */
+export const accumFloor = (n, other) => Math.max(1 / (n + 1), ACCUM.settled + ((accumAlpha(other) - ACCUM.still) / (1 - ACCUM.still)) * (1 - ACCUM.settled));
 export function accumAlpha(motion) {
     if (!(motion >= 0)) return 1;
     const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     return ACCUM.still + (ACCUM.drift - ACCUM.still) * ss(0, ACCUM.driftAt, motion)
          + (1 - ACCUM.drift) * ss(ACCUM.driftAt, ACCUM.movedAt, motion);
 }
+
+// FRAME ACCUMULATION WITH REPROJECTION (2026-12-29, plan Step 5.1). Every frame
+// of the march is a scatter of dots (its jitter); the picture is their running
+// mean. The mean used to be dropped the moment the camera moved, so a pan or a
+// zoom was drawn as the dots themselves. Now each pixel finds where its piece of
+// cloud stood in the LAST frame, on a sphere at the clouds' typical height,
+// turned with the planet, and carries that value along:
+//   history = last mean at that place, held to what the new frame shows nearby
+//             (mean +- u_clip sigma of its 3 x 3) so a wrong guess cannot ghost;
+//   nothing to carry (first frame, a place just come into view) = the new frame
+//   smoothed over its 3 x 3, never the raw dots.
+// NO BACKTICKS in here.
+const ACCUM_FRAG = /* glsl */`
+precision highp float;
+uniform sampler2D u_cur;
+uniform sampler2D u_hist;
+uniform vec2  u_size;           // target pixels
+uniform float u_alpha;          // share of the new frame while the view holds still
+uniform float u_alpha_moving;   // ... and where the picture slides
+uniform float u_soft;           // how much of the new frame is its 3 x 3 mean where the picture slides
+uniform float u_valid;          // 0 = there is no history
+uniform float u_moved;          // 0 = same camera, same planet: every pixel reads its own place
+uniform float u_carry;          // 0 = no reprojection (the A/B)
+uniform vec3  u_cam;
+uniform mat4  u_inv_proj;
+uniform mat4  u_cam_world;
+uniform mat4  u_prev_vp;        // last frame's projection x view
+uniform float u_turn;           // how far the planet turned since, radians about +y
+uniform float u_r;              // sphere the clouds are carried on
+varying vec2 vUv;
+// Catmull-Rom through five bilinear taps: read bilinearly frame after frame, a
+// carried picture blurs a little more each time.
+vec4 histAt(vec2 uv) {
+    vec2 p = uv * u_size, c = floor(p - 0.5) + 0.5, f = p - c;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2;
+    vec2 a = (c - 1.0) / u_size, b = (c + w2 / w12) / u_size, d = (c + 2.0) / u_size;
+    float k0 = w12.x * w0.y, k1 = w0.x * w12.y, k2 = w12.x * w12.y, k3 = w3.x * w12.y, k4 = w12.x * w3.y;
+    return (texture2D(u_hist, vec2(b.x, a.y)) * k0 + texture2D(u_hist, vec2(a.x, b.y)) * k1 + texture2D(u_hist, b) * k2
+          + texture2D(u_hist, vec2(d.x, b.y)) * k3 + texture2D(u_hist, vec2(b.x, d.y)) * k4) / (k0 + k1 + k2 + k3 + k4);
+}
+void main() {
+    vec4 cur = texture2D(u_cur, vUv);
+    if (u_carry < 0.5) { gl_FragColor = u_valid > 0.5 ? mix(texture2D(u_hist, vUv), cur, u_alpha) : cur; return; }
+    vec4 m1 = vec4(0.0), m2 = vec4(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec4 c = texture2D(u_cur, vUv + vec2(float(x), float(y)) / u_size);
+        m1 += c; m2 += c * c;
+    }
+    m1 /= 9.0; m2 /= 9.0;
+    vec2 was = vec2(-1.0);
+    if (u_valid > 0.5 && u_moved < 0.5) was = vUv;
+    else if (u_valid > 0.5) {
+        vec4  v = u_inv_proj * vec4(vUv * 2.0 - 1.0, -1.0, 1.0);
+        vec3  d = normalize(mat3(u_cam_world) * v.xyz);
+        float b = dot(u_cam, d);
+        float h = b * b - dot(u_cam, u_cam) + u_r * u_r;
+        // Nearest point of the sphere on this sight line; past its edge, the closest approach.
+        float t = h > 0.0 ? (-b - sqrt(h) > 0.0 ? -b - sqrt(h) : -b + sqrt(h)) : max(-b, 0.0);
+        vec3  p = u_cam + d * t;
+        float c = cos(u_turn), s = sin(u_turn);
+        p = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
+        vec4  q = u_prev_vp * vec4(p, 1.0);
+        if (q.w > 0.0) was = q.xy / q.w * 0.5 + 0.5;
+    }
+    vec2 e = min(was, 1.0 - was);
+    if (min(e.x, e.y) < 0.0) { gl_FragColor = m1; return; }
+    float slide = length((was - vUv) * u_size);
+    // A view that holds still reads its own texel exactly: no resampling, no blur.
+    float k = smoothstep(0.02, 0.5, slide);
+    vec4 hist = k > 0.0 ? histAt(was) : texture2D(u_hist, vUv);
+    if (k > 0.0) {
+        vec4 dev = ${ACCUM.clip.toFixed(2)} * sqrt(max(m2 - m1 * m1, 0.0)) + 0.002;
+        hist = mix(hist, clamp(hist, m1 - dev, m1 + dev), k);
+    }
+    gl_FragColor = max(mix(hist, mix(cur, m1, k * u_soft), max(u_alpha, u_alpha_moving * k)), 0.0);
+}`;
 
 /**
  * Renders the volumetric carrier mesh into an offscreen target at a fraction
@@ -1646,7 +1730,12 @@ export class VolumeCompositor {
             this._accValid = false;
             this._accMat = new THREE.ShaderMaterial({
                 vertexShader: COMPOSITE_VERT, fragmentShader: ACCUM_FRAG,
-                uniforms: { u_cur: { value: this.rt.texture }, u_hist: { value: null }, u_alpha: { value: 1 } },
+                uniforms: {
+                    u_cur: { value: this.rt.texture }, u_hist: { value: null }, u_size: { value: new THREE.Vector2(2, 2) },
+                    u_alpha: { value: 1 }, u_alpha_moving: { value: ACCUM.moving }, u_soft: { value: 0 }, u_valid: { value: 0 }, u_carry: { value: 1 }, u_moved: { value: 1 },
+                    u_cam: { value: new THREE.Vector3() }, u_inv_proj: { value: new THREE.Matrix4() }, u_cam_world: { value: new THREE.Matrix4() },
+                    u_prev_vp: { value: new THREE.Matrix4() }, u_turn: { value: 0 }, u_r: { value: 1 },
+                },
                 depthWrite: false, depthTest: false, blending: THREE.NoBlending,
             });
             const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this._accMat);
@@ -1654,6 +1743,9 @@ export class VolumeCompositor {
             this._accScene = new THREE.Scene();
             this._accScene.add(q);
             this._lastCam = new Float64Array(32);
+            this._vp = new THREE.Matrix4();
+            this._accN = 0;            // frames in the current mean
+            this._lastRot = 0;
         }
 
         // THE HORIZON STRIP at full resolution (opt-in, needs the running
@@ -1708,6 +1800,14 @@ export class VolumeCompositor {
         return this.accumulate;
     }
 
+    /** Carry the mean along with the camera (off = drop it on motion, the look until 2026-12-29: the A/B). */
+    setCarry(on) {
+        if (!this._acc) return false;
+        this._accMat.uniforms.u_carry.value = on ? 1 : 0;
+        this._accValid = false;
+        return !!on;
+    }
+
     /** Resolution fraction of the drawing buffer, clamped to [0.25, 1]. */
     setScale(s) {
         const v = Number(s);
@@ -1749,16 +1849,42 @@ export class VolumeCompositor {
             const [a, b] = this._acc;
             if (resized || a.width !== w || a.height !== h) { a.setSize(w, h); b.setSize(w, h); this._accValid = false; }
             const e = camera.matrixWorld.elements, pj = camera.projectionMatrix.elements;
-            let motion = this.extraMotion;
+            const U = this.mesh.material.uniforms, A = this._accMat.uniforms;
+            const rot = U.u_earth_rot?.value ?? 0, turn = rot - this._lastRot;
+            this._lastRot = rot;
+            let motion = Math.abs(turn) * 10;
             for (let i = 0; i < 16; i++) {
                 motion += Math.abs(e[i] - this._lastCam[i]) + Math.abs(pj[i] - this._lastCam[16 + i]);
                 this._lastCam[i] = e[i]; this._lastCam[16 + i] = pj[i];
             }
-            const alpha = this._accValid ? accumAlpha(motion) : 1;
+            A.u_moved.value = motion > 0 ? 1 : 0;
+            motion += this.extraMotion;
+            const carry = A.u_carry.value > 0.5;
+            if (!this._accValid) this._accN = 0;
+            // New data (a satellite frame, the regional window, a weather hour) is a
+            // new picture of the same view: the mean starts over, fading from the old.
+            let data = 0;
+            for (const k in U) { const t = U[k].value; if (t?.isTexture) data = (data * 31 + t.id * 7 + t.version) % 1e9; }
+            data += (U.u_sat_detail_on?.value ?? 0) + (U.u_sat_blend?.value ?? 0) + (U.u_sat_weight?.value ?? 0);
+            if (data !== this._data) { this._data = data; this._accN = Math.min(this._accN, 1); }
+            this._edgeAlpha = this._accValid ? accumAlpha(motion) : 1;
+            const alpha = !carry ? this._edgeAlpha : accumFloor(this._accN++, this.extraMotion);
             this.lastAlpha = alpha;
             const src = this._acc[this._accIdx], dst = this._acc[1 - this._accIdx];
-            this._accMat.uniforms.u_hist.value  = src.texture;
-            this._accMat.uniforms.u_alpha.value = alpha;
+            A.u_hist.value  = src.texture;
+            A.u_alpha.value = alpha;
+            A.u_valid.value = this._accValid ? 1 : 0;
+            A.u_size.value.set(w, h);
+            const near = 1 - Math.min(1, Math.max(0, (camera.position.length() - 1 - ACCUM.nearR) / (ACCUM.farR - ACCUM.nearR)));
+            A.u_alpha_moving.value = ACCUM.movingFar + (ACCUM.moving - ACCUM.movingFar) * near;
+            A.u_soft.value = ACCUM.soft * near;
+            A.u_cam.value.copy(camera.position);
+            A.u_inv_proj.value.copy(camera.projectionMatrixInverse);
+            A.u_cam_world.value.copy(camera.matrixWorld);
+            A.u_turn.value = turn;
+            A.u_r.value = U.u_r_surface ? U.u_r_surface.value + ACCUM.carryAt * (U.u_r_top.value - U.u_r_surface.value) : 1;
+            A.u_prev_vp.value.copy(this._vp);
+            this._vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
             renderer.setRenderTarget(dst);
             renderer.render(this._accScene, camera);
             this._accIdx = 1 - this._accIdx;
@@ -1789,7 +1915,7 @@ export class VolumeCompositor {
         U.u_px_angle.value = px * this.scale;
         U.u_sat_lod.value = Math.max(0, lod + Math.log2(this.scale));
         U.u_edge.value.copy(Q.u_edge.value);
-        this._edgeMat.blendAlpha = this._edgeValid ? this.lastAlpha : 1;
+        this._edgeMat.blendAlpha = this._edgeValid ? this._edgeAlpha : 1;
         const pos = this._ring.geometry.attributes.position;
         ringPoints(pos.array, camera.position.toArray(), strip, px, Math.min(Math.max(camera.near * 4, 0.2), camera.far * 0.5));
         pos.needsUpdate = true;

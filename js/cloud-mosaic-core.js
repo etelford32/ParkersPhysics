@@ -535,6 +535,10 @@ export const REGIONAL_DETAIL = Object.freeze({
     margin:          (1 / FOOTPRINT_OVERSCAN) / (1 - 2 * FEATHER_FRAC - SNAP_FRAC),
     maxPx:           2048,   // per axis — one tile-sized upload, ~16 MB of RGBA readback at worst
     minPx:           64,
+    // The daylight picture is 1 km, twice as fine as the infrared, and is fetched
+    // and kept that way (visibleScale).
+    visibleFiner:    2,
+    visibleMaxPx:    2048,   // 4096 where the page draws the wide mosaic (js/satellite-feed.js)
 });
 
 const _wrap180 = (lon) => ((((lon + 180) % 360) + 360) % 360) - 180;
@@ -590,6 +594,11 @@ export function planRegionalDetail(fp, opts = {}) {
         width, height, degPerPx, segments,
         key: `${latMin},${lonMin},${r(latSpan)},${r(lonSpan)},${width}x${height}`,
     };
+}
+
+/** The window's daylight picture: how many of its pixels to one infrared pixel, ≥ 1. */
+export function visibleScale(plan, maxPx = REGIONAL_DETAIL.visibleMaxPx) {
+    return Math.max(1, Math.min(REGIONAL_DETAIL.visibleFiner, maxPx / Math.max(plan.width, plan.height)));
 }
 
 /**

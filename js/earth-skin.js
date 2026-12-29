@@ -31,6 +31,7 @@ import { INSET_GLSL_HELPERS } from './geo/inset.glsl.js';
 import { buildTempLUTPixels, TEMP_RAMP_STOPS, TEMP_LUT_SIZE } from './temp-ramp.js';
 import { EARTH_LIGHT_GLSL } from './earth-surface-light.js';
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
+import { CLEAR_GROUND_GLSL } from './clear-ground.js';
 import { OVATION_DISPLAY_GLSL_EARTH } from './ovation-grid.js';
 import { CLOUD_SHADOW } from './cloud-shadow.js';
 import { EARTH_SKY, EARTH_SKY_GLSL_STRETCHED } from './earth-sky.js';
@@ -38,6 +39,7 @@ import { CLOUD_BASE_GLSL, CLOUD_UNDERSIDE_GLSL, DECK_SHELL_GLSL } from './weathe
 import { CLOUD_LIGHT_GLSL } from './cloud-light.js';
 import { MOON_GLSL } from './moonlight.js';
 import { CLOUD_TONE_GLSL } from './cloud-tone.js';
+import { CLOUD_NEAR_GLSL } from './cloud-near.js';
 import { SAT_MOTION_GLSL, SAT_ADVECT_ALT_KM } from './cloud-motion.js';
 import { windGainAt } from './cloud-time.js';
 
@@ -151,6 +153,7 @@ vec4 sampleCloudLayers(vec2 uv) {
 // blended over the Blue Marble base inside its footprint. sRGB texture —
 // three.js handles decode via colorSpace, the shader just mixes.
 const DETAIL_GLSL = /* glsl */`
+${CLEAR_GROUND_GLSL}
 uniform sampler2D u_detail;         // stitched GIBS imagery window
 uniform highp vec4  u_detail_bounds; // lonMin, latMin, lonSpan, latSpan (degrees)
 uniform float u_detail_on;
@@ -174,17 +177,23 @@ vec3 fineBlendDay(vec3 col, vec2 uv) {
 }
 #endif
 
-// Blend the imagery inset over the global day-texture colour.
-vec3 detailBlendDay(vec3 dayCol, vec2 uv) {
-    if (u_detail_on < 0.5) return dayCol;
-    vec2 uvD = insetUV(uv, u_detail_bounds);
-    float wgt = insetWeight(uvD);
-    if (wgt < 0.001) return dayCol;
-    // PREMULTIPLIED: alpha is the stitch's COVERAGE (js/earth-detail-inset.js
-    // maskNoData) — a no-data pixel is (0,0,0,0) and shows the base map. Where the
-    // tile is opaque (a = 1) this is exactly mix(dayCol, rgb, wgt), as before.
-    vec4 det = texture2D(u_detail, uvD);
-    vec3 col = dayCol * (1.0 - wgt * det.a) + wgt * det.rgb;
+// Blend the imagery windows over the global day-texture colour: the regional
+// one, then the 30 / 10 m one over whatever is there (either may be missing).
+// water = how much this place is sea (0 on the pages that do not say).
+uniform float u_detail_sea;         // 1 = the picture's open sea is left out (js/clear-ground.js)
+vec3 detailBlendDay(vec3 col, vec2 uv, float water) {
+    if (u_detail_on > 0.5) {
+        vec2 uvD = insetUV(uv, u_detail_bounds);
+        float wgt = insetWeight(uvD);
+        if (wgt >= 0.001) {
+            // PREMULTIPLIED: alpha is the stitch's COVERAGE (js/earth-detail-inset.js
+            // maskNoData): a no-data pixel is (0,0,0,0) and shows the base map. Where the
+            // tile is opaque (a = 1) this is exactly mix(col, rgb, wgt).
+            vec4 det = texture2D(u_detail, uvD);
+            if (u_detail_sea * water > 0.01) wgt *= 1.0 - clearSeaShare(det.rgb / max(det.a, 0.01), water);
+            col = col * (1.0 - wgt * det.a) + wgt * det.rgb;
+        }
+    }
 #ifdef EARTH_FINE_IMAGERY
     col = fineBlendDay(col, uv);
 #endif
@@ -518,6 +527,7 @@ ${EARTH_SKY_GLSL_STRETCHED}
 #endif
 
 #ifdef EARTH_CLOUD_SHADOW_MAP
+${CLOUD_NEAR_GLSL}
 // ── Cloud shadows from the cloud field (plan 4.3, js/cloud-shadow-map.js) ──
 // The Sun's beam transmittance exp(-tau) from this ground point up through
 // the cloud VOLUME's own field, marched in real km by a separate pass over a
@@ -640,7 +650,7 @@ void main() {
 #endif
     vec3 albedo = texture2D(u_day, vUvT).rgb;
     albedo = mix(albedo, deep, mix(EL_SEAFLOOR_FADE, 1.0, u_sea_on) * water);
-    albedo = detailBlendDay(albedo, vUv);
+    albedo = detailBlendDay(albedo, vUv, water);
 #ifdef EARTH_TERRAIN_DEM
     if (u_bathy_on > 0.5 && vBathy > 0.0) {
         vec3 tUp = waterUpwellRatio(vBathy, max(dot(N_base, V), 0.0));
@@ -653,6 +663,8 @@ void main() {
 
 #ifdef EARTH_CLOUD_SHADOW_MAP
     float block = cloudBeamTransmittance(N_sphere);
+    // A cloud drawn thin casts a thin shadow (js/cloud-near.js).
+    block = mix(1.0, block, cloudNearShare(length(vWorldPos - cameraPosition) * 6371.0, dot(V, N_base)));
 #else
     float block = 1.0 - EL_CLOUD_SHADOW * cloudShadowShade(N_sphere);
 #endif
@@ -804,7 +816,7 @@ void main() {
     gl_FragColor = vec4(base, 1.0);
 #else
     // ═══ LEGACY LIGHTING (every other page sharing EARTH_FRAG) ═══════════
-    vec3 dayCol    = detailBlendDay(texture2D(u_day, vUv).rgb, vUv);
+    vec3 dayCol    = detailBlendDay(texture2D(u_day, vUv).rgb, vUv, 0.0);
     vec3 nightCol  = texture2D(u_night,    vUv).rgb * 2.5;
 
     float NdotL  = dot(N, u_sun_dir);
@@ -933,6 +945,9 @@ varying vec3 vWorldPos;        // world-space position — view dir for scatter
 // lengthens it and the fragment normalises). Linear in the vertex position,
 // so interpolating it is exact.
 varying vec3 vViewLocal;
+#ifdef CLOUD_NEAR
+varying highp vec3 vFromCamKm;
+#endif
 void main() {
     vec3 pos = position;
 #ifdef DECAL_BEND
@@ -961,6 +976,9 @@ void main() {
     vWorldNormal = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
     vWorldPos    = (modelMatrix * vec4(pos, 1.0)).xyz;
     vViewLocal   = (cameraPosition - vWorldPos) * mat3(modelMatrix);
+#ifdef CLOUD_NEAR
+    vFromCamKm   = (vWorldPos - cameraPosition) * 6371.0;
+#endif
     gl_Position  = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
 }`;
 
@@ -1052,6 +1070,10 @@ uniform int  u_storm_count;
 varying vec3 vNormalLocal;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
+#ifdef CLOUD_NEAR
+varying highp vec3 vFromCamKm;
+${CLOUD_NEAR_GLSL}
+#endif
 varying vec3 vViewLocal;
 
 #ifdef DECAL_BEND
@@ -1967,6 +1989,9 @@ void main() {
         alpha        = clamp(alpha + hatchA, 0.0, 0.95);
     }
 
+#ifdef CLOUD_NEAR
+    alpha *= cloudNearShare(length(vFromCamKm), dot(normalize(vFromCamKm), -normalize(vWorldPos)));
+#endif
     gl_FragColor = vec4(col, alpha);
 }`;
 
@@ -2438,6 +2463,7 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_detail:       { value: _blackTex() },
         u_detail_bounds:{ value: new THREE.Vector4(0, 0, 1, 1) },
         u_detail_on:    { value: 0 },
+        u_detail_sea:   { value: 0 },
         // 30 m HLS median window (js/hls-composite.js) — compiled only under
         // EARTH_FINE_IMAGERY, which earth.html sets; off by default everywhere.
         u_fine:         { value: _blackTex() },
@@ -2481,6 +2507,7 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_night_win:    { value: _blackTex() },
         u_night_bounds: { value: new THREE.Vector4(0, 0, 1, 1) },
         u_night_win_on: { value: 0 },
+        u_cloud_near:   { value: 0 },                               // js/cloud-near.js
         u_moon:         { value: new THREE.Vector4(1, 0, 0, 0) },
         u_aurora_on:    { value: 1 },
         u_weather_on:   { value: 0 },
@@ -2563,6 +2590,7 @@ export function createCloudUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         // in-shader constants — and overridden per altitude by the split
         // shells via their own uniform entry.
         u_shell_lift:    { value: 0 },
+        u_cloud_near:    { value: 0 },                                    // js/cloud-near.js (CLOUD_NEAR pages)
         u_moon:          { value: new THREE.Vector4(1, 0, 0, 0) },   // CLOUD_TONE pages; js/moonlight.js
         // DECAL_BEND shells only (see CLOUD_VERT): bend on/off and the
         // troposphere exaggeration the shell radius is drawn at.

@@ -125,8 +125,8 @@ async function run(browser, query, expectSpec = null) {
 }
 
 test('2.2 match DOWN (?tiermatch=down, not the default): the 30 m and 10 m tiers land on the colour beneath; off keeps their own', async ({ browser }) => {
-    const on = await run(browser, '?terrain3d=0&tiermatch=down');
-    const off = await run(browser, '?terrain3d=0&tiermatch=0');
+    const on = await run(browser, '?terrain3d=0&tiermatch=down&ground=daily');
+    const off = await run(browser, '?terrain3d=0&tiermatch=0&ground=daily');
     const f = (x) => (Number.isFinite(x) ? x.toFixed(2) : String(x));
     console.log(`matched: 30 m ΔE ${f(on.first30?.dE)} (${on.first30?.match?.reason ?? 'ok'}), 10 m ΔE ${f(on.last?.dE)} (${on.last?.s2?.match?.reason ?? 'ok'}, ${on.last?.s2?.served}/${on.last?.s2?.tiles} tiles)` +
         `; control: 30 m ΔE ${f(off.first30?.dE)}, 10 m ΔE ${f(off.last?.dE)}`);

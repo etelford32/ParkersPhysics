@@ -73,7 +73,7 @@
 
 import {
     productKind, MosaicAccumulator, gibsTimeCandidates, toUtcDate, isBlankFrame,
-    discCoversBounds, discOwnsBounds, GLOBAL_BOUNDS,
+    discCoversBounds, discOwnsBounds, visibleScale, GLOBAL_BOUNDS,
 } from './cloud-mosaic-core.js';
 import { discAges } from './cloud-time.js';
 import { lookWeight, passTimeMs, buildSeaTemp, REF } from './ir-brightness.js';
@@ -300,6 +300,14 @@ function readPixels(image, width, height) {
     ctx.clearRect(0, 0, width, height);
     ctx.drawImage(image, 0, 0, width, height);
     return ctx.getImageData(0, 0, width, height).data;
+}
+
+/** RGBA pixels enlarged (bilinear). */
+function enlarge(px, w, h, W, H) {
+    const a = canvasOf(w, h), b = canvasOf(W, H).getContext('2d', { willReadFrequently: true });
+    a.getContext('2d').putImageData(new ImageData(Uint8ClampedArray.from(px), w, h), 0, 0);
+    b.drawImage(a, 0, 0, W, H);
+    return b.getImageData(0, 0, W, H).data;
 }
 
 /** The image as if it were W×H, a band of rows at a time — a 4096-wide picture whole is 33 MB. */
@@ -670,25 +678,31 @@ async function buildSingleLayer(opts, diag) {
  * cannot reach the box is not fetched; the fills unless one disc owns the box.
  * Returns { data: null } when nothing loaded.
  */
-async function buildRegional({ plan, discs = [], fills = [], composite = null, clearSky = null, whenMs = Date.now(), live = true, surfaceK = null, visible = true }, diag) {
+async function buildRegional({ plan, discs = [], fills = [], composite = null, clearSky = null, whenMs = Date.now(), live = true, surfaceK = null, visible = true, visibleMaxPx }, diag) {
     const { width, height, bounds } = plan;
+    // By day the window is as fine as the visible picture; the infrared stays at its
+    // own size (its colours are a table: they must be decoded before they are blended).
+    const fine = visible && discs.some(d => d.visible && discCoversBounds(bounds, d.subLon)) ? visibleScale(plan, visibleMaxPx) : 1;
+    const visW = Math.round(width * fine), visH = Math.round(height * fine);
     const latMax = bounds.latMin + bounds.latSpan;
     const tick = () => new Promise(r => setTimeout(r, 0));
 
     // One image per source, stitched from the plan's segments (two when the
     // box straddles the antimeridian — a BBOX cannot run past ±180°).
-    const loadSource = async (name, layerId, time) => {
-        const ctx = canvasOf(width, height).getContext('2d', { willReadFrequently: true });
+    const loadSource = async (name, layerId, time, W = width, H = height) => {
+        const k = W / width;
+        const ctx = canvasOf(W, H).getContext('2d', { willReadFrequently: true });
         for (const seg of plan.segments) {
             const bbox = `${bounds.latMin},${seg.lonMin},${latMax},${seg.lonMax}`;
-            const url  = buildSnapshotUrl(time, layerId, seg.w, height, bbox);
+            const x0 = Math.round(seg.x0 * k), w = Math.round((seg.x0 + seg.w) * k) - x0;
+            const url  = buildSnapshotUrl(time, layerId, w, H, bbox);
             const t1   = performance.now();
             const img  = await loadImage(url);
             diag.attempts.push({ region: name, layer: shortLayerId(layerId), time, seg: seg.x0, ms: Math.round(performance.now() - t1), ok: !!img });
             if (!img) return null;
-            ctx.drawImage(img, seg.x0, 0, seg.w, height);
+            ctx.drawImage(img, x0, 0, w, H);
         }
-        const rgba = ctx.getImageData(0, 0, width, height).data;
+        const rgba = ctx.getImageData(0, 0, W, H).data;
         // Per-source pixel summary for the telemetry/debug diag: a source
         // that decodes to one value everywhere is the first thing to rule out.
         let r = 0, a = 0, m = 0;
@@ -713,7 +727,7 @@ async function buildRegional({ plan, discs = [], fills = [], composite = null, c
     const [hits, fillHits, comp, under] = await Promise.all([
         Promise.all(wanted.map(async (d) => {
             const [rgba, vis] = await Promise.all([loadSource(d.name, d.layerId, d.time),
-                visible && d.visible ? loadSource(`${d.name} visible`, d.visible.layerId, d.visible.time) : null]);
+                visible && d.visible ? loadSource(`${d.name} visible`, d.visible.layerId, d.visible.time, visW, visH) : null]);
             return rgba && { d, rgba, vis };
         })),
         // The discs' feather is only fully opaque near their centres; the fills
@@ -746,18 +760,21 @@ async function buildRegional({ plan, discs = [], fills = [], composite = null, c
     if (comp) { acc.addCompositeRows(comp, 0, height, composite.ageMin); used.push('NOAA composite'); }
     let { data } = acc.finalize(null, { clearSky, seaTemp: under.sea, whenMs });
     if (visible && under.ground && (got.some(g => g.vis) || comp)) {
-        const band = (px) => (px ? (j0, j1) => px.subarray(j0 * width * 4, j1 * width * 4) : null);
-        const folded = new Uint8ClampedArray(width * height * 4);
+        const band = (px) => (px ? (j0, j1) => px.subarray(j0 * visW * 4, j1 * visW * 4) : null);
+        const folded = new Uint8ClampedArray(visW * visH * 4);
+        // NOAA's composite, if it fills in here, is no finer than the infrared: enlarged with it.
+        const compFine = comp && fine > 1 ? enlarge(comp, width, height, visW, visH) : comp;
         const folder = visibleFolder({
-            out: folded, W: width, H: height, ir: { data, w: width, h: height }, bounds, ground: under.ground, sea: under.sea, surfaceK,
+            out: folded, W: visW, H: visH, ir: { data, w: width, h: height }, bounds, ground: under.ground, sea: under.sea, surfaceK,
             discs: got.map(({ d, vis }) => ({ subLon: d.subLon, timeMs: vis ? d.visible.timestampMs : null, coding: vis ? visCodingOf(d.visible.layerId) : null, rows: band(vis) })),
-            fill: comp ? { rows: band(comp), timeMs: composite.timestampMs, subLons: COMPOSITE.satLons } : null,
+            fill: comp ? { rows: band(compFine), timeMs: composite.timestampMs, subLons: COMPOSITE.satLons } : null,
         });
-        for (let row = 0; row < height; row += CHUNK_ROWS) { folder.rows(row, Math.min(height, row + CHUNK_ROWS)); await tick(); }
+        for (let row = 0; row < visH; row += CHUNK_ROWS) { folder.rows(row, Math.min(visH, row + CHUNK_ROWS)); await tick(); }
         data = folded;
         diag.visibleShare = Number(folder.stats().visibleShare.toFixed(3));
+        return { data, used, width: visW, height: visH };
     }
-    return { data, used };
+    return { data, used, width, height };
 }
 
 /**
@@ -769,11 +786,12 @@ async function buildRegional({ plan, discs = [], fills = [], composite = null, c
 export async function fetchRegionalCloudImagery(THREE, { plan, isStale = () => false, surfaceK = null, ...src }) {
     if (!plan) return null;
     const t0 = performance.now();
-    const { bounds, width, height } = plan;
+    const { bounds } = plan;
     const job = { plan, ...src, surface: surfaceToGrid(surfaceK) };
     const r = await runJob('regional', job);
     if (isStale()) return null;
-    const diag = { ...r.diag, used: r.used, ms: Math.round(performance.now() - t0) };
+    const { width, height } = r;
+    const diag = { ...r.diag, used: r.used, width, height, ms: Math.round(performance.now() - t0) };
     if (!r.data) return { texture: null, diag };
 
     // Only ever MAGNIFIED (it is fetched for the footprint it covers), so no

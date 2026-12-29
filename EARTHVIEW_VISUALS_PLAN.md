@@ -2,7 +2,7 @@
 
 *Written 2026-12-28, from a survey of the live page over that day's satellite data.*
 
-**Built so far:** Steps 0.1, 0.2, 1 and 2 (2026-12-28). 0.3 still needs a real graphics card. Results in §3; §1 and §2
+**Built so far:** Steps 0.1, 0.2 and 1 to 5 (2026-12-28 and 29). 0.3 still needs a real graphics card. Results in §3; §1 and §2
 describe the page as it was before them.
 
 This file says **what looks wrong now, why, and in what order to fix it**. The engineering detail of
@@ -254,6 +254,36 @@ On planted scenes (software renderer), and on the survey's stored pictures of 20
 cloud brightness follows the Moon's phase. Control: today's constant level.
 
 ### Step 5 — close up (about 2 weeks)
+
+**Built 2026-12-29.**
+
+Software renderer; the pictures are real satellite data of 2026-12-28 and a planted cloud in the browser gate.
+
+| | Before | Now |
+|---|---|---|
+| Grain of a moving view over low cloud (gate); a still view had 0.021 | 0.055 | 0.014 |
+| How far a moving frame is from the settled picture, 120 km up (rms light) | 0.079 | 0.022 |
+| Cloud window by day, 5° across | 2.0 km a pixel | 1.0 km |
+| Ground between 45° and 0.3° across | one day's photograph, clouds and all | the clearest of four 8-day pictures |
+| Overcast view from 45 km up | flat grey | rivers, valleys and towns at 120 m through a thin veil |
+
+- **5.1** Each pixel now finds where its piece of cloud stood in the last frame and carries that value along, held to what
+  the new frame shows round it. It works for pans, zooms and the planet's own turning. A still view also settles about
+  twice as far. New data starts the averaging over, so an old picture does not linger. The strip along the horizon is not
+  carried: it is redrawn while the view moves, as before.
+- **5.2** NASA's 1 km daylight picture, at twice the infrared's size. At night the window stays at 2 km.
+- **5.3** The ground is NASA's 8-day surface picture (500 m), the clearest look of the last four. So it has this winter's
+  colours and snow line, but nothing newer than a week or two: fresh snow, smoke and floods are not in it. Its dates are
+  in the detail readout. `?ground=daily` shows yesterday's photograph.
+- **5.4** Cloud nearer than 100 km thins, to 12 % from 20 km, only where ground is behind it, and its shadow thins too. The
+  readout says so. To give it something to uncover, the 30 m satellite tier now starts at 0.9° across instead of 0.3°
+  (120 to 240 m a pixel, about 5 MB a view; not on phones or data saver).
+- **Also fixed:** cloud came out in 20 km squares close up, because the map of ground brightness was read cell by cell. And
+  the 30 m and 10 m ground was only drawn when the coarser picture had loaded.
+- **Still wrong:** in persistently cloudy places (the Amazon in its wet season) specks of old cloud stay in the ground. In a
+  slanted view the fine windows sit under the camera, not where it looks, so the far half stays coarse.
+
+![Before and now](docs/earthview-visuals/after-step-5-2026-12-29.jpg)
 
 | | Do |
 |---|---|

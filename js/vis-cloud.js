@@ -92,12 +92,26 @@ export function buildGround(albedoRGBA, waterRGBA, w, h) {
         }
         if (k >= 4) filled[y * w + x] = Math.round(s / k);
     }
+    // One odd cell among nine (a speck of old snow, a cloud the albedo product let
+    // through) is not the ground: it drew as a dark square 20 km wide.
+    const calm = Uint8Array.from(filled), nine = [];
+    for (let y = 1; y < h - 1; y++) for (let x = 0; x < w; x++) {
+        const c = filled[y * w + x];
+        if (c === GROUND.sea || c === GROUND.unknown) continue;
+        nine.length = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const v = filled[(y + dy) * w + (((x + dx) % w) + w) % w];
+            if (v > GROUND.sea && v < GROUND.unknown) nine.push(v);
+        }
+        nine.sort((a, b) => a - b);
+        calm[y * w + x] = nine[nine.length >> 1];
+    }
     const code = new Uint8Array(n);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const i = y * w + x;
-        let c = filled[i];
+        let c = calm[i];
         if (c === GROUND.sea) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-            c = Math.max(c, filled[Math.min(h - 1, Math.max(0, y + dy)) * w + ((x + dx) % w + w) % w]);
+            c = Math.max(c, calm[Math.min(h - 1, Math.max(0, y + dy)) * w + ((x + dx) % w + w) % w]);
         }
         code[i] = c;
     }
@@ -130,12 +144,38 @@ export function cloudFromReflectance(rho, clear, albedo) {
     return toneCode(rho - clear - VIS.marginSea - VIS.marginGround * g);
 }
 
-/** How far the picture may be believed here, 0–1. */
-export function visTrust(groundCode, cosSun, airK) {
-    if (groundCode === GROUND.unknown) return Number.isFinite(airK) ? step(VIS.sunFrom, VIS.sunFull, cosSun) * step(VIS.thawK, VIS.snowFreeK, airK) : 0;
+/** How far the picture may be believed over this ground, 0–1. */
+export function groundTrust(groundCode, airK) {
+    if (groundCode === GROUND.unknown) return Number.isFinite(airK) ? step(VIS.thawK, VIS.snowFreeK, airK) : 0;
     const bright = 1 - step(VIS.brightFrom, VIS.brightFull, groundCode / GROUND.scale);
-    const cold = Number.isFinite(airK) ? step(VIS.coldK, VIS.thawK, airK) : 1;
-    return step(VIS.sunFrom, VIS.sunFull, cosSun) * bright * cold;
+    return bright * (Number.isFinite(airK) ? step(VIS.coldK, VIS.thawK, airK) : 1);
+}
+/** …and under this Sun. */
+export const visTrust = (groundCode, cosSun, airK) => step(VIS.sunFrom, VIS.sunFull, cosSun) * groundTrust(groundCode, airK);
+
+const _g = { sea: false, albedo: 0, trust: 0 };
+/**
+ * The ground under one point, BLENDED between the map's cells (row 0 = north). A
+ * cell is 20 km; read cell by cell, the clear-ground level jumped at every edge and
+ * the cloud came out in 20 km squares close up. Sea or land is still the nearest cell's.
+ * @returns {{ sea:boolean, albedo:number, trust:number }} the same object every call
+ */
+export function groundAt(g, lat, lon, airK) {
+    const y = ((90 - lat) / 180) * g.h - 0.5, x = ((lon + 180) / 360) * g.w - 0.5;
+    const yf = Math.floor(y), xf = Math.floor(x), fy = y - yf, fx = x - xf;
+    let trust = 0, alb = 0, land = 0, near = 0, best = -1;
+    for (let k = 0; k < 4; k++) {
+        const w = (k & 1 ? fx : 1 - fx) * (k & 2 ? fy : 1 - fy);
+        const c = g.code[Math.min(g.h - 1, Math.max(0, yf + (k >> 1))) * g.w + (((xf + (k & 1)) % g.w) + g.w) % g.w];
+        if (w > best) { best = w; near = c; }
+        if (w <= 0) continue;
+        trust += w * groundTrust(c, airK);
+        if (c !== GROUND.sea) { alb += w * (c === GROUND.unknown ? VIS.assumedAlbedo : c / GROUND.scale); land += w; }
+    }
+    _g.sea = near === GROUND.sea;
+    _g.albedo = _g.sea ? 0 : alb / land;
+    _g.trust = trust;
+    return _g;
 }
 
 /** Sun and view geometry of one satellite at one instant, evaluated point by point without trigonometry. */
@@ -214,9 +254,9 @@ export function visibleFolder({ out, W, H, ir, bounds, discs, fill = null, groun
                         out[o + c] = (ir.data[p + c] * (1 - fx) + ir.data[q + c] * fx) * (1 - fy) + (ir.data[r + c] * (1 - fx) + ir.data[s + c] * fx) * fy;
                     }
                 }
-                const lon = lonOf[i], gc = gridAt(ground, lat, lon);
-                const alb = gc === GROUND.unknown ? VIS.assumedAlbedo : gc / GROUND.scale, k = surfaceK ? air[i >> 3] : NaN, cIr = out[o] / 255;
-                const water = gc === GROUND.sea && sea ? openSea(gridAt(sea, lat, lon)) : 1;
+                const lon = lonOf[i], under = groundAt(ground, lat, lon, surfaceK ? air[i >> 3] : NaN);
+                const alb = under.albedo, cIr = out[o] / 255;
+                const water = under.sea && sea ? openSea(gridAt(sea, lat, lon)) : 1, held = water * under.trust;
                 if (water === 0) continue;
                 const src = ((j - j0) * W + i) * 4;
                 let all = 0, add = 0, used = 0;
@@ -226,7 +266,7 @@ export function visibleFolder({ out, W, H, ir, bounds, discs, fill = null, groun
                     all += w;
                     const px = strips[d];
                     if (!px || px[src + 3] < 128) continue;
-                    const g = sats[d].geo.at(sl, cl, lon), t = w * water * visTrust(gc, g.cosSun, k);
+                    const g = sats[d].geo.at(sl, cl, lon), t = w * held * step(VIS.sunFrom, VIS.sunFull, g.cosSun);
                     if (t <= 0) continue;
                     const c = cloudFromReflectance(reflectanceOf(px[src], sats[d].coding, g.cosSun), clearReflectance(alb, g.cosSun, g.cosView, g.cosGlint), alb);
                     used += t; add += t * (shown(c, cIr) - cIr);
@@ -236,7 +276,7 @@ export function visibleFolder({ out, W, H, ir, bounds, discs, fill = null, groun
                 if (fs && share < 1 && fs[src + 2] > 0) {
                     let near = fillGeo[0], best = -2;
                     for (const f of fillGeo) { const c = Math.cos((lon - f.lon) * DEG); if (c > best) { best = c; near = f; } }
-                    const g = near.geo.at(sl, cl, lon), t = (1 - share) * (fs[src + 2] / 255) * water * visTrust(gc, g.cosSun, k);
+                    const g = near.geo.at(sl, cl, lon), t = (1 - share) * (fs[src + 2] / 255) * held * step(VIS.sunFrom, VIS.sunFull, g.cosSun);
                     if (t > 0) {
                         const c = cloudFromReflectance(reflectanceOf(fs[src + 1], 'sqrt', g.cosSun), clearReflectance(alb, g.cosSun, g.cosView, g.cosGlint), alb);
                         vis += t; gain += t * (shown(c, cIr) - cIr);

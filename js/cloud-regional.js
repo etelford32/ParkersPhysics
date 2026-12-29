@@ -42,8 +42,10 @@ export class RegionalCloudDetail {
      * @param {Function} o.fetch          (THREE, {plan, discs, fills, clearSky, whenMs, isStale}) → result | null
      * @param {() => boolean} [o.isActive] layer / quality gate, checked before every fetch
      * @param {number} [o.settleMs=1500]
+     * @param {number} [o.visibleMaxPx]   widest daylight picture (cloud-mosaic-core REGIONAL_DETAIL)
      */
-    constructor({ THREE, uniforms, fetch, isActive = () => true, settleMs = 1500 }) {
+    constructor({ THREE, uniforms, fetch, isActive = () => true, settleMs = 1500, visibleMaxPx }) {
+        this.visibleMaxPx = visibleMaxPx;
         this.THREE = THREE;
         this.u = uniforms;
         this._fetch = fetch;
@@ -88,7 +90,8 @@ export class RegionalCloudDetail {
             key:      this._shown?.planKey ?? null,
             used:     this._shown?.used ?? [],
             bounds:   p?.bounds ?? null,
-            kmPerPx:  p ? p.degPerPx * KM_PER_DEG : null,
+            // …as drawn: the daylight picture is finer than the plan's infrared pixel.
+            kmPerPx:  p ? (p.degPerPx * KM_PER_DEG * p.width) / (this._shown?.width ?? p.width) : null,
             diag:     this._lastDiag,
             tex:      this._shown ? this._texInfo() : null,
         };
@@ -137,7 +140,7 @@ export class RegionalCloudDetail {
         let res = null;
         try {
             res = await this._fetch(this.THREE, {
-                plan, discs: src.discs, fills: src.fills, composite: src.composite, clearSky: src.clearSky, surfaceK: src.surfaceK, whenMs: src.whenMs, live: src.live,
+                plan, discs: src.discs, fills: src.fills, composite: src.composite, clearSky: src.clearSky, surfaceK: src.surfaceK, whenMs: src.whenMs, live: src.live, visibleMaxPx: this.visibleMaxPx,
                 isStale: () => gen !== this._gen,
             });
         } catch (e) {
@@ -152,7 +155,7 @@ export class RegionalCloudDetail {
         this.u.u_sat_detail_bounds.value.set(b.lonMin, b.latMin, b.lonSpan, b.latSpan);
         this.u.u_sat_detail_on.value = 1;
         if (old && old !== res.texture && old.isDataTexture && old.image?.width > 1) old.dispose?.();
-        this._shown = { planKey: plan.key, sourceKey: src.key, used: res.used ?? [], plan };
+        this._shown = { planKey: plan.key, sourceKey: src.key, used: res.used ?? [], plan, width: res.diag?.width };
         this._setStatus('live');
     }
 
