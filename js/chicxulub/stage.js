@@ -62,6 +62,7 @@ import * as RK from './rock.js';
 import { groundRock, createBlocks, blockColour, createAsteroid } from './stage-rock.js';
 import { createClimb } from './stage-climb.js';
 import * as AS from './ascent.js';
+import * as AF from './after.js';
 
 // ground mesh: uniform 0.5 km rings across the crater and its rim (the terraces are a few km wide), stretching beyond
 const INNER_KM = 112, INNER_RINGS = 224, RINGS = INNER_RINGS + 70, SEGS = 288;
@@ -223,7 +224,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     const OCEAN = new THREE.Color('#1c4a6e');        // the open ocean on the globe, the colour the local sea runs out to (display)
     const globeMat = new THREE.MeshStandardMaterial({ color: OCEAN, roughness: 0.95, metalness: 0 });
     const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
-    const PGU = { uPgMap: { value: blank }, uPgWave: { value: blank }, uPgFlood: { value: blank }, uPgFrame: { value: new THREE.Matrix3() }, uPgReady: { value: 0 }, uPgOn: { value: 1 }, uPgWaveOn: { value: 0 }, uPgHours: { value: 0 }, uPgNear: { value: new THREE.Vector2(450, 0) },
+    const PGU = { uPgZone: { value: blank }, uPgYears: { value: new THREE.Vector2(0, 0) }, uPgMap: { value: blank }, uPgWave: { value: blank }, uPgFlood: { value: blank }, uPgFrame: { value: new THREE.Matrix3() }, uPgReady: { value: 0 }, uPgOn: { value: 1 }, uPgWaveOn: { value: 0 }, uPgHours: { value: 0 }, uPgNear: { value: new THREE.Vector2(450, 0) },
         uPgFloodInk: { value: 1 }, uPgMapGrid: { value: new THREE.Vector4() }, uPgWaveGrid: { value: new THREE.Vector4() } };
     // ── the air: EarthView's sky and haze, the emission march, the glowing re-entry shell (stage-air.js) ──
     const sunDir = sun.position.clone().normalize(), HOT_RAMP = LT.hotLut(256), lowTier = (quality ?? (softwareGL(renderer) ? 'low' : 'high')) === 'low';
@@ -675,7 +676,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     scene.traverse((o) => { if (o.isSprite && o.userData.px) labels.push(o); });
 
     // ── state ────────────────────────────────────────────────────────────────
-    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false, land: true, tsunami: true, air: !!airOn, rock: true };
+    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false, land: true, tsunami: true, air: !!airOn, rock: true, clear: 0, clearWant: 0 };
     const dim = new THREE.Color();
     const c3 = new THREE.Color();
     const field = SM.groundField(tl, vr, va), H = new Float64Array(nV), Hd = new Float64Array(nV);
@@ -874,12 +875,23 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         }
         blGeo.attributes.position.needsUpdate = true; blGeo.attributes.color.needsUpdate = true;
     }
+    // THE YEARS AFTER (after.js): what is frozen, what has died, and the dust taken away so that it can be seen. `S.clear` (0–1) is
+    // how far the dust is left out: the veil goes, and the ground is lit as if the Sun still reached it (the page says so while it is).
+    let zoneKey = '';
+    function yearsAfter(t) {
+        const yr = t / SM.YEAR_S, on = t > 86400; PGU.uPgYears.value.set(on ? 1 : 0, on ? AF.withered(yr) : 0);
+        const key = on ? AF.changeAt(yr).land.toFixed(1) + AF.changeAt(yr).sea.toFixed(1) : '';
+        if (key !== zoneKey) { zoneKey = key; if (on) { if (PGU.uPgZone.value !== blank) PGU.uPgZone.value.dispose(); PGU.uPgZone.value = halfTex(AF.zoneTable(yr), 1, 64); } }
+        S.clear = on ? S.clearWant * Math.min(1, (t - 86400) / 86400) : 0;
+        if (S.clear > 0) for (let i = 0; i < S.lit.n; i++) S.lit.sun[i] += S.clear * (1 - S.lit.sun[i]);
+    }
     function apply() {
         const t = S.t, st = SM.impactorState(tl, t);
         shadeDim = SM.skyShade(t).dim;
         // THE LIGHT, before anything is drawn with it (light.js): the fire, and what is left on the ground at every distance
         const fl = LT.fireAt(tl, t); FL.light = fl.light; FL.radiusKm = Math.max(0.5, fl.coreKm); FL.heightKm = fl.heightKm; FL.colour = LT.hotColour(fl.temperatureK); S.cutOn = cutNow();
-        S.lit = LT.groundLight(tl, t, { dust: DM, out: S.lit }); S.reentryOn = air.setGroundLight(S.lit, LT.GLOW_UNIT.whole, LT.softened(LT.hotColour(LT.meltAt(tl, t).temperatureK)));
+        S.lit = LT.groundLight(tl, t, { dust: DM, out: S.lit }); yearsAfter(t);
+        S.reentryOn = air.setGroundLight(S.lit, LT.GLOW_UNIT.whole, LT.softened(LT.hotColour(LT.meltAt(tl, t).temperatureK)));
         updateGround();
         globe.position.y = centre.y - deepEdgeKm * S.exaggeration;
         // body
@@ -985,6 +997,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         // where thrown-out rock is coming back in, and how hard it heats the sky there
         S.reentry = t > 0 ? GL.reentryPeakAt(t) : { wm2: 0, rKm: 0, solar: 0 };
         const vs = AT.veilState(DM, t, SM.frontsAt(t).debris.km);
+        // the veil clears as the light on the ground comes back: at the published pace (after.js), not this page's dust alone
+        const cleared = t > 0 ? AF.clearing(t / SM.YEAR_S) : 0; vs.alpha *= 1 - cleared; vs.left = 1 - cleared;
         // with the column, the veil sits at the dust's own mean height, at true scale (it was drawn 20 times higher until 2026-12, and read as a bubble)
         vs.heightKm = DM.centroidAt ? DM.centroidAt(t) : null;
         vs.drawnLiftKm = vs.heightKm != null ? Math.max(VEIL_MIN, vs.heightKm) : VEIL_LIFT;
@@ -992,7 +1006,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         S.veil = vs;
         // with the zonal model the veil's thickness follows each latitude band (dust-zonal.js veilAlphaAt), interpolated between band centres
         const band = DM.veilAlphaAt ? DM.veilAlphaAt(t) : null;
-        if (band) { vs.bandAlpha = band; vs.alpha = band.reduce((a, x) => Math.max(a, x), 0); }
+        if (band) { for (let j = 0; j < band.length; j++) band[j] *= 1 - cleared; vs.bandAlpha = band; vs.alpha = band.reduce((a, x) => Math.max(a, x), 0); }
         const vKey = `${vs.capRad.toFixed(3)}|${band ? band.map((x) => x.toFixed(3)).join(',') : vs.alpha.toFixed(3)}`;
         if (vKey !== veilKey) {
             veilKey = vKey;
@@ -1071,6 +1085,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         sun.intensity = SUN_INTENSITY * (S.air ? 1 : d); globeMat.color.copy(dim.copy(OCEAN).multiplyScalar(S.air ? 1 : d)); landMat.color.copy(dim.copy(LAND).multiplyScalar(S.air ? 1 : d));
     }
 
+    /** Where the Sun stands (a unit vector): the lamp, the veil's light and the air's all from the one direction. */
+    const HOME_SUN = sun.position.clone(), sunNow = HOME_SUN.clone().normalize();
+    function turnSun(dir) { sunNow.copy(dir); sun.position.copy(dir).multiplyScalar(HOME_SUN.length()); sun.castShadow = dir.y > 0.03; veilMat.uniforms.uSunDir.value.copy(S.veilSun ?? dir); air.uniforms.uAirSun.value.copy(dir); }
     // ── camera ───────────────────────────────────────────────────────────────
     const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const R = tl.diameterKm / 2;
@@ -1083,6 +1100,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         section: { pos: [141, 34, 141], target: [0, -5, 0], fitKm: 80 },        // square-on to the cut along the asteroid's path
         region: { pos: [-140, 560, 760], target: [0, 0, 20] },
         planet: { globe: true },                                      // the whole globe, whatever the shape of the picture (globePose)
+        // the years after: the same globe from over the Atlantic, where most of the land is, at noon there (over years it is noon everywhere)
+        years: { globe: true, from: { az: 62, el: 47 }, sun: [0.42, 0.72, 0.62] },
     };
     /** Where to stand to see the whole globe: `az`, `el` (deg) round its centre, the crater at the top. `fill`: the globe's share of the picture's narrower side. */
     function globePose(cam, { az = -23, el = 54, fill = 0.86, lift = 0 } = {}) {
@@ -1122,11 +1141,12 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     function fly(name, { instant = false } = {}) {
         const p = PRESETS[name]; if (!p) return;
         S.preset = name; S.afloat = !!p.afloat; if (S.t <= 0) scale.visible = name === 'size';
-        const to = name === 'approach' && S.t <= 0 ? openingPose() : p.afloat ? seaPose() : p.globe ? globePose(camera, { fill: 0.8, lift: 0.08 }) : { pos: new THREE.Vector3(...p.pos), target: new THREE.Vector3(...p.target) };      // (lifted a little: the caption lies over the foot of the picture)
+        const to = name === 'approach' && S.t <= 0 ? openingPose() : p.afloat ? seaPose() : p.globe ? globePose(camera, { fill: 0.8, lift: 0.08, ...(p.from ?? {}) }) : { pos: new THREE.Vector3(...p.pos), target: new THREE.Vector3(...p.target) };      // (lifted a little: the caption lies over the foot of the picture)
         // on a narrow (phone) stage stand farther back, so the crater still fits across it
         if (p.fitKm) { const across = to.pos.distanceTo(to.target) * Math.tan(camera.fov * Math.PI / 360) * camera.aspect; if (across < p.fitKm) to.pos.sub(to.target).multiplyScalar(p.fitKm / across).add(to.target); }
-        if (instant) { camera.position.copy(to.pos); controls.target.copy(to.target); controls.update(); tween = null; S.dirty = true; return; }
-        tween = { from: { pos: camera.position.clone(), target: controls.target.clone() }, to, t0: performance.now(), ms: 900 };
+        const sun0 = sunNow.clone(), sun1 = p.sun ? new THREE.Vector3(...p.sun).normalize() : HOME_SUN.clone().normalize();
+        if (instant) { camera.position.copy(to.pos); controls.target.copy(to.target); controls.update(); tween = null; if (!S.moment) turnSun(sun1); S.dirty = true; return; }
+        tween = { sun0, sun1, from: { pos: camera.position.clone(), target: controls.target.clone() }, to, t0: performance.now(), ms: 900 };
         S.dirty = true;
     }
     controls.addEventListener('start', () => { tween = null; S.riding = S.afloat = false; onUserMove?.(); });
@@ -1191,7 +1211,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         runDots.visible = !!S.runDots && dCam > 1800;
         water.material.polygonOffset = dCam > 1200; water.material.polygonOffsetUnits = -400;      // (from far out the depth buffer cannot tell a shallow sea from its floor: dark specks)
         // the veil is drawn only from far enough out that it is not a ceiling over the local scene
-        veil.visible = S.veil && S.veil.alpha > 0.005 && dCam > 2500; veilMat.uniforms.uOpacity.value = Math.min(1, (dCam - 2500) / 2500);
+        veil.visible = S.veil && S.veil.alpha > 0.005 && dCam > 2500; veilMat.uniforms.uOpacity.value = Math.min(1, (dCam - 2500) / 2500) * (1 - 0.97 * (S.clear ?? 0));
         if (S.climbing) climbShow(cam, dCam);
         for (const vr of vortexRings) { vr.line.visible = veil.visible && vr.V > 0.05; vr.line.material.opacity = (0.25 + 0.6 * (vr.V ?? 0)) * veilMat.uniforms.uOpacity.value; vr.tag.visible = vr.line.visible && vr.V > 0.3; if (cam !== camera && !S.climbing) vr.line.visible = false; }
         const k = 2 * Math.tan(cam.fov * Math.PI / 360) / hPx;
@@ -1226,10 +1246,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     // ── the climb from the ground to orbit (ascent.js): the same scene from a camera of its own ──
     // `S.moment` is the hour and the place the reader chose (one Sun for the ground, the climb and the small planet beside it);
     // `S.climbing` is set only while a frame of the climb is drawn.
-    let climb = null; const climbCam = new THREE.PerspectiveCamera(60, 1, 0.1, 60000), HOME_SUN = sun.position.clone(), cv3 = new THREE.Vector3(); climbCam.layers.enable(1); climbCam.layers.enable(2);
+    let climb = null; const climbCam = new THREE.PerspectiveCamera(60, 1, 0.1, 60000), cv3 = new THREE.Vector3(); climbCam.layers.enable(1); climbCam.layers.enable(2);
     function setMoment(m) {
-        S.moment = m; const dir = m ? cv3.set(...m.sun).normalize() : cv3.copy(HOME_SUN).normalize();
-        sun.position.copy(dir).multiplyScalar(HOME_SUN.length()); sun.castShadow = dir.y > 0.03; veilMat.uniforms.uSunDir.value.copy(dir); air.uniforms.uAirSun.value.copy(dir);
+        S.moment = m; turnSun(m ? cv3.set(...m.sun).normalize() : cv3.copy(HOME_SUN).normalize());
         if (m) { climb ??= createClimb({ scene, air, centre, planet: planetPatch, low: lowTier }); if (climb.key !== m.key) { climb.setPlace(m.at, m.kind); climb.key = m.key; } climb.setMoment({ sun: m.sun, cloud: m.cloud, t: S.t, fine: !!m.fine }); climb.hide(); }
         else climb?.clear();
         S.dirty = over.dirty = true;
@@ -1316,6 +1335,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
             const u = Math.min(1, (now - tween.t0) / tween.ms), e = u * u * (3 - 2 * u);
             camera.position.lerpVectors(tween.from.pos, tween.to.pos, e);
             controls.target.lerpVectors(tween.from.target, tween.to.target, e);
+            if (tween.sun1 && !S.moment) turnSun(new THREE.Vector3().lerpVectors(tween.sun0, tween.sun1, e).normalize());
             if (u >= 1) tween = null;
             S.dirty = true;
         }
@@ -1355,6 +1375,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         /** Lay the 66 Ma continents (data/chicxulub/paleo-map-66.json) on the globe; setLand(false) hides them (the browser control). */
         setPaleoMap(json) { buildLand(json); S.dirty = over.dirty = true; },
         setLand(on) { S.land = !!on; S.dirty = over.dirty = true; },
+        /** The dust left out of the picture (0–1), so that the ground under it can be seen; from the second day on. */
+        setClear(x) { const v = Math.max(0, Math.min(1, x)); if (v === S.clearWant) return; S.clearWant = v; apply(); S.dirty = over.dirty = true; },
         /** Lay the 66 Ma map on the globe: the decoded PaleoDEM (paleodem-66.json.gz) and how its axes meet the stage's (paleo-globe.js frameOf). */
         setPlanet(dem, frame) { buildPlanet(dem, frame); apply(); S.dirty = over.dirty = over.hurry = true; },
         /** test hooks: the local disc's old hard edge (off = the bug), and labels drawn through the planet as they were. */
@@ -1373,14 +1395,14 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         },
         /** Hand the stage the dust column (dust-column.js runColumn) or the zonal model (dust-zonal.js runZonal): the veil then follows its optical depth and height — band by band for the zonal one. */
         /** test hook: point the veil's light somewhere else (the browser gate's negative control); null restores the Sun. */
-        setVeilSun(v) { veilMat.uniforms.uSunDir.value.copy(v ? new THREE.Vector3(...v).normalize() : sun.position.clone().normalize()); S.dirty = true; },
+        setVeilSun(v) { S.veilSun = v ? new THREE.Vector3(...v).normalize() : null; veilMat.uniforms.uSunDir.value.copy(S.veilSun ?? sunNow); S.dirty = true; },
         setDust(col) { if (col?.tauAt) { DM = col; veilKey = ''; apply(); } },
         /** Lend the canvas to another view (stage-ground.js: { frame(now), resize() }), or take it back with null. */
         setGuest(view) { S.guest = view; controls.enabled = !view; tween = null; if (view) view.resize(); else { resize(); apply(); } },
         fly,
         /** capture hook: put the camera somewhere by hand (a one-shot, like a preset). */
         pose(pos, target) { tween = null; camera.position.set(...pos); controls.target.set(...target); controls.update(); S.dirty = true; },
-        get state() { return { t: S.t, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0, sea: S.sea, land: S.land, air: S.air, airQuality: air.quality, reentry: S.reentry ?? null, filled: seaF.sea.filled(S.t), cut: !!S.cutOn, rock: S.rock, blocks: S.blocks ?? 0, iris: S.iris ?? 1, cameraDays: S.air ? LT.cameraLight(tl, S.t, camera.position.toArray()).L : 1 }; },
+        get state() { return { t: S.t, clear: S.clear ?? 0, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0, sea: S.sea, land: S.land, air: S.air, airQuality: air.quality, reentry: S.reentry ?? null, filled: seaF.sea.filled(S.t), cut: !!S.cutOn, rock: S.rock, blocks: S.blocks ?? 0, iris: S.iris ?? 1, cameraDays: S.air ? LT.cameraLight(tl, S.t, camera.position.toArray()).L : 1 }; },
         /** test hook: world positions and sizes of what is drawn (no physics). */
         probe() {
             const p = gGeo.attributes.position.array;

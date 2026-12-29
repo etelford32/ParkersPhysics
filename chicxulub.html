@@ -65,6 +65,7 @@ ul.chx-body li + li { margin-top:5px; }
 .chx-ctl input[type=range] { width:130px; accent-color:#3987e5; }
 .chx-ctl output { color:#f3f5ff; font-variant-numeric:tabular-nums; min-width:58px; }
 .chx-seg { display:inline-flex; border:1px solid rgba(255,255,255,.16); border-radius:8px; overflow:hidden; }
+.chx-seg[hidden], #chx-watch[data-era="years"] #chx-rise, #chx-watch[data-era="years"] #chx-height { display:none !important; }
 .chx-seg button { background:none; border:0; color:#aab3cb; font:inherit; font-size:.74rem; padding:6px 11px; cursor:pointer; min-height:32px; }
 .chx-seg button + button { border-left:1px solid rgba(255,255,255,.16); }
 .chx-seg button[aria-pressed=true] { background:#1c3a6b; color:#fff; }
@@ -292,12 +293,17 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       </span>
       <button type="button" class="chx-play" id="chx-shake" aria-pressed="true" title="Draw the seismic waves crossing the ground, magnified so they can be seen">Show shaking</button>
       <button type="button" class="chx-play" id="chx-sea" aria-pressed="true" title="Draw the sea: over the site before impact, pushed back by it, and pouring back in over the drowned north-east rim">Show sea</button>
+      <button type="button" class="chx-play" id="chx-dust" aria-pressed="false" title="Leave out the dust and soot that hide the planet for about three years, and see the ground freeze under them. With the camera following, the story does this by itself for the first year">See through the dust</button>
       <button type="button" class="chx-play" id="chx-land" aria-pressed="true" title="Draw the land and sea of 66 million years ago (an elevation map by Scotese &amp; Wright 2018) on the planet view">Show continents</button>
       </div></details>
       <button type="button" class="chx-play chx-toggle" id="chx-full" aria-pressed="false" hidden>Full screen</button>
     </div>
     <div class="chx-ctl chx-near" id="chx-stand-bar">
       <span class="chx-seg" id="chx-stand-place" role="group" aria-label="Where to stand"></span>
+      <span class="chx-seg" id="chx-stand-era" role="group" aria-label="Which span of time">
+        <button type="button" data-v="day" aria-pressed="true" title="From just before the impact to the next morning">The first day</button>
+        <button type="button" data-v="years" aria-pressed="false" title="The same place from the second day to the twelfth year: the dark, the cold and the way back">The years after</button>
+      </span>
       <span class="chx-seg" id="chx-stand-hour" role="group" aria-label="Time of day at the crater (not known)"></span>
       <span class="chx-seg" id="chx-stand-pace" role="group" aria-label="How fast time runs">
         <button type="button" data-v="story" aria-pressed="true" title="Long waits are squeezed; every event gets about the same time">Story pace</button>
@@ -346,13 +352,23 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <div class="chx-folds">
     <details class="chx-more chx-far"><summary>The clock, and the rings on the planet</summary>
     <p class="chx-fine"><b>The clock</b> is linear for the approach and stretches after impact, so seconds, hours and decades each
-      get room; the strip above the slider shows sunlight (white) and global temperature (blue) on that same stretched axis. The rings
+      get room; the strip above the slider shows sunlight (white) and the temperature of the land (orange) and the sea (blue) on that same stretched axis. The rings
       on the planet are how far the falling debris, the air blast and the tsunami have reached (Step 3), and the three seismic fronts
       of Step 3½: P waves through the Earth, then S waves, then the slower surface waves, which squeeze together at the antipode about
       an hour and a half after impact and come back. The ripple crossing the ground in the crater view is the surface waves'
-      computed motion, magnified ×1000 so a few metres can be seen on a 900 km disc. The orange dot is where the Deccan Traps were. The darkness lasts as long as the published climate model found, and
-      the temperature is the simple model from Step 4: it gets the depth of the cold right by construction and its recovery is too slow,
-      so the clock stops at 30 years. The planet darkens with the sky but is never drawn black.</p>
+      computed motion, magnified ×1000 so a few metres can be seen on a 900 km disc. The orange dot is where the Deccan Traps were. Play runs faster through the weeks in which little changes, and slower through the years.</p>
+    </details>
+    <details class="chx-more chx-far"><summary>The years after: the dark, the frozen ground and the green</summary>
+    <p class="chx-fine" id="chx-years-fine"><b>The dark</b> closes over the planet with the debris front, within a day, and lifts after about two years,
+      as the published climate models have it. From space the planet is a bright tan ball all that time. So for the first year the story
+      <b>leaves the dust out</b>, or the freezing would happen where nobody can see it; the ground is then drawn as if the Sun still reached
+      it, and the line at the top of the picture says so. The button under Layers does the same at any time.
+      <b>White is frozen ground:</b> land whose yearly mean temperature is below zero (Step 4), by latitude and height, from a published map
+      scaled to the published cooling. It is not a depth of snow, which nothing here computes, and places that the map already has
+      below zero before the impact turn white only as they cool further. Inland and coast are not told apart, and the seasons are left
+      out. <b>Invented:</b> the colours, the ragged edge of the white, and how the green dies and comes back. What the fossils say is only
+      that more than half the plant species did not return in the best-studied places, and that ferns came first.
+      In the years the planet is seen from over the Atlantic, at noon there: day and night pass too fast to show.</p>
     </details>
     <details class="chx-more chx-far"><summary>The air, and what glows</summary>
     <p class="chx-fine" id="chx-air-fine"><b>The air and what glows.</b> The sky, the haze over the sea and the thin blue line of the
@@ -517,6 +533,17 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <b>The land between</b> a few hundred metres and about a hundred kilometres up is invented: the map has one height every 111 km, so the woods,
       clearings, rivers and coves you see there are made up, and fade out as the real map takes over. <b>Choices, not physics:</b> how fast you rise,
       the lens, the tilt of the view, and how the camera's exposure eases from the eye's on the ground to the one used for the planet.</p>
+    </details>
+    <details class="chx-more chx-near"><summary>The years after, from the ground: what is calculated and what is drawn</summary>
+    <p class="chx-fine"><b>Calculated:</b> how much light reaches the ground at noon, and the temperature averaged over the year at that latitude,
+      on land or by the sea. Both follow a published climate model of the soot (Tabor et al. 2020, read from Morgan et al. 2022): under one
+      per cent of sunlight for two years, half of it back before the end of the third, and land that freezes while the sea stays open. When the river
+      here freezes and thaws follows from that temperature. <b>Published:</b> 70 to 80 % less rain and snow for at least six years.
+      <b>Soot:</b> all of it spread evenly over the planet would be about 29 grams on each square metre; where it really fell is not known.</p>
+    <p class="chx-fine"><b>Drawn:</b> how deep and how patchy the snow lies, how the leaves brown and fall, the lamp, and the ferns. The fossils say
+      that in many places ferns came first, and that more than half of the plant species of the best-studied places did not come back; they do not say which year, or how thickly, at any one spot.
+      <b>Left out:</b> the seasons and the time of day. It is always noon here, with the Sun as high as in spring and autumn, so a real winter would
+      be colder than shown and a real summer warmer. Nor can the page say whether the river still ran with so little rain.</p>
     </details>
     <details class="chx-more chx-near"><summary>What is invented, and what is left out</summary>
     <p class="chx-fine"><b>What is invented:</b> the landscape. A river plain with trees of the redwood family and broad-leaved trees, a Gulf
@@ -829,10 +856,18 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
   <section class="chx-panel chx-span">
     <div class="chx-step">Step 4 · the sky</div>
     <h2>The dark years
-      <small>Soot from the fires alone was enough to stop sunlight reaching the ground. How cold it got depends on how much ocean gave up its heat.</small></h2>
+      <small>For about two years no sunlight reached the ground. The land froze within months; the sea, stirred to a depth of hundreds of metres, cooled less and later. Then it took ten years to warm up again.</small></h2>
     <div class="chx-chart" id="chx-climate"></div>
     <div class="chx-legend" id="chx-climate-legend"></div>
+    <details class="chx-more"><summary>How far to trust it: what was fitted, and what was only predicted</summary>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-climate-check"><thead><tr><th>What</th><th>This page</th><th>Published</th><th>Fitted?</th></tr></thead><tbody></tbody></table></div>
+    </details>
     <details class="chx-more"><summary>What this rests on</summary>
+    <p class="chx-fine">The published curves are read off one figure of
+      <a href="https://par.nsf.gov/servlets/purl/10349743" target="_blank" rel="noopener">Morgan et al. 2022</a>, which gathers eight runs of three
+      climate models (Tabor et al. 2020, Senel et al. 2021, Brugger et al. 2021), one number a year. The page follows the soot run of the first.
+      Where on the planet it froze comes from maps in the same figure of the ground's temperature before the impact and in the coldest year
+      (Brugger et al. 2021, CC BY 4.0): by latitude, for land and sea apart, scaled to the soot run's cooling.</p>
     <p class="chx-fine" id="chx-climate-note"></p>
     </details>
   </section>
@@ -943,9 +978,9 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <a href="deep-time-earth.html?age=66.04&amp;at=21.3333,-89.5" style="color:#8fbaff">See the planet at 66 million years ago →</a></p>
     </details>
     <details class="chx-more"><summary>Climate</summary>
-    <p class="chx-body">One box with one heat capacity. The length of the darkness is taken from the published
-      climate-model runs, not predicted; the box predicts only the temperature, and with a shallow ocean layer it over-cools about
-      fourfold. It is here to show what the published answer implies, not to replace it.</p>
+    <p class="chx-body">Two boxes, land and sea, fitted to one published run and checked against others (Step 4). The length of the
+      darkness is taken from the published runs, not predicted. Until December 2026 this page had one box of ocean: it matched the
+      depth of the cold, but was still 13 °C cold after ten years, where the published runs are nearly back to normal.</p>
     </details>
     <details class="chx-more"><summary>Still missing</summary>
     <ul class="chx-open" id="chx-open"></ul>

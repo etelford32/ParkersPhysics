@@ -138,7 +138,7 @@ export function createRise({ stage, ground, canvas, now, hold, onChange, onStart
     return {
         tick, fresh, press, wheel, caption, rows, moment, stop, fly, goTo, scale,
         /** Down at once (a new place, leaving). */
-        reset() { S.flight = null; S.goal = null; S.u = 0; apply(); S.lifted = false; S.moment = ''; S.words = ''; S.mark = null; if (now().wit) { moment(true); scale(); } tell(true); },
+        reset() { S.flight = null; S.goal = null; S.u = 0; apply(); S.lifted = false; S.moment = ''; S.words = ''; S.mark = null; if (now().wit) { moment(true); scale(); } else { S.at = null; S.marks = null; stage.setMoment(null); } tell(true); },
         leave() { S.flight = null; S.goal = null; S.u = 0; S.lifted = false; ground.setRise(null); stage.setMoment(null); S.moment = ''; $('chx-watch').dataset.up = '0'; },
         get up() { return up(); }, get hKm() { return up() ? height() / 1000 : 0; },
         /** test hook: this much of the ground view, whatever the height (null = as it should be). */

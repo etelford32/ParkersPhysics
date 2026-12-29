@@ -29,6 +29,7 @@ import { joinedDepth, waveShow, WAVE_RAMP, DEG_M } from './tsunami.js';
 import { azimuthal, toVec } from './paleo-map.js';
 import { runupShow } from './scene-model.js';
 import { createModel } from '../paleo/rotations.js';
+import { FROST_GLSL } from './after.js';
 
 const RAD = Math.PI / 180;
 
@@ -51,6 +52,7 @@ export const PLACES = Object.freeze([
  * `sea`: [depth m, r, g, b]; `land`: [height m, r, g, b] in the wet belts, `dry` the same in the dry ones.
  */
 export const DISPLAY = Object.freeze({
+    snow: '#e8eef6', ice: '#c4d6e6', dead: '#62543f',      // the years after: frozen land, frozen sea, and plants that have died (drawn colours)
     verified: false,
     sea: [[0, 0.130, 0.470, 0.450], [150, 0.070, 0.320, 0.360], [1000, 0.024, 0.150, 0.270], [3000, 0.013, 0.085, 0.185], [6000, 0.008, 0.050, 0.120]],
     land: [[0, 0.115, 0.165, 0.062], [400, 0.110, 0.150, 0.058], [1200, 0.190, 0.165, 0.095], [3000, 0.300, 0.270, 0.225]],
@@ -253,6 +255,8 @@ export const PLANET_GLSL = /* glsl */`
 uniform sampler2D uPgMap; uniform sampler2D uPgWave; uniform sampler2D uPgFlood; uniform mat3 uPgFrame;
 uniform float uPgReady; uniform float uPgOn; uniform float uPgWaveOn; uniform float uPgHours; uniform float uPgFloodInk; uniform vec2 uPgNear;
 uniform vec4 uPgMapGrid; uniform vec4 uPgWaveGrid;
+uniform sampler2D uPgZone; uniform vec2 uPgYears;      // the years after (after.js): temperatures by latitude; x: whether there is frost to draw, y: how much of the green has died
+${FROST_GLSL}
 ${glRamp('pgSea', DISPLAY.sea)}
 ${glRamp('pgWet', DISPLAY.land)}
 ${glRamp('pgDry', DISPLAY.dry)}
@@ -287,6 +291,13 @@ PgLook pgLook(vec3 n) {
     o.sea = h > 0.0 ? 0.0 : 1.0;
     vec3 land = mix(pgWet(h), pgDry(h), pgDryness(ll.x)) * (0.82 + 0.36 * chxFbm(n * 60.0 + 5.0, PG_OCT - 2));
     o.rgb = o.sea > 0.5 ? pgSea(-h) : land;
+    if (uPgYears.y > 0.0 && o.sea < 0.5) { float g0 = max(0.0, o.rgb.g - 0.62 * max(o.rgb.r, o.rgb.b)); o.rgb = mix(o.rgb, ${V(lin(DISPLAY.dead))} * (0.75 + 0.5 * chxFbm(n * 34.0 + 9.0, PG_OCT - 2)), uPgYears.y * clamp(g0 * 14.0 + 0.55, 0.0, 1.0)); }
+    if (uPgYears.x > 0.5) {
+        // frozen ground is drawn white, thinly and broken where it is only just frozen (drawn; how frozen is the kernel's)
+        float fr = afFrost(textureLod(uPgZone, vec2(0.5, (ll.x + 90.0) / 180.0), 0.0), max(0.0, h) / 1000.0, 1.0 - o.sea), rag = chxFbm(n * 74.0 + 21.0, PG_OCT - 2);
+        fr = smoothstep(0.0, 1.0, clamp(fr * 1.7 - 0.7 * rag, 0.0, 1.0)); vec3 white = o.sea > 0.5 ? ${V(lin(DISPLAY.ice))} : ${V(lin(DISPLAY.snow))};
+        o.rgb = mix(o.rgb, white * (0.86 + 0.28 * rag), fr * (o.sea > 0.5 ? 0.82 : 0.93));
+    }
     // the relief leans the light: true slopes × the display's factor
     vec3 q = uPgFrame * n, e = vec3(-q.y, q.x, 0.0); e /= max(length(e), 1e-4); vec3 no = cross(q, e);
     float x = o.sea > 0.5 ? ${F(DISPLAY.seaReliefX)} : ${F(DISPLAY.reliefX)};

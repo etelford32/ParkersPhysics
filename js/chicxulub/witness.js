@@ -527,8 +527,8 @@ export function witness(placeKey, { hour = 12, tl, quake, dust, cloud = debrisCl
     if (place.key === 'gulf') add(GULF_ROW.floodMin * 60 + 5, 'sea', 'sea arrives', 'The sea arrives', `The tsunami crosses the old shoreline ${GULF_ROW.floodMin} minutes after impact and keeps rising: ${GULF_ROW.depthM} m of water where you stand, running ${GULF_ROW.inlandKm} km inland. El Mimbral, near here, still holds the bed it left.`, 'computed');
     // the first morning that should have come
     let dawnS = null; for (let t = 600; t < 30 * 3600; t += 120) if (sunAt(place, hour, t).altDeg > 6 && sunAt(place, hour, t - 120).altDeg <= 6) { dawnS = t; break; }
-    const dark = dust?.darkEndS ?? null, lastE = ev.reduce((m, e) => Math.max(m, e.t), 0);
-    add(dawnS, 'dawn', 'no morning', 'Morning does not come', `The Sun has been up for half an hour, above the dust. None of it gets down here.${dark ? ` By this page's dust model there will not be light enough for plants to grow for ${(dark / 3.156e7).toFixed(1)} years.` : ''}`, 'our dust model');
+    const lastE = ev.reduce((m, e) => Math.max(m, e.t), 0);
+    add(dawnS, 'dawn', 'no morning', 'Morning does not come', `The Sun has been up for half an hour, above the dust. None of it gets down here. In the published models it stays too dark for any plant to grow for about two years.`, 'our dust model; the two years are published');
     ev.sort((a, b) => a.t - b.t);
     const endS = 1.04 * Math.max(lastE, dawnS ?? 0) + 600;
     return { place, hour, w, pulse, beads, blast, events: ev, at, sample, beam, cloud, sun0, sunUp: up, riseS, sunGoneS, sunHalfS: half, glowS, endS, clock: standClock(ev, endS), peakHeat, sunShare: (t) => beam(t).left };
@@ -541,10 +541,10 @@ export const LEAD_S = 12;
  * between two events grows as the 0.3 power of the wait) and the join is smooth (a monotone cubic through the events), so the
  * pace never jumps. `rate(s)` is how many seconds pass per slider unit there.
  */
-export function standClock(events, endS) {
-    const T = [-LEAD_S, 0]; for (const e of events) if (e.t > T[T.length - 1] + 1 && e.t <= endS) T.push(e.t);
+export function standClock(events, endS, { startS = null } = {}) {
+    const T = startS == null ? [-LEAD_S, 0] : [startS]; for (const e of events) if (e.t > T[T.length - 1] + 1 && e.t <= endS) T.push(e.t);
     if (T[T.length - 1] < endS) T.push(endS);
-    const W = T.slice(1).map((t, i) => (i === 0 ? 0.55 : clamp(((t - T[i]) / 120) ** 0.3, 0.62, 1.9))), sum = W.reduce((a, x) => a + x, 0), S = [0]; for (const x of W) S.push(S[S.length - 1] + x / sum);
+    const W = T.slice(1).map((t, i) => (i === 0 && startS == null ? 0.55 : clamp(((t - T[i]) / 120) ** 0.3, 0.62, 1.9))), sum = W.reduce((a, x) => a + x, 0), S = [0]; for (const x of W) S.push(S[S.length - 1] + x / sum);
     const n = T.length, h = S.slice(1).map((s, i) => s - S[i]), d = T.slice(1).map((t, i) => (t - T[i]) / h[i]), m = new Array(n);
     m[0] = d[0]; m[n - 1] = d[n - 2];
     for (let i = 1; i < n - 1; i++) { const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1]; m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]); }     // Fritsch–Butland: never overshoots

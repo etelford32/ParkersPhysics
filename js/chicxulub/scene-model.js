@@ -35,9 +35,10 @@
 
 import {
     G0, SCALING, ballisticFlight, R_EARTH, SEISMIC_SPEED, SOUND_SPEED, tsunamiAt, airBlast,
-    opticalDepth, lifetimeFromDarkness, lightFraction, impactWinter, impliedOceanDepth, DARK_THRESHOLD,
+    DARK_THRESHOLD,
 } from './impact-model.js';
 import { CRATER, CLIMATE_TARGETS, TARGET } from './observations.js';
+import * as AF from './after.js';
 import { wavefrontsAt } from './seismic.js';
 import { craterFromRuns } from './crater-runs.js';
 import * as TS from './tsunami.js';
@@ -71,7 +72,6 @@ export const SKETCH = Object.freeze({
     curtainMaxKm: 140,
     fireballRiseS: 18, fireballFadeS: 150,
     meltGlowS: 240,
-    sootSpreadS: 5 * 86400,  // soot from the fires circles the planet in about this long (e-fold)
     softLogS: 3,             // the slider is linear in time below ~this, logarithmic above
 });
 
@@ -826,34 +826,33 @@ export const DEBRIS_MOST_KM = 0.9 * HALF_CIRCUMFERENCE_KM;
 
 let _climate = null;
 /**
- * The dark years, from the soot scenario of the evidence table: the light
- * curve is anchored on the published duration of darkness, and the
- * temperature is the box with the ocean depth the published cooling implies
- * (impact-model.js §7). One run, cached.
+ * The dark years (after.js): when the page's marks fall. Night falls place by
+ * place as the cloud of dust and soot closes over (the debris front, hours),
+ * and lifts as the published models say (two years), and the temperature is
+ * the two boxes held to the published soot run.
+ * (Until 2026-12-29 this was soot alone, spreading for weeks, over ONE box of
+ * ocean: dark from day 23, when the same page had already put out the Sun over
+ * most of the planet, and still 13 °C cold after ten years.)
  */
 export function climateTrack() {
     if (_climate) return _climate;
-    const soot = CLIMATE_TARGETS.find((c) => c.id === 'soot');
-    const tau0 = opticalDepth(soot.massTg, soot.agent), lifeYr = lifetimeFromDarkness(tau0, soot.darkYears);
-    const deep = impliedOceanDepth({ tau0, lifetimeYr: lifeYr, targetCoolingK: soot.peakCoolingK });
-    const run = impactWinter({ tau0, lifetimeYr: lifeYr, heatCapacity: deep.heatCapacity, years: LONG_END_S / YEAR_S });
-    // when the spreading soot first makes it dark (light < threshold)
-    let lo = 1, hi = YEAR_S;
-    const lightAt = (t) => 1 - (1 - lightFraction(tau0, lifeYr, t / YEAR_S)) * (1 - Math.exp(-t / SKETCH.sootSpreadS));
-    for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (lightAt(mid) < DARK_THRESHOLD) hi = mid; else lo = mid; }
+    const soot = CLIMATE_TARGETS.find((c) => c.id === 'soot'), k = AF.track();
+    let lo = 1, hi = 30 * 86400;
+    for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (daylightLeft(mid) < DARK_THRESHOLD) hi = mid; else lo = mid; }
     return (_climate = {
-        tau0, lifeYr, oceanDepthM: deep.oceanDepthM, run, lightAt, targetCoolingK: soot.peakCoolingK,
-        darkStartS: hi, darkEndS: run.darkYears * YEAR_S, coldestS: run.peakAtYr * YEAR_S, coldestK: run.peakCoolingK,
-        recoveredS: (run.recoveredYr ?? LONG_END_S / YEAR_S) * YEAR_S,
+        run: k, lightAt: daylightLeft, targetCoolingK: soot.peakCoolingK, darkStartS: hi, darkEndS: k.lightYr * YEAR_S, halfLightS: k.halfLightYr * YEAR_S,
+        coldestS: k.coldestYr * YEAR_S, coldestK: k.coldestK, landK: k.landK, seaK: k.seaK, nearlyS: k.nearlyYr * YEAR_S, recoveredS: k.backYr * YEAR_S,
     });
 }
-/** Sunlight at the ground (0–1) and the global temperature change (K) at time t. */
+/** Share of the planet under the cloud (0–1): the cap the debris front has swept. */
+export function underCloud(t) { return t > 0 ? (1 - Math.cos(Math.min(Math.PI, frontsAt(t).debris.km / (HALF_CIRCUMFERENCE_KM / Math.PI)))) / 2 : 0; }
+/** Share of its normal sunlight that reaches the ground, averaged over the whole planet. */
+export function daylightLeft(t) { return t > 0 ? 1 - underCloud(t) * (1 - AF.clearing(t / YEAR_S)) : 1; }
+/** Sunlight at the ground (0–1, the planet's mean) and the change of the yearly-mean temperature (°C): the planet's, the land's and the sea's. */
 export function skyAt(t) {
-    const c = climateTrack();
-    if (!(t > 0)) return { light: 1, tempK: 0 };
-    const yr = Math.min(t, LONG_END_S) / YEAR_S, { t: ts, T } = c.run, n = ts.length - 1;
-    const f = Math.min(n, yr / ts[n] * n), i = Math.min(n - 1, Math.floor(f));
-    return { light: c.lightAt(t), tempK: T[i] + (T[i + 1] - T[i]) * (f - i) };
+    if (!(t > 0)) return { light: 1, tempK: 0, landK: 0, seaK: 0 };
+    const c = AF.changeAt(Math.min(t, LONG_END_S) / YEAR_S);
+    return { light: daylightLeft(t), tempK: c.global, landK: c.land, seaK: c.sea };
 }
 /**
  * How the stage shades the planet (DISPLAY quantities, 0–1): `dim` follows the
@@ -890,11 +889,20 @@ export function formatClock(t) {
     return `T${sign}${(a / YEAR_S).toFixed(1)} years`;
 }
 /** Which scale the stage should be showing. */
-export function chapterAt(t) { return t <= 0 ? 'approach' : t <= WAVE_CHAPTER.fromS ? 'crater' : t <= WAVE_CHAPTER.toS ? 'region' : 'planet'; }
+export function chapterAt(t) { return t <= 0 ? 'approach' : t <= WAVE_CHAPTER.fromS ? 'crater' : t <= WAVE_CHAPTER.toS ? 'region' : t <= YEARS_FROM_S ? 'planet' : 'years'; }
+/** When the story turns to the years after: the waves are done and the whole planet is under the cloud. */
+export const YEARS_FROM_S = 1.5 * 86400;
+/**
+ * DISPLAY: how fast Play runs along the slider at slider position s, 1 = the usual pace. The slider is logarithmic, so half a day to
+ * three months, when little changes, takes a fifth of it, and the ten years in which the planet freezes and thaws a tenth: Play
+ * hurries through the one and takes its time over the other.
+ */
+export const PACE = Object.freeze([[0, 1], [0.575, 1], [0.60, 2.0], [0.69, 2.0], [0.72, 0.8], [0.82, 0.8], [0.845, 0.42], [0.95, 0.42], [0.975, 1], [1, 1]]);
+export function playPace(s) { let i = 0; while (i < PACE.length - 2 && s > PACE[i + 1][0]) i++; const [a, u] = PACE[i], [b, v] = PACE[i + 1]; return u + (v - u) * Math.max(0, Math.min(1, (s - a) / (b - a))); }
 /** When the story steps back from the crater to the sea round it: the tsunami's wall is up, and it leaves the scene at about half an hour. */
 export const WAVE_CHAPTER = Object.freeze({ fromS: 660, toS: 2100 });
 
-export const PHASES = Object.freeze(['approach', 'atmosphere', 'contact', 'excavation', 'collapse', 'aftermath', 'fallout', 'waves', 'dusk', 'darkness', 'winter']);
+export const PHASES = Object.freeze(['approach', 'atmosphere', 'contact', 'excavation', 'collapse', 'aftermath', 'fallout', 'waves', 'freeze', 'darkness', 'light', 'thaw', 'after']);
 /** Which part of the event t falls in, with the sentence the stage shows. */
 export function phaseAt(tl, t) {
     const st = impactorState(tl, t);
@@ -916,15 +924,22 @@ export function phaseAt(tl, t) {
     if (fr.debris.km < DEBRIS_MOST_KM) return { id: 'fallout', title: 'Debris falls around the world',
         text: `Rock thrown out of the crater is coming down ${Math.round(fr.debris.km / 100) * 100} km away, re-entering fast enough to glow. ${(() => { const w = wavefrontsAt(t); return w.P.done ? `Seismic waves have already gone through the whole planet; the surface waves ${w.R.orbit === 1 ? `are ${Math.round(w.R.km / 100) * 100} km out` : 'met at the far side and are coming back'}.` : `The first seismic waves are ${Math.round(w.P.km / 100) * 100} km out.`; })()}` };
     if (!fr.tsunami.done) return { id: 'waves', title: 'The slow waves',
-        text: `The air blast has gone ${fr.blast.done ? 'right round the planet' : `${Math.round(fr.blast.km / 100) * 100} km`}; the tsunami is ${Math.round(fr.tsunami.km / 100) * 100} km out and still crossing the oceans.` };
-    if (t < c.darkStartS) return { id: 'dusk', title: 'The sky closes',
-        text: `Soot from the fires is spreading through the upper air. Sunlight at the ground is down to ${pct(sky.light)} %.` };
-    if (t < c.darkEndS) return { id: 'darkness', title: 'Darkness',
-        text: `Too dark for plants to grow: ${pct(sky.light)} % of normal sunlight. The planet has cooled by ${Math.abs(sky.tempK).toFixed(1)} °C and is still cooling.` };
-    // The box has ONE heat reservoir, sized to match the published PEAK cooling; that makes its
-    // recovery far too slow (decades). The clock stops at 30 years and the text says so.
-    return { id: 'winter', title: 'The long winter',
-        text: `The sky has cleared to ${pct(sky.light)} % of normal, but the oceans have given up their heat: ${Math.abs(sky.tempK).toFixed(1)} °C colder than before${t < c.coldestS ? ', and not yet at its coldest' : ''}. How fast it warms again is beyond this simple model.` };
+        text: `The air blast has gone ${fr.blast.done ? 'right round the planet' : `${Math.round(fr.blast.km / 100) * 100} km`}; the tsunami is ${Math.round(fr.tsunami.km / 100) * 100} km out and still crossing the oceans. Dust, and soot from the fires, hang over ${Math.min(99, Math.round(100 * underCloud(t)))} % of the planet; under them it is night at noon.` };
+    return yearsPhase(t, c, sky, pct);
+}
+/** The dark years, in words (after.js). Every temperature is a yearly mean. */
+function yearsPhase(t, c, sky, pct) {
+    const deg = (k) => `${Math.abs(k) < 0.95 ? Math.abs(k).toFixed(1) : Math.round(Math.abs(k))} °C`, yr = t / YEAR_S, ice = Math.round(AF.frozenLand(yr) * 20) * 5;
+    if (yr < 0.25) return { id: 'freeze', title: 'The land freezes first',
+        text: `No sunlight reaches the ground. Land has almost no heat of its own: it is already ${deg(sky.landK)} colder, and about ${ice} % of it is frozen. The sea has barely noticed: ${deg(sky.seaK)}.` };
+    if (t < c.darkEndS) return { id: 'darkness', title: 'Frozen in the dark',
+        text: `Too dark for plants to grow, for about two years in the published models. The land is ${deg(sky.landK)} colder and ${ice >= 95 ? 'nearly all of it is' : `about ${ice} % of it is`} frozen. The sea, ${deg(sky.seaK)} colder, stays open away from the poles.` };
+    if (t < c.halfLightS * 1.12) return { id: 'light', title: 'The light comes back',
+        text: `${t < c.halfLightS ? `Only ${pct(sky.light)} % of normal sunlight, but enough for something to grow.` : `${pct(sky.light)} % of normal sunlight.`} ${yr < c.run.coldestYr + 0.15 ? 'These are the coldest months: the sea is still losing heat.' : 'The land warms at once. The sea, stirred cold to a depth of hundreds of metres, follows slowly.'} Land ${deg(sky.landK)} colder than before, sea ${deg(sky.seaK)}.` };
+    if (t < c.nearlyS) return { id: 'thaw', title: 'The thaw',
+        text: `The sky is ${sky.light > 0.97 ? 'clear' : 'clearing'}. The land is still ${deg(sky.landK)} colder than before and the sea ${deg(sky.seaK)}; about ${ice} % of the land is frozen.` };
+    return { id: 'after', title: 'Warm again, not the same',
+        text: `Within ${deg(Math.max(0.1, -sky.tempK))} of the climate before. Published models take anywhere from ${AF.BACK_RANGE.lo} to more than ${AF.BACK_RANGE.hi} years to come this close. About three in four species are gone.` };
 }
 
 /** The opening and the collapse, in the runs' own numbers (crater-runs.js). */
@@ -955,8 +970,9 @@ export function timelineEvents(tl) {
         { t: frontArrivalS('debris', DEBRIS_MOST_KM), id: 'debris', label: 'debris over most of the planet' },
         { t: frontArrivalS('tsunami'), id: 'tsunami', label: 'tsunami across the oceans' },
         { t: frontArrivalS('blast'), id: 'blast', label: 'blast round the planet' },
-        { t: c.darkStartS, id: 'dark', label: 'dark' },
+        { t: c.darkStartS, id: 'dark', label: 'dark everywhere' },
         { t: c.darkEndS, id: 'light', label: 'light returns' },
         { t: c.coldestS, id: 'coldest', label: 'coldest' },
+        { t: c.nearlyS, id: 'warm', label: 'nearly warm again' },
     ].sort((a, b) => a.t - b.t).map((e) => ({ ...e, slider: timeToSlider(e.t) }));
 }

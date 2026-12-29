@@ -10,6 +10,7 @@ import * as O from './chicxulub/observations.js';
 import * as M from './chicxulub/impact-model.js';
 import * as R from './chicxulub/reconstruct.js';
 import * as SM from './chicxulub/scene-model.js';
+import * as AF from './chicxulub/after.js';
 import * as SW from './chicxulub/sea-wave.js';
 import * as C from './chicxulub/constraints.js';
 import * as Q from './chicxulub/seismic.js';
@@ -1138,41 +1139,48 @@ function drawEnergy() {
 
 // ── step 4: climate ─────────────────────────────────────────────────────────
 function renderClimate() {
-    const soot = O.CLIMATE_TARGETS.find((c) => c.id === 'soot');
-    const tau0 = M.opticalDepth(soot.massTg, soot.agent), life = M.lifetimeFromDarkness(tau0, soot.darkYears);
-    const dep = M.impliedOceanDepth({ tau0, lifetimeYr: life, targetCoolingK: soot.peakCoolingK });
-    const shallow = M.impactWinter({ tau0, lifetimeYr: life, years: 30 });
-    const deep = M.impactWinter({ tau0, lifetimeYr: life, heatCapacity: dep.heatCapacity, years: 30 });
-    const W = 900, hp = 150, gap = 34, m = { l: 60, r: 150, t: 18 }, pw = W - m.l - m.r, H = m.t + hp * 2 + gap + 34;
-    const x = (t) => m.l + pw * t / 30;
-    const yL = (f) => m.t + hp * (1 - f), top2 = m.t + hp + gap, tMin = -70;
-    const yT = (k) => top2 + hp * (k / tMin);
-    const line = (run, key, yy) => { let d = ''; for (let i = 0; i < run.t.length; i += 4) d += `${d ? 'L' : 'M'}${x(run.t[i]).toFixed(1)} ${yy(run[key][i]).toFixed(1)}`; return d; };
-    const xt = [0, 2, 5, 10, 15, 20, 25, 30].map((t) => `<line x1="${x(t)}" x2="${x(t)}" y1="${m.t}" y2="${top2 + hp}" stroke="${GRID}"/><text x="${x(t)}" y="${H - 16}" fill="${MUTED}" font-size="11" text-anchor="middle">${t}</text>`).join('');
-    const tl = [0, -20, -40, -60].map((k) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${yT(k)}" y2="${yT(k)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${yT(k) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${k === 0 ? '0' : `−${-k}`} °C</text>`).join('');
-    const ll = [0, 0.5, 1].map((f) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${yL(f)}" y2="${yL(f)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${yL(f) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${f * 100} %</text>`).join('');
-    const hover = Array.from({ length: 60 }, (_, i) => {
-        const t = i / 2 + 0.25, k = Math.round(t / 30 * (shallow.t.length - 1));
-        return `<rect x="${x(i / 2)}" y="${m.t}" width="${pw / 60}" height="${top2 + hp - m.t}" fill="transparent" data-tip="${esc(`Year ${fx(t, 1)}\nsunlight at the ground: ${shallow.light[k] < 0.001 ? 'less than 0.1' : fx(shallow.light[k] * 100, shallow.light[k] < 0.1 ? 1 : 0)} %\nshallow ocean layer: ${fx(shallow.T[k], 0)} °C\n${fx(dep.oceanDepthM, 0)} m of ocean: ${fx(deep.T[k], 1)} °C`)}"/>`;
-    }).join('');
-    $('chx-climate').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sunlight and global temperature in the years after the impact">
+    const soot = O.CLIMATE_TARGETS.find((c) => c.id === 'soot'), T = AF.track(), Y = AF.yearly(T), years = 20, pub = AF.RUNS[AF.SCENARIO];
+    const W = 900, h1 = 78, h2 = 250, gap = 34, m = { l: 60, r: 150, t: 18 }, pw = W - m.l - m.r, H = m.t + h1 + gap + h2 + 34, top2 = m.t + h1 + gap, tMin = -32, tMax = 4;
+    const x = (t) => m.l + pw * t / years, yL = (f) => m.t + h1 * (1 - f), yT = (k) => top2 + h2 * (tMax - k) / (tMax - tMin), n = Math.round(years / T.dt), deg = (k, d = 0) => `${k < -0.049 ? '−' : k > 0.049 ? '+' : ''}${fx(Math.abs(k), d)} °C`;
+    const line = (f, yy) => { let d = ''; for (let i = 0; i <= n; i += 3) d += `${d ? 'L' : 'M'}${x(i * T.dt).toFixed(1)} ${yy(f(i)).toFixed(1)}`; return d; };
+    const xt = [0, 2, 5, 10, 15, 20].map((t) => `<line x1="${x(t)}" x2="${x(t)}" y1="${m.t}" y2="${top2 + h2}" stroke="${GRID}"/><text x="${x(t)}" y="${H - 16}" fill="${MUTED}" font-size="11" text-anchor="middle">${t}</text>`).join('');
+    const tl = [0, -10, -20, -30].map((k) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${yT(k)}" y2="${yT(k)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${yT(k) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${k === 0 ? '0' : `−${-k}`} °C</text>`).join('');
+    const ll = [0, 1].map((f) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${yL(f)}" y2="${yL(f)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${yL(f) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${f * 100} %</text>`).join('');
+    // the published points are means over a year: each is drawn in the middle of its own
+    const others = Object.entries(AF.RUNS).filter(([k]) => k !== AF.SCENARIO).map(([k, r]) => `<path data-run="${k}" d="${r.map((v, y) => `${y ? 'L' : 'M'}${x(y ? y - 0.5 : 0).toFixed(1)} ${yT(v).toFixed(1)}`).join('')}" fill="none" stroke="${MUTED}" stroke-width="1" stroke-opacity=".5"/>`).join('');
+    const dots = pub.slice(1).map((v, i) => `<circle data-year="${i + 1}" cx="${x(i + 0.5).toFixed(1)}" cy="${yT(v).toFixed(1)}" r="4" fill="#0b0f1d" stroke="${INK}" stroke-width="1.6"/>`).join('');
+    const hover = Array.from({ length: years }, (_, i) => `<rect x="${x(i)}" y="${m.t}" width="${pw / years}" height="${top2 + h2 - m.t}" fill="transparent" data-tip="${esc(`Year ${i + 1} (mean over it)\nsunlight at its middle: ${(() => { const f = AF.clearing(i + 0.5); return f < 0.001 ? 'less than 0.1' : fx(f * 100, f < 0.1 ? 1 : 0); })()} %\nland ${deg(Y[i + 1].land, 1)}, sea ${deg(Y[i + 1].sea, 1)}, planet ${deg(Y[i + 1].global, 1)}\npublished soot run: ${deg(pub[i + 1], 1)}\nall eight runs: ${deg(Math.min(...Object.values(AF.RUNS).map((r) => r[i + 1])), 1)} to ${deg(Math.max(...Object.values(AF.RUNS).map((r) => r[i + 1])), 1)}`)}"/>`).join('');
+    const end = (f) => f(Math.round(2.05 / T.dt));
+    $('chx-climate').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sunlight, and the temperature of the land, the sea and the whole planet, over the twenty years after the impact, with eight published climate runs">
       ${xt}${ll}${tl}
       <text x="${m.l}" y="${m.t - 5}" fill="${INK2}" font-size="11">Sunlight reaching the ground</text>
-      <text x="${m.l}" y="${top2 - 5}" fill="${INK2}" font-size="11">Global temperature change</text>
-      <rect x="${x(0)}" y="${m.t}" width="${x(soot.darkYears) - x(0)}" height="${hp}" fill="rgba(255,255,255,.05)"/>
-      <text x="${x(5.3)}" y="${yL(0.07)}" fill="${INK2}" font-size="11">← too dark for photosynthesis (${soot.darkYears} yr, published)</text>
-      <path d="${line(shallow, 'light', yL)}" fill="none" stroke="${INK}" stroke-width="2"/>
-      <path d="${line(shallow, 'T', yT)}" fill="none" stroke="${ORANGE}" stroke-width="2"/>
-      <path d="${line(deep, 'T', yT)}" fill="none" stroke="${BLUE}" stroke-width="2"/>
-      <line x1="${m.l}" x2="${m.l + pw}" y1="${yT(-soot.peakCoolingK)}" y2="${yT(-soot.peakCoolingK)}" stroke="${INK2}" stroke-dasharray="5 4"/>
-      <text x="${m.l + pw + 8}" y="${yT(-soot.peakCoolingK) + 4}" fill="${INK2}" font-size="11">climate model: −${soot.peakCoolingK} °C</text>
-      <text x="${x(shallow.peakAtYr) + 10}" y="${yT(-shallow.peakCoolingK) + 4}" fill="${INK2}" font-size="11">with 60 m of ocean</text>
-      <text x="${x(22)}" y="${yT(deep.T[Math.round(22 / 30 * (deep.T.length - 1))]) - 8}" fill="${INK2}" font-size="11">with ${fx(dep.oceanDepthM, 0)} m of ocean</text>
+      <text x="${m.l}" y="${top2 - 5}" fill="${INK2}" font-size="11">Temperature, change of the yearly mean</text>
+      <rect x="${x(0)}" y="${m.t}" width="${x(soot.darkYears) - x(0)}" height="${h1}" fill="rgba(255,255,255,.05)"/>
+      <text x="${x(4.6)}" y="${yL(0.12)}" fill="${INK2}" font-size="11">too dark for plants for ${soot.darkYears} years (published)</text>
+      <path d="${line((i) => AF.clearing(i * T.dt), yL)}" fill="none" stroke="${INK}" stroke-width="2"/>
+      ${others}
+      <path data-line="sea" d="${line((i) => T.sea[i], yT)}" fill="none" stroke="${BLUE}" stroke-width="2"/>
+      <path data-line="land" d="${line((i) => T.land[i], yT)}" fill="none" stroke="${ORANGE}" stroke-width="2"/>
+      <path data-line="planet" d="${line((i) => T.global[i], yT)}" fill="none" stroke="${INK}" stroke-width="2"/>
+      ${dots}
+      <text x="${x(3.3)}" y="${yT(end((i) => T.land[i])) + 2}" fill="${ORANGE}" font-size="12">land, down to ${deg(-T.landK)}</text>
+      <text x="${m.l + pw + 8}" y="${yT(0) + 4}" fill="${INK2}" font-size="11">before the impact</text>
+      <text x="${x(4.55)}" y="${yT(-21.4)}" fill="${INK2}" font-size="11">thin lines: the other seven published runs</text>
       <text x="${m.l + pw / 2}" y="${H - 2}" fill="${MUTED}" font-size="11" text-anchor="middle">years after the impact</text>
       ${hover}</svg>`;
-    $('chx-climate-legend').innerHTML = `<span><i class="line" style="background:${INK}"></i>sunlight</span><span><i class="line" style="background:${ORANGE}"></i>temperature, 60 m ocean layer</span><span><i class="line" style="background:${BLUE}"></i>temperature, ${fx(dep.oceanDepthM, 0)} m ocean layer</span>`;
-    const co2 = M.co2Forcing(O.VOLATILES.co2Gt.value), re = M.reentryHeating();
-    $('chx-climate-note').textContent = `${soot.massTg.toLocaleString('en-US')} million tonnes of soot spread evenly is an optical depth of ${fx(tau0, 0)}: no direct sunlight at all. The darkness lasts the ${soot.darkYears} years the published climate model found (that is an input here). A box with a 60 m ocean layer then cools by ${fx(shallow.peakCoolingK, 0)} °C — four times the model's ${soot.peakCoolingK} °C. Matching the model takes the heat of about ${fx(dep.oceanDepthM, 0)} m of ocean: the cold surface water sinks and the deep ocean keeps the planet from freezing. Not shown: the first hours, when re-entering debris heated the upper air by up to ${fx(re.fluxWm2 / 1000, 0)} kW/m² (an upper bound); the sulfur, which adds to the cooling (${O.VOLATILES.sulfurGt.value} billion tonnes going by the rocks, ${O.VOLATILES.sulfurModelGt.value} in the simulation that climate models have used); and the ${O.VOLATILES.co2Gt.value} billion tonnes of CO₂, worth about +${fx(co2.forcingWm2 / 1.2, 1)} °C once the sky cleared.`;
+    $('chx-climate-legend').innerHTML = `<span><i class="line" style="background:${ORANGE}"></i>land</span><span><i class="line" style="background:${BLUE}"></i>sea</span><span><i class="line" style="background:${INK}"></i>whole planet (and sunlight, above)</span><span><i style="background:#0b0f1d;border:2px solid ${INK};border-radius:50%"></i>published soot run it is fitted to (Tabor et al. 2020)</span>`;
+    // how good is it: what was fitted, and what was only predicted
+    const P = AF.pulseRun(), dust = AF.RUNS['tabor-dust'], Z = AF.ZONES, sixth = [2, 3, 4, 5], shelf = (() => { let s = 0; const k = 240; for (let i = 1; i <= k; i++) s += AF.tempAt(35, false, i / 12) - AF.tempAt(35, false, 0); return { mean: s / k, low: Math.min(...Array.from({ length: k }, (_, i) => AF.tempAt(35, false, (i + 1) / 12))) - AF.tempAt(35, false, 0) }; })();
+    const rows = [
+        ['The published soot run, years 1 to 15', `within ${fx(AF.missOf(Y), 1)} °C a year`, `down to ${deg(Math.min(...pub))}`, 'fitted'],
+        ['Coldest land and coldest sea in that study', `${deg(-T.landK)} and ${deg(-T.seaK)}`, `${deg(-AF.SPLIT.landK)} and ${deg(-AF.SPLIT.seaK)} (seen in search results)`, 'fitted'],
+        [`The same team's dust run: ${fx(12 * P.darkYr, 0)} months of darkness, then years ${sixth[0]} to ${sixth.at(-1)}`, sixth.map((y) => deg(P.years[y].global, 1)).join(', '), sixth.map((y) => deg(dust[y], 1)).join(', '), 'predicted'],
+        ['How many times more the land cools than the sea', fx(T.landK / T.seaK, 1), `${fx(Z.landMeanK / Z.seaMeanK, 1)} in another team's maps (Brugger et al. 2021)`, 'predicted'],
+        ['Surface sea off Texas and New Jersey', `${deg(shelf.mean)} over twenty years, ${deg(shelf.low)} at its coldest`, '6–7 °C colder in the months to decades after, from molecules in the sediment', 'predicted'],
+    ];
+    $('chx-climate-check').querySelector('tbody').innerHTML = rows.map(([a, b, c, d]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td><td><span class="chx-badge ${d === 'fitted' ? 'mid' : 'ok'}">${d}</span></td></tr>`).join('');
+    const co2 = M.co2Forcing(O.VOLATILES.co2Gt.value), re = M.reentryHeating(), w = AF.WINTER;
+    $('chx-climate-note').textContent = `${soot.massTg.toLocaleString('en-US')} million tonnes of soot spread evenly is an optical depth of ${fx(AF.TAU0, 0)}: no direct sunlight at all. How long the dark lasts is the published models' answer, not this page's. The temperature comes from two boxes. Land has almost no heat of its own and follows the light within weeks. The sea is a surface layer ${w.surfaceM} m deep over ${fx(w.deepM, 0)} m of water below: chilled water sinks and stirs it, which is why the sea cools so little; warmed water floats, which is why it can recover. Three numbers are fitted (how fast a cold planet loses less heat, ${w.feedback} W/m² per °C; how fast land and sea trade heat, ${w.exchange}; and the deep layer). The recovery is part of the fit: the first four years alone would allow a slower or a faster one. The eight published runs differ more from each other than this does from the one it follows: they come back within 2 °C after ${AF.BACK_RANGE.lo} to more than ${AF.BACK_RANGE.hi} years. Left out: the seasons (every temperature is a yearly mean), how the winds and rain change, and the first hours, when re-entering debris heated the upper air by up to ${fx(re.fluxWm2 / 1000, 0)} kW/m² (an upper bound); the sulfur, which adds to the cooling (${O.VOLATILES.sulfurGt.value} billion tonnes going by the rocks, ${O.VOLATILES.sulfurModelGt.value} in the simulation that climate models have used); and the ${O.VOLATILES.co2Gt.value} billion tonnes of CO₂, worth about +${fx(co2.forcingWm2 / 1.2, 1)} °C once the sky cleared.`;
 }
 
 // ── the 3-D stage ───────────────────────────────────────────────────────────
@@ -1198,20 +1206,21 @@ function buildClock() {
     $('chx-clock-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.t)); });
     // the strip: sunlight and temperature on the slider's axis (two small rows, one x axis, no second y scale)
     const Wd = 1000, hL = 26, hT = 30, gap = 6, H = hL + gap + hT, n = 400, c = SM.climateTrack();
-    let dL = '', dT = '';
+    let dL = '', dT = '', dG = '';
     for (let k = 0; k <= n; k++) {
         const s = k / n, sky = SM.skyAt(SM.sliderToTime(s)), x = (s * Wd).toFixed(1);
         dL += `${k ? 'L' : 'M'}${x} ${(hL * (1 - sky.light)).toFixed(1)}`;
-        dT += `${k ? 'L' : 'M'}${x} ${(hL + gap + hT * Math.min(1, -sky.tempK / (c.targetCoolingK * 1.1))).toFixed(1)}`;
+        dT += `${k ? 'L' : 'M'}${x} ${(hL + gap + hT * Math.min(1, -sky.seaK / (c.landK * 1.03))).toFixed(1)}`; dG += `${k ? 'L' : 'M'}${x} ${(hL + gap + hT * Math.min(1, -sky.landK / (c.landK * 1.03))).toFixed(1)}`;
     }
     const x0 = SM.timeToSlider(0) * Wd;
-    $('chx-clock-strip').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" preserveAspectRatio="none" role="img" aria-label="Sunlight and temperature along the timeline">
+    $('chx-clock-strip').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" preserveAspectRatio="none" role="img" aria-label="Sunlight, and the temperature of land and sea, along the timeline">
       <rect x="${SM.timeToSlider(c.darkStartS) * Wd}" y="0" width="${(SM.timeToSlider(c.darkEndS) - SM.timeToSlider(c.darkStartS)) * Wd}" height="${hL}" fill="rgba(255,255,255,.06)"/>
       <line x1="0" x2="${Wd}" y1="${hL}" y2="${hL}" stroke="${GRID}" vector-effect="non-scaling-stroke"/><line x1="0" x2="${Wd}" y1="${hL + gap}" y2="${hL + gap}" stroke="${GRID}" vector-effect="non-scaling-stroke"/>
       <line x1="${x0}" x2="${x0}" y1="0" y2="${H}" stroke="${GRID}" vector-effect="non-scaling-stroke"/>
       <path d="${dL}" fill="none" stroke="${INK}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
       <path d="${dT}" fill="none" stroke="${BLUE}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
-      <line id="chx-clock-head" x1="0" x2="0" y1="0" y2="${H}" stroke="${ORANGE}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+      <path d="${dG}" fill="none" stroke="${ORANGE}" stroke-width="1.6" stroke-opacity=".85" vector-effect="non-scaling-stroke"/>
+      <line id="chx-clock-head" x1="0" x2="0" y1="0" y2="${H}" stroke="${INK}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
 }
 const DUST0 = AT.dustModel();
 /** The numbers in the stage's fine print about the steam and the sea's surface (sea-air.js), once. */
@@ -1235,7 +1244,7 @@ function renderStageText() {
     $('chx-stage-phase').querySelector('b').textContent = ph.title;
     $('chx-stage-phase').querySelector('span').textContent = ph.text;
     const st0 = W.stage?.state;
-    $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : '', TL.runs && W.t > 0 && W.t < TL.collapseEndS ? 'crater: Collins et al. 2020 (CC BY 4.0)' : '', st0?.sea && st0.filled > 0 && st0.filled < 0.999 ? `crater ${Math.round(st0.filled * 100)} % flooded` : ''].filter(Boolean).join(' · ');
+    $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : '', TL.runs && W.t > 0 && W.t < TL.collapseEndS ? 'crater: Collins et al. 2020 (CC BY 4.0)' : '', (W.stage && W.clear > 0.5 && W.t > 1.5 * 86400 && AF.clearing(W.t / SM.YEAR_S) < 0.9) ? 'the dust is left out so you can see the ground; down there it is dark' : '', st0?.sea && st0.filled > 0 && st0.filled < 0.999 ? `crater ${Math.round(st0.filled * 100)} % flooded` : ''].filter(Boolean).join(' · ');
     if ($('chx-air-rung')) $('chx-air-rung').textContent = !st0 ? '' : !st0.air ? 'The air is switched off in this view (?air=0): black sky, and the fireball as flat sprites.' : st0.airQuality === 'low' ? 'This browser is drawing without a graphics card, so the fireball and plume are marched in fewer steps and look grainier than they should.' : '';
     const s = SM.timeToSlider(W.t);
     $('chx-clock-head')?.setAttribute('x1', s * 1000); $('chx-clock-head')?.setAttribute('x2', s * 1000);
@@ -1270,9 +1279,12 @@ function renderStageText() {
     const rain = W.t > 0 ? SA.rainHistory(TL) : null, rn = rain ? rain.at(W.t) : null, cl = rain ? rain.cloudAt(W.t) : null;
     if (rn && rn.rateMmH >= 0.1) rows.push(['Rain', `the steam is coming back down: about ${rn.rateMmH >= 10 ? Math.round(rn.rateMmH).toLocaleString('en-US') : rn.rateMmH.toFixed(1)} mm an hour within ${fx(rn.radiusKm, rn.radiusKm < 10 ? 1 : 0)} km of the column, from a cloud ${fx(2 * cl.radiusKm, 0)} km across and ${fx(cl.baseKm, 0)} km up (all of it taken to fall: an upper bound)`]);
     if (local && W.t > 0) { const u = SA.underVeil(COL.run ?? DUST0, W.t, fr.debris.km, 0); if (u.covered > 0) rows.push(['Sky here', u.light < 0.001 ? 'under the cloud of thrown-out dust: less than 0.1 % of the sunlight gets through (drawn dim, not black)' : `the dust is arriving overhead: ${Math.round(u.light * 100)} % of the sunlight left`]); }
+    if (!local && W.t > 86400) { const ice = Math.round(AF.frozenLand(W.t / SM.YEAR_S) * 20) * 5; rows.push(['Ground', `land ${fx(Math.abs(sky.landK), 0)} °C colder than before, sea ${fx(Math.abs(sky.seaK), Math.abs(sky.seaK) < 9.5 ? 1 : 0)} · ${ice >= 95 ? 'nearly all' : `about ${ice} %`} of the land frozen (${Math.round(AF.frozenLand(0) * 20) * 5} % before) · yearly means, drawn white`]); }
     if (!local) rows.push(['Sky', `${sky.light < 0.001 ? 'less than 0.1' : sky.light < 0.1 ? (sky.light * 100).toFixed(1) : Math.round(sky.light * 100)} % of normal sunlight · ${sky.tempK > -0.05 ? 'no cooling yet' : `${Math.abs(sky.tempK).toFixed(1)} °C colder`}`]);
-    if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
+    if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km · by this page's dust model alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
     if (!local) rows.push(['Continents', !st0?.land ? 'hidden' : W.landState === 'loaded' ? 'the land and sea floor of 66 million years ago (Scotese & Wright 2018), the map the tsunami was run over; colours and fine coastline are drawn' : W.landState === 'crust' ? 'the elevation map did not load — a plate model\'s continental crust instead, much of it under shallow sea; pale lines are today\'s coastlines carried back' : W.landState === 'failed' ? 'the 66 Ma map did not load — plain globe' : 'loading the 66 Ma map…']);
+    // in the years after, what matters is the ground and the sky: they come first, and what was over on the first day is left out
+    if (W.t > SM.YEARS_FROM_S) { const top = ['Ground', 'Sky', 'Dust', 'Continents']; rows.splice(0, rows.length, ...top.map((k) => rows.find(([q]) => q === k)).filter(Boolean), ['Crater', `${fx(2 * SM.craterRadiusKm(TL, W.t), 0)} km across, under the sea`]); }
     $('chx-stage-kv').innerHTML = rows.filter(([, v]) => v !== '—').map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     renderFarKey();
     drawProfile();
@@ -1291,7 +1303,7 @@ function renderFarKey() {
 }
 function setView(v, { instant = false } = {}) {
     W.view = v;
-    for (const x of $('chx-view').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.v === v));
+    for (const x of $('chx-view').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.v === (v === 'years' ? 'planet' : v)));      // (the years after are seen from another side of the same planet)
     W.stage?.fly(v, { instant });
 }
 /** The bytes of a .gz file, unpacked — unless the host already did (it says so by the missing magic number, not by the name). */
@@ -1328,16 +1340,21 @@ async function setCut(on) {
     else if (W.cut && W.t <= SM.END_S) setView('section');
     renderStageText();
 }
-function setFollow(on) { W.follow = on; $('chx-follow').setAttribute('aria-pressed', String(on)); if (!on) W.stage?.ride(false); if (STAND) STAND.setFollow(on); else if (on) followStory({ instant: false }); }
+function setFollow(on) { W.follow = on; if (on) W.dustSet = false; $('chx-follow').setAttribute('aria-pressed', String(on)); if (!on) W.stage?.ride(false); if (STAND) STAND.setFollow(on); else if (on) followStory({ instant: false }); }
 /** With "Camera follows" on, the story picks the scale: approach → crater → planet. One-shot flights only. */
 function followStory({ instant = false } = {}) {
     if (STAND || !W.follow || !W.stage) return;
-    const chapter = SM.chapterAt(W.t), want = W.cut && chapter !== 'planet' ? 'section' : chapter;
+    const chapter = SM.chapterAt(W.t), want = W.cut && chapter !== 'planet' && chapter !== 'years' ? 'section' : chapter;
     if (want !== W.view) setView(want, { instant });
     W.stage.ride(want === 'approach');      // before the impact the camera falls beside the asteroid (opening.js)
+    if (!W.dustSet) setClear(AF.peek(W.t / SM.YEAR_S));      // … and in the dark years it looks under the dust for a while
+}
+/** How far the dust is left out of the picture (0–1). The story sets it (after.js PEEK) until the reader presses the button. */
+function setClear(x) {
+    W.clear = x; W.stage?.setClear(x); const on = x > 0.5; if (on !== W.clearOn) { W.clearOn = on; $('chx-dust').setAttribute('aria-pressed', String(on)); }
 }
 // the page's own clock, and the one that takes its place while the reader stands on the ground (chicxulub/stand.js)
-const MAIN_CLOCK = { toTime: SM.sliderToTime, toSlider: SM.timeToSlider, startS: -SM.APPROACH_S, endS: SM.LONG_END_S, loopS: W.loopS, real: false };
+const MAIN_CLOCK = { toTime: SM.sliderToTime, toSlider: SM.timeToSlider, startS: -SM.APPROACH_S, endS: SM.LONG_END_S, loopS: W.loopS, real: false, pace: SM.playPace };
 let STAND = null, standKit = null;
 const clockNow = () => STAND?.clock ?? MAIN_CLOCK;
 function setStageTime(t, { fromSlider = false } = {}) {
@@ -1364,7 +1381,7 @@ function playTick(now) {
     if (!W.playing) return;
     const K = clockNow(), dt = W.last ? Math.min(0.1, (now - W.last) / 1000) : 0; W.last = now;
     if (K.real) { setStageTime(W.t + dt); if (W.t >= K.endS) setPlaying(false); else requestAnimationFrame(playTick); return; }
-    const s = Number($('chx-time').value) + dt / K.loopS;      // the slider's own (stretched) clock
+    const s0 = Number($('chx-time').value), s = s0 + dt / K.loopS * (K.pace?.(s0) ?? 1);      // the slider's own (stretched) clock
     if (s >= 1) { setStageTime(K.endS); setPlaying(false); return; }
     $('chx-time').value = s; setStageTime(K.toTime(s), { fromSlider: true });
     requestAnimationFrame(playTick);
@@ -1376,7 +1393,7 @@ $('chx-play').addEventListener('click', () => {
 });
 // ── stand there: the view from the ground at a real place ──
 /** `ask`: show the card with the two Play buttons first. `place` / `hour`: keys of witness.js PLACES / HOURS. */
-async function setStand(on, { place, hour, ask = true } = {}) {
+async function setStand(on, { place, hour, era, ask = true } = {}) {
     const b = $('chx-stand'); if (!W.stage || b.disabled || !!STAND === on) return;
     if (W.playing) setPlaying(false);
     if (!on) {
@@ -1387,12 +1404,12 @@ async function setStand(on, { place, hour, ask = true } = {}) {
     try {
         const { createStand } = await import('./chicxulub/stand.js');
         await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));        // (so the button's words are on the screen first)
-        W.mainT = W.t; W.mainFollow = W.follow;
+        W.mainT = W.t; W.mainFollow = W.follow; era ??= W.t > SM.YEARS_FROM_S ? 'years' : 'day';      // (pressed while the planet lies in the dark: down into those years, at that moment)
         standKit ??= createStand({ stage: W.stage, canvas: $('chx-stage'), tl: TL, quake: quakeBundle().q, dust: () => COL.run ?? DUST0, low: W.stage.state.airQuality === 'low',
             hooks: { onLook: () => { if (W.follow) setFollow(false); }, hold: () => setPlaying(false), onMoment: (t) => W.stage.setTime(t), onPlace: (p) => { if (W.playing) setPlaying(false); W.t = -Infinity; $('chx-time').value = 0; W.stage.setYou(p); } } });
         $('chx-watch').dataset.stand = '1'; STAND = standKit; window.__chicxulub.stand = standKit;
         if (!W.follow) setFollow(true);
-        standKit.enter({ place, hour, ask }); setStageTime(standKit.clock.startS);
+        standKit.enter({ place, hour, era, ask }); setStageTime(era === 'years' ? Math.max(standKit.clock.startS, Math.min(standKit.clock.endS, W.mainT)) : standKit.clock.startS);
         b.textContent = 'Leave the ground'; b.setAttribute('aria-pressed', 'true');
         if ($('chx-clock').getBoundingClientRect().bottom > innerHeight) $('chx-theatre').scrollIntoView({ block: 'start' });
     } catch (err) {
@@ -1411,6 +1428,7 @@ $('chx-stand-next').addEventListener('click', () => { if (STAND) setStageTime(ST
 $('chx-stand-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.t)); });
 $('chx-stand-place').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ place: b.dataset.v }); setStageTime(STAND.clock.startS); });
 $('chx-stand-hour').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ hour: b.dataset.v }); setStageTime(STAND.clock.startS); });
+$('chx-stand-era').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ era: b.dataset.v }); setStageTime(STAND.clock.startS); });
 segmented('chx-stand-pace', (v) => STAND?.setPace(v));
 if (document.fullscreenEnabled) {
     $('chx-full').hidden = false;
@@ -1428,6 +1446,7 @@ const openTo = () => { const el = location.hash.length > 1 ? document.getElement
 addEventListener('hashchange', openTo);
 $('chx-follow').addEventListener('click', () => setFollow(!W.follow));
 $('chx-cut').addEventListener('click', () => setCut(!W.cut));
+$('chx-dust').addEventListener('click', () => { W.dustSet = true; setClear(W.clear > 0.5 ? 0 : 1); renderStageText(); });
 $('chx-land').addEventListener('click', () => { const on = $('chx-land').getAttribute('aria-pressed') !== 'true'; $('chx-land').setAttribute('aria-pressed', String(on)); W.stage?.setLand(on); renderStageText(); });
 $('chx-sea').addEventListener('click', () => { const on = $('chx-sea').getAttribute('aria-pressed') !== 'true'; $('chx-sea').setAttribute('aria-pressed', String(on)); W.stage?.setSea(on); renderStageText(); });
 $('chx-shake').addEventListener('click', () => { const on = $('chx-shake').getAttribute('aria-pressed') !== 'true'; $('chx-shake').setAttribute('aria-pressed', String(on)); W.stage?.setShake(on); renderStageText(); });
@@ -1473,8 +1492,8 @@ async function bootStage() {
     renderStageText();
     followStory({ instant: true });
     window.__chicxulub.stage = W.stage; window.__chicxulub.stageReady = true;
-    const stand = new URLSearchParams(location.search).get('stand');       // ?stand=tanis&hour=night
-    if (stand && W.stage) { await setStand(true, { place: ['tanis', 'gulf', 'deccan'].includes(stand) ? stand : 'tanis', hour: ['morning', 'midday', 'evening', 'night'].find((h) => h === new URLSearchParams(location.search).get('hour')) ?? 'evening' }); $('chx-theatre').scrollIntoView({ block: 'start' }); }
+    const stand = new URLSearchParams(location.search).get('stand');       // ?stand=tanis&hour=night, ?stand=tanis&then=years
+    if (stand && W.stage) { await setStand(true, { place: ['tanis', 'gulf', 'deccan'].includes(stand) ? stand : 'tanis', hour: ['morning', 'midday', 'evening', 'night'].find((h) => h === new URLSearchParams(location.search).get('hour')) ?? 'evening', era: new URLSearchParams(location.search).get('then') === 'years' ? 'years' : undefined }); $('chx-theatre').scrollIntoView({ block: 'start' }); }
 }
 
 // ── the constraint lab ──────────────────────────────────────────────────────
@@ -1646,7 +1665,7 @@ T.v = Math.round(base.speedKms.med * 2) / 2; $('chx-v').value = T.v;
     T.hr = HOURS.bestHour; $('chx-hr').value = T.hr;
 }
 renderTrajectory();
-window.__chicxulub = { CR, RU, O, M, R, SM, SW, Q, V, AT, GL, DC, DZ, SA, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, setPlaying, setStand, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
+window.__chicxulub = { AF, CR, RU, O, M, R, SM, SW, Q, V, AT, GL, DC, DZ, SA, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, setPlaying, setStand, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
 buildClock();
 setStageTime(-SM.APPROACH_S);
 bootStage();

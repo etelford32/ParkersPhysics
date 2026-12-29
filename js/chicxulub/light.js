@@ -22,7 +22,7 @@
  *    light where it touches. That the fireball is even is an approximation. Walls cast no shadow in the fire's light, and
  *    the air's dimming is the sky model's. Left out: light bounced from the ground, and the fire's light scattered twice.
  * 3. THE SUN is taken away place by place: the dust overhead (sea-air.js underVeil) once the debris front has passed a
- *    place, and the planet's own darkening (scene-model.js skyAt) after hours.
+ *    place. How long that lasts is the published climate models' (after.js clearing), for every view alike.
  * 4. WHAT THE CAMERA MAKES OF IT — display, not physics. In light above daylight the exposure closes until what the light
  *    falls on is drawn at a bit over half of daylight's brightness (LIGHT.flame); its white balance follows the light part of
  *    the way (`whiteBalance`), so firelight is orange but not only orange.
@@ -132,10 +132,10 @@ const SEEN = (() => {
  */
 export function groundLight(tl, t, { dust, n = LIGHT.nodes, out = null } = {}) {
     const o = out ?? { sun: new Float32Array(n), glow: new Float32Array(n), melt: new Float32Array(n), flux: new Float32Array(n), n };
-    const sky = SM.skyAt(t).light, front = SM.frontsAt(t).debris.km, m = meltAt(tl, t);
+    const front = SM.frontsAt(t).debris.km, m = meltAt(tl, t);
     for (let i = 0; i < n; i++) {
         const r = nodeKm(i, n);
-        o.sun[i] = sky * (dust ? underVeil(dust, t, front, r).light : 1);
+        o.sun[i] = dust ? underVeil(dust, t, front, r).light : 1;
         o.flux[i] = t > 0 ? GL.reentryFluxAt(r, t) : 0;
         o.melt[i] = m.unit * LIGHT.meltShare * (1 - smooth(0.85, 1.05, r / Math.max(1, m.radiusKm)));
     }

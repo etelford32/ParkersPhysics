@@ -1,6 +1,6 @@
 # Chicxulub reconstruction — status and next steps
 
-*Written 2026-11-23, last section 2026-12-29 (§AH). Page: `chicxulub.html`. Kernels: `js/chicxulub/*`. Gates:
+*Written 2026-11-23, last section 2026-12-29 (§AI). Page: `chicxulub.html`. Kernels: `js/chicxulub/*`. Gates:
 `node tests/chicxulub.mjs` (360 checks), `node tests/paleo-rotations.mjs` (23) and `tests/chicxulub-page.spec.js` (8).*
 
 ## 1. Where it stands
@@ -15,7 +15,8 @@
 | 3-D stage, one clock T−20 s → T+30 yr, planet view with four fronts | built — software-rendered only |
 | The opening beside the asteroid, and the tsunami round the crater as one breaking front (§AH) | built |
 | How the hole opens and falls in: the published iSALE-3D runs of Collins et al. 2020, read frame by frame, with the rock in section | built 2026-12-27 (§Z) — replaces the sketch |
-| Climate: one-reservoir box anchored on published darkness and peak cooling | built — cannot do the recovery |
+| Climate: land and sea apart, held to a published soot run, with two results held out (§AI) | built 2026-12-29 — replaces the one-reservoir box; the recovery is fitted, not predicted |
+| The years after on the planet and from the ground (§AI) | built — software-rendered only |
 | Earthquake (`seismic.js`): PREM arrival times, surface-wave ground motion and dynamic stress, antipodal focus, ripple on the stage | built 2026-12-14 — order of magnitude, coefficients from memory |
 | Volcanism (`volcanism.js`): where the Deccan was, how hard it shook, the energy budget, three readings | built 2026-12-14 — interpretive; Deccan numbers from memory |
 
@@ -32,8 +33,8 @@ with 5–20 % of its iridium in the global layer.
    inner rim (outer ring −2.5σ), resting on two sections.
 4. **The trajectory uses today's geography**: site latitude, obliquity, and
    present-day distances to every ejecta site.
-5. **The climate box has one heat reservoir**: right depth of cold by
-   construction, recovery far too slow, soot spread-up assumed.
+5. **The climate is two boxes of heat fitted to one published soot run** (§AI):
+   yearly means, no seasons, rain or carbon cycle, and one amount of soot.
 6. The collapse is no longer a sketch (§Z), but it is one slice per angle at one
    speed, and the whole stage has never been seen on a GPU.
 
@@ -100,7 +101,7 @@ Each step names what it would change and how we would know it worked.
   family and the main-belt share would move a little); the two models are not
   independent, so 3° is a floor on the frame uncertainty, not its size.
 
-### D. Climate that can recover — *first attempt measured out, 2026-11-23*
+### D. Climate that can recover — *first attempt measured out, 2026-11-23; done 2026-12-29 (§AI)*
 
 - **Tried: a second ocean layer** (`impactWinterLayered`: surface 60 m takes
   the forcing; mixes with the water below when colder, floats when warmer).
@@ -291,6 +292,46 @@ camera stood, because the dust's shadow was taken at the camera and the exposure
 - **Not modelled:** shadows cast in the fire's light, an uneven fireball, light scattered by the smoke onto the ground.
 - **Open:** never seen on a GPU. Next in the review: plan 3 (rock you can believe), plan 4 (one unbroken pull-back).
 
+### AI. The years after — *built 2026-12-29*
+
+**Asked for:** "Start plan 2" of the review along the clock: see through the dust to the light and cold on the ground, stand at Tanis after a week, a
+year and at the first returning sunlight, and let land and sea cool separately so that the recovery matches the published models.
+
+**What was wrong, measured.** (1) The page was 13 °C cold ten years on and 7.5 °C after 29; Morgan et al. 2022 (read in full; the
+accepted copy is at par.nsf.gov) has soot runs near normal in 10–15 years. The old box misses that team's yearly curve by 9.1 °C a year.
+(2) The page had two darknesses: the ground went dark with the debris front, the readout and the strip on day 23. (3) From twelve hours to a
+year Play showed the same tan ball.
+
+**Built.**
+- `scripts/build-chicxulub-climate-runs.py` → `climate-runs-data.js`: Fig. 4a of that review is vector art, so its eight global curves are read off the
+  drawing, one vertex a year; 4b,c (Brugger et al. 2021's maps, before and in the coldest year) are read by colour onto 24 × 16 cells.
+- `js/chicxulub/after.js` (PURE): two boxes of heat, land (0.3 W yr m⁻² K⁻¹) and 50 m of sea over 438 m that mix when the top is chilled, exchanging
+  heat. All sunlight goes for the published two years. Fitted to the soot run's years 1–15 (0.77 °C a year) and to the study's land and sea
+  numbers (−28 and −11, seen in search results; ours −29 and −13). Spread over latitude by the pattern of the maps.
+- One light for the whole page: `clearing(yr)`, reached at each place when the debris front closes over it (the whole planet after 24 h).
+- The planet: newly frozen ground white, dead green brown, the dust left out of the picture for the first year of the story and by a button at any
+  time (the stage says so while it is); the camera moves to where most of the land is; two captions for the dark, four for the way back.
+- `js/chicxulub/later.js` (PURE): Stand there, from the second day to the twelfth year, at the same three places. The river at Tanis freezes after
+  15 days and opens after 4.0 years; the Gulf shore never freezes; the first glimmer (1 lux at noon) comes after 20 months.
+- Step 4 compares the page with the published curves, all eight of them, in a chart and a table.
+
+**Checks nothing was fitted to.** The same team's dust run: five months of darkness, set by its first year, then −1.8 −1.3 −0.9 −0.7 against the
+published −2.3 −1.2 −0.8 −0.6. Another team's maps cool land 2.0 times as much as sea; here 2.2. **The recovery is not one of them**: boxes that fit
+only the first four years miss the next eight by 0.5 to 3.7 °C. It is fitted, and the page says so.
+
+**Invented, and listed on the page.** How deep and patchy the snow lies, how leaves brown and fall, dead wood, the lamp, when and how thickly the
+ferns come. **Left out:** seasons and hours (always noon at the equinox; yearly means), whether the river ran with 70–80 % less rain, burnt forests.
+
+**Found on the way.** (1) `max(our dust, the published light)` let daylight back in early, because this page's dust alone falls faster than soot. (2) A
+constant haze greyed the sky in the eleventh year. (3) Leaves punched out of the living trees' pictures left bare posts: the dead trees are
+painted as their own set, limbs and all.
+
+**Speed** (no graphics card, 640 × 360): the crater, region and planet views and the ground view within 3 % of before; the planet with the dust left out is as fast.
+
+**Not done.** No rise to orbit from the years (the climb hands over to a planet drawn for one Sun and one hour). The tabulated output of the soot
+runs (Tabor et al., PANGAEA) would replace curves and maps read off a figure and give rain and seasons; the site is not reachable from here. No
+sulfate or dust choice for the reader. Never seen on a real graphics card.
+
 ### AH. The opening, and the tsunami round the crater — *built 2026-12-29*
 
 **Asked for:** a second review, along the clock instead of along the zoom; then "Start plan 1": the asteroid in the first picture on every
@@ -334,11 +375,7 @@ seen any of it on a real graphics card.
 
 #### Next, from the review of 2026-12-28 (along the clock)
 
-2. **The years after.** From 12 hours to a year, ~19 of Play's 70 seconds, the planet is almost the same tan ball. And the late years are WRONG: the
-   page is 13 °C colder at 10 years and 7.5 °C at 29. Morgan et al. 2022 (Nat. Rev. Earth Environ. 3, 338, read in full 2026-12-29 from
-   par.nsf.gov/servlets/purl/10349743): soot cools the LAND by > 20 °C on average and temperatures are near normal again in 10–15 years; sulfate models
-   cool the globe 15–26 °C in years 2–4 and recover in 15–30. So §D has what it was waiting for: a land box and a recovery to hold out.
-   See through the dust; stand at Tanis after a week, a year, at the first light.
+2. **The years after.** Done 2026-12-29: §AI.
 3. **The crater today.** Real elevation (AWS Terrain Tiles, z 9) shows a groove in the ground that carries on from our calculated rim. By eye
    only: a test on circles moved by 20 km scored about as well, so it is not yet a measurement. Drill site M0077, gravity (topex).
 4. **One film**, from space through Tanis to orbit, the dark years and today, with sound. Needs 1–3.

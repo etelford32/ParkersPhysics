@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-years-after', date: '2026-12-29', pr: null,
+      title: 'Chicxulub: the dark years, and the way back', kind: 'layer',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'See under the dust as the continents freeze, stand at Tanis with a lamp a year after the impact, and watch the light come back. The recovery now follows published climate models; before, the page stayed cold for decades.',
+      highlights: [
+          'Correction: ten years on, the page was still 13 °C too cold. Land and sea now cool and warm apart, and the page follows a published soot model: about 16 °C of cooling at worst, within 2 °C of normal in ten years.',
+          'See through the dust: the land turns white within months while most of the sea stays open. The story shows this by itself.',
+          'Stand there now has “The years after”: the river at Tanis frozen in two weeks, two years without a day, dead trees, the first Sun, and ferns.',
+          'Two published results were kept back as tests, and the model passes both.',
+          'The snow, the lamp and the plants are drawn, and the page says so. There are no seasons in it: temperatures are averages over a year.',
+      ],
+      links: [{ href: 'chicxulub.html?stand=tanis&then=years', label: 'Stand at Tanis, in the years after' }, { href: 'chicxulub.html' }] },
     { id: 'chicxulub-opening-wave', date: '2026-12-29', pr: null,
       title: 'Chicxulub: fall beside the asteroid, and a tsunami that breaks', kind: 'layer',
       section: 'earth-orbit', icon: 'volcano',

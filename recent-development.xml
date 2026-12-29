@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub: the dark years, and the way back</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-years-after</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-years-after</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;See under the dust as the continents freeze, stand at Tanis with a lamp a year after the impact, and watch the light come back. The recovery now follows published climate models; before, the page stayed cold for decades.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Correction: ten years on, the page was still 13 °C too cold. Land and sea now cool and warm apart, and the page follows a published soot model: about 16 °C of cooling at worst, within 2 °C of normal in ten years.&lt;/li&gt;&lt;li&gt;See through the dust: the land turns white within months while most of the sea stays open. The story shows this by itself.&lt;/li&gt;&lt;li&gt;Stand there now has “The years after”: the river at Tanis frozen in two weeks, two years without a day, dead trees, the first Sun, and ferns.&lt;/li&gt;&lt;li&gt;Two published results were kept back as tests, and the model passes both.&lt;/li&gt;&lt;li&gt;The snow, the lamp and the plants are drawn, and the page says so. There are no seasons in it: temperatures are averages over a year.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html?stand=tanis&amp;amp;then=years&quot;&gt;Open Stand at Tanis, in the years after&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: fall beside the asteroid, and a tsunami that breaks</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-opening-wave</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-opening-wave</guid>
@@ -506,16 +516,6 @@
       <category>Correctness fix</category>
       <category>Earth</category>
       <description>&lt;p&gt;Zooming in on EarthView could turn sunlit ground black. EarthView now takes its close-up imagery from VIIRS on NOAA-20, asks for yesterday&amp;#39;s complete day, and shows the base map wherever a picture is still missing.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The old close-up imagery came from a satellite whose daily pictures stop on 2 November 2026, and it was asked for the current day, which is never fully imaged; the missing areas arrived as black pixels drawn at full strength.&lt;/li&gt;&lt;li&gt;Close up, the ground was also covered in dark blocky streaks. They came from a shaded-relief picture being used as if it were a height map; it is switched off, and EarthView&amp;#39;s own elevation data carries the relief.&lt;/li&gt;&lt;li&gt;The location readout now says which day the close-up imagery is from and how much of your view it covers.&lt;/li&gt;&lt;li&gt;The camera now comes down to about 25 km above the ground. A leftover limit had been stopping it at about 45 km.&lt;/li&gt;&lt;li&gt;Dragging the globe while zoomed all the way in no longer throws you out to 2,200 km. The end of a drag was being read as a click on the nearest city.&lt;/li&gt;&lt;li&gt;Rivers are now drawn at a modelled width in real metres (about 19 m for a river draining 1,000 km²) instead of a fixed number of pixels, so zoomed out they no longer cover the map in thick blue lines.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Physics you can check: a new homepage line and a public validation record</title>
-      <link>https://parkersphysics.com/recent-development.html#physics-you-can-check</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#physics-you-can-check</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Research</category>
-      <description>&lt;p&gt;Parkers Physics now says what it can actually prove. A new page collects what the simulations are checked against, the numbers, and a link to the test that pins each one, including the places where we are still behind.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Orbits measured against JPL&amp;#39;s DE440 ephemeris (the Moon 0.1 m off after 30 days), satellite positions against Vallado&amp;#39;s published SGP4 test set (worst row 0.2 mm), and plate reconstructions against pyGPlates.&lt;/li&gt;&lt;li&gt;A separate section lists where we are behind: the forecast at geostationary orbit loses to persistence, and the ring-current forecast falls behind past 6 hours. Coefficients written from memory are flagged as unchecked.&lt;/li&gt;&lt;li&gt;Nothing on the page is typed by hand. A script runs the 23 tests behind it, reads each number from the test&amp;#39;s own output or the data file it checks, and refuses to build if a number cannot be found. A failing test shows as failing and its number is withheld.&lt;/li&gt;&lt;li&gt;Three charts drawn from the same data: the Moon&amp;#39;s error falling as each force is added, rain skill against days ahead beside a control that uses no forecast, and the ring-current forecast&amp;#39;s skill with its 95 % intervals.&lt;/li&gt;&lt;li&gt;Where a verdict follows from the numbers it is computed. If a simpler model stops beating ours on CME arrivals, that row leaves &amp;quot;behind&amp;quot; by itself.&lt;/li&gt;&lt;li&gt;The homepage headline is now &amp;quot;Physics you can check.&amp;quot; It runs as a test against the previous line, so we can see whether the new one costs clicks.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/validation.html&quot;&gt;Open Validation record&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open Homepage&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

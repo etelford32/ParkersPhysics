@@ -43,6 +43,7 @@
 
 import { G0 } from './impact-model.js';
 import { AIR } from './atmosphere.js';
+import { clearing, YEAR } from './after.js';
 import { MEAN_COS_ZENITH } from './impact-model.js';
 import { reentryPulse } from './glow.js';
 import { seaTimeline } from './scene-model.js';
@@ -331,7 +332,7 @@ export function seaSkinBoil(rKm) {
 }
 
 // ── the sky under the dust, at one place ────────────────────────────────────
-export const UNDER = Object.freeze({ rampShare: 0.25 });
+export const UNDER = Object.freeze({ ownDays: 30, rampShare: 0.25 });
 /**
  * Sunlight left at the ground `atKm` from the crater at time t under the dust
  * model `dm` (dustModel / runColumn / runZonal: anything with tauAt), once the
@@ -342,5 +343,7 @@ export function underVeil(dm, t, frontKm, atKm = 0) {
     const lead = Math.max(atKm, 50) * UNDER.rampShare;
     const x = (frontKm - atKm) / lead, covered = x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
     const tau = dm.tauAt(t) * covered;
-    return { tau, light: Math.exp(-tau / MEAN_COS_ZENITH), covered };
+    // when the light comes back is the published models' to say (after.js: about two years), not this page's dust alone, which taken by
+    // itself clears sooner or later than that depending on how it is stirred; for the first month the two agree that there is none
+    return { tau, light: t < UNDER.ownDays * 86400 ? Math.exp(-tau / MEAN_COS_ZENITH) : 1 - covered * (1 - clearing(t / YEAR)), covered };
 }
