@@ -47,8 +47,11 @@ if command -v wasm-bindgen &> /dev/null \
 elif command -v wasm-bindgen &> /dev/null; then
     echo "WARN: wasm-bindgen CLI does not match rust-sstar $LEGACY_BINDGEN_VERSION — preserving committed JS bindings"
 else
-    echo "WARN: wasm-bindgen CLI not found — using pre-built JS bindings"
-    cp target/wasm32-unknown-unknown/release/sstar_wasm.wasm ../js/sstar-wasm/sstar_wasm_bg.wasm
+    # KEEP the committed binary. A .wasm straight out of cargo still imports
+    # `__wbindgen_placeholder__` and cannot be loaded: this branch used to copy
+    # it over the good one, and Vercel has no CLI, so until 2026-12 every
+    # production deploy broke the Galaxy Map's S-stars (tests/sgra-orbits.mjs).
+    echo "wasm-bindgen CLI not found — keeping the committed js/sstar-wasm"
 fi
 cd ..
 

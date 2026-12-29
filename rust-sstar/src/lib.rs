@@ -10,13 +10,15 @@
 //!     S2 at periapsis: ~100 km/s — confirmed by GRAVITY (2018)
 //!
 //! Orbital elements:
-//!   S2:  GRAVITY Collaboration (2020, A&A 636, L5)
-//!   S1, S12, S14: Gillessen et al. (2017, ApJ 837, 30)
+//!   S2, S29, S38, S55: GRAVITY Collaboration 2024 (arXiv:2409.12261)
+//!   S1, S12, S14, S21: Gillessen et al. 2017 (arXiv:1611.09144)
 //!
 //! Output coordinate frame (astrometric):
 //!   x → East on sky  (increasing RA direction)
 //!   y → North on sky (increasing Dec direction)
 //!   z → away from observer (line-of-sight depth)
+//!   (Until 2026-12 x and y came out SWAPPED: the first Thiele-Innes row is
+//!   North. The gate reads both axes against js/sgra/orbits.js.)
 //!   Positions: AU relative to Sgr A*
 //!   Velocities: km/s
 
@@ -31,17 +33,15 @@ use serde::Serialize;
 const TWOPI: f64 = 2.0 * PI;
 const DEG2RAD: f64 = PI / 180.0;
 
-/// Sgr A* mass [M☉] — GRAVITY Collaboration (2022)
-const _M_SGRA: f64 = 4.154e6;
+/// Sgr A* mass [M☉] — GRAVITY Collaboration (2024, arXiv:2409.12261)
+const _M_SGRA: f64 = 4.2996e6;
 
 /// Distance to Sgr A* [pc] — used to convert arcsec → AU
-const _D_SGRA_PC: f64 = 8178.0;
+const _D_SGRA_PC: f64 = 8275.9;
 
 /// GM/c² for Sgr A* [AU]
-/// = G × 4.154×10⁶ M☉ / c²
-/// = 6.674e-11 × 8.262e36 / (2.998e8)² / 1.496e11
-/// ≈ 0.04100 AU  (Schwarzschild radius = 2 × this)
-const GM_C2_AU: f64 = 0.04100;
+/// = 4.2996e6 × 9.87063e-9 AU  (Schwarzschild radius = 2 × this)
+const GM_C2_AU: f64 = 0.042440;
 
 /// 1 AU in km — IAU 2012 exact definition
 const AU_KM: f64 = 1.495_978_707e8;
@@ -78,94 +78,77 @@ struct SStar {
     w_deg: f64,         // ω — argument of periapsis [deg]
     t_peri: f64,        // Periapsis epoch [decimal year]
     period: f64,        // Orbital period [yr]
+    precesses: bool,    // Schwarzschild advance applied (GRAVITY fits only)
 }
 
 const NUM_STARS: usize = 8;
 
-/// Published orbital elements for the eight tracked S-stars.
+/// Orbital elements for the eight tracked S-stars.
 ///
-/// Semi-major axes converted: a_au = a_arcsec × 8178 pc
+/// The same numbers as js/sgra/stars-data.js, which reads them from the papers.
+/// tests/sgra-orbits.mjs holds the COMMITTED WASM to js/sgra/orbits.js, so a
+/// change here without a change there (or a stale binary) fails.
+///
+/// S62 was here on a 9.9-year orbit (Peissker et al. 2020). GRAVITY pointed at
+/// the predicted place in 2019 and found S29 (arXiv:2011.03058): S62 itself
+/// moves in a straight line. S21 took its slot.
+/// mass_msun = 0 means "no published mass in our sources".
 const CATALOG: [SStar; NUM_STARS] = [
-    // ── S2 (S0-2) ────────────────────────────────────────────
-    // The "Rosetta stone" of galactic center physics.
-    // 16-year orbit, confirmed Schwarzschild precession in 2020.
-    // Periapsis: 118 AU from Sgr A*, speed 7,650 km/s (2.55% c).
-    // Source: GRAVITY Collaboration (2020, A&A 636, L5)
+    // GRAVITY 2024 (arXiv:2409.12261), carried to closest approach by js/sgra/orbits.js
     SStar {
         name: "S2", spectral: "B0-2.5V", mass_msun: 14.0,
-        a_arcsec: 0.12540, a_au: 1025.5,
-        e: 0.88466, i_deg: 134.18, omega_deg: 228.17, w_deg: 66.25,
-        t_peri: 2018.379, period: 16.046,
+        a_arcsec: 0.12502, a_au: 1034.653,
+        e: 0.88444, i_deg: 134.6700, omega_deg: 228.2100, w_deg: 66.3808,
+        t_peri: 2018.37971, period: 16.05203, precesses: true,
     },
-    // ── S1 ────────────────────────────────────────────────────
-    // Wide orbit, well-characterized from 30 years of observations.
-    // Source: Gillessen et al. (2017, ApJ 837, 30)
+    // Gillessen et al. 2017 (arXiv:1611.09144), Table 3
     SStar {
-        name: "S1", spectral: "B2-3V", mass_msun: 10.0,
-        a_arcsec: 0.508, a_au: 4154.4,
-        e: 0.556, i_deg: 119.14, omega_deg: 342.04, w_deg: 122.30,
-        t_peri: 2001.8, period: 94.1,
+        name: "S1", spectral: "early type (B)", mass_msun: 0.0,
+        a_arcsec: 0.595, a_au: 4924.160,
+        e: 0.556, i_deg: 119.1400, omega_deg: 342.0400, w_deg: 122.3000,
+        t_peri: 2001.80000, period: 166.00000, precesses: false,
     },
-    // ── S12 ───────────────────────────────────────────────────
-    // Evolved K/M giant on a moderately eccentric orbit.
-    // Source: Gillessen et al. (2017, ApJ 837, 30)
+    // Gillessen et al. 2017 (arXiv:1611.09144), Table 3
     SStar {
-        name: "S12", spectral: "K/M III", mass_msun: 4.0,
-        a_arcsec: 0.286, a_au: 2338.9,
-        e: 0.888, i_deg: 33.56, omega_deg: 230.10, w_deg: 317.90,
-        t_peri: 1995.59, period: 58.9,
+        name: "S12", spectral: "early type (B)", mass_msun: 0.0,
+        a_arcsec: 0.2987, a_au: 2472.011,
+        e: 0.8883, i_deg: 33.5600, omega_deg: 230.1000, w_deg: 317.9000,
+        t_peri: 1995.59000, period: 58.90000, precesses: false,
     },
-    // ── S14 ───────────────────────────────────────────────────
-    // Extreme eccentricity (0.976) — deepest periapsis dive
-    // of the four, reaching only 44 AU from Sgr A* at ~13,100 km/s.
-    // Source: Gillessen et al. (2017, ApJ 837, 30)
+    // Gillessen et al. 2017 (arXiv:1611.09144), Table 3
     SStar {
-        name: "S14", spectral: "B9V", mass_msun: 6.0,
-        a_arcsec: 0.225, a_au: 1840.1,
-        e: 0.9761, i_deg: 100.59, omega_deg: 226.38, w_deg: 334.59,
-        t_peri: 2000.12, period: 38.0,
+        name: "S14", spectral: "early type (B)", mass_msun: 0.0,
+        a_arcsec: 0.2863, a_au: 2369.390,
+        e: 0.9761, i_deg: 100.5900, omega_deg: 226.3800, w_deg: 334.5900,
+        t_peri: 2000.12000, period: 55.30000, precesses: false,
     },
-    // ── S29 ───────────────────────────────────────────────────
-    // Tracked through its 2021 periapsis by GRAVITY+ — among the
-    // tightest "fast" passages: ~13 AU at periapsis. Wide orbit
-    // (~90 yr period) makes it a long-baseline GR target.
-    // Source: GRAVITY Collaboration (2022, A&A 657, A82); Habibi+ (2017)
+    // GRAVITY 2024 (arXiv:2409.12261), carried to closest approach by js/sgra/orbits.js
     SStar {
-        name: "S29", spectral: "B-MS", mass_msun: 12.0,
-        a_arcsec: 0.397, a_au: 3247.1,
-        e: 0.728, i_deg: 91.8, omega_deg: 158.4, w_deg: 350.2,
-        t_peri: 2025.96, period: 124.0,
+        name: "S29", spectral: "early type (B)", mass_msun: 0.0,
+        a_arcsec: 0.39025, a_au: 3229.670,
+        e: 0.9688, i_deg: 144.2400, omega_deg: 4.9259, w_deg: 203.7957,
+        t_peri: 2021.41154, period: 88.52063, precesses: true,
     },
-    // ── S38 ───────────────────────────────────────────────────
-    // Hot B-type S-star with high eccentricity, retrograde orbit.
-    // Source: Boehle et al. (2016) / Gillessen et al. (2017)
+    // GRAVITY 2024 (arXiv:2409.12261), carried to closest approach by js/sgra/orbits.js
     SStar {
-        name: "S38", spectral: "B0V", mass_msun: 7.0,
-        a_arcsec: 0.139, a_au: 1136.7,
-        e: 0.81, i_deg: 171.0, omega_deg: 100.4, w_deg: 17.99,
-        t_peri: 2003.15, period: 19.2,
+        name: "S38", spectral: "late type (K/M)", mass_msun: 0.0,
+        a_arcsec: 0.14249, a_au: 1179.233,
+        e: 0.81807, i_deg: 168.6900, omega_deg: 122.4300, w_deg: 40.2368,
+        t_peri: 2022.68900, period: 19.53382, precesses: true,
     },
-    // ── S55 (S0-102) ──────────────────────────────────────────
-    // The "second S2" — UCLA's discovery of a 12.8-yr orbiter
-    // that briefly held the shortest known S-star period.
-    // Source: Meyer et al. (2012, Science 338, 84); Gillessen+ 2017
+    // GRAVITY 2024 (arXiv:2409.12261), carried to closest approach by js/sgra/orbits.js
     SStar {
-        name: "S55", spectral: "B-MS", mass_msun: 7.0,
-        a_arcsec: 0.105, a_au: 858.7,
-        e: 0.7209, i_deg: 92.6, omega_deg: 197.1, w_deg: 311.0,
-        t_peri: 2009.34, period: 12.8,
+        name: "S55", spectral: "not published", mass_msun: 0.0,
+        a_arcsec: 0.10424, a_au: 862.680,
+        e: 0.7298, i_deg: 159.5900, omega_deg: 319.4300, w_deg: 327.7195,
+        t_peri: 2009.47331, period: 12.22299, precesses: true,
     },
-    // ── S62 ───────────────────────────────────────────────────
-    // Closest periapsis claimed in the S-star census (~16 AU at
-    // 8.7% c). Discovery is debated — some authors argue the data
-    // are blended with S29's track. Visualised here on Peißker+
-    // 2020 elements as a "tracked candidate."
-    // Source: Peißker et al. (2020, ApJ 899, 50)
+    // Gillessen et al. 2017 (arXiv:1611.09144), Table 3
     SStar {
-        name: "S62", spectral: "B-MS", mass_msun: 6.0,
-        a_arcsec: 0.0905, a_au: 740.1,
-        e: 0.976, i_deg: 72.8, omega_deg: 120.7, w_deg: 42.6,
-        t_peri: 2003.33, period: 9.9,
+        name: "S21", spectral: "late type (K/M)", mass_msun: 0.0,
+        a_arcsec: 0.219, a_au: 1812.422,
+        e: 0.764, i_deg: 58.8000, omega_deg: 259.6400, w_deg: 166.4000,
+        t_peri: 2027.40000, period: 37.00000, precesses: false,
     },
 ];
 
@@ -217,14 +200,6 @@ fn propagate_to_jd(star: &SStar, jd: f64) -> [f64; 8] {
     let n = TWOPI / star.period; // mean motion [rad/yr]
     let mean_anom = n * dt;
 
-    // ── 1PN Schwarzschild precession ─────────────────────────
-    //   Δω/orbit = 6π GM / (c² a (1 − e²))
-    // Accumulated linearly over fractional orbits.
-    let one_minus_e2 = 1.0 - star.e * star.e;
-    let dw_per_orbit = 6.0 * PI * GM_C2_AU / (star.a_au * one_minus_e2);
-    let n_orbits = dt / star.period;
-    let w_eff = star.w_deg * DEG2RAD + dw_per_orbit * n_orbits;
-
     // ── Solve Kepler's equation ──────────────────────────────
     let ea = solve_kepler(mean_anom, star.e);
     let ce = ea.cos();
@@ -234,6 +209,16 @@ fn propagate_to_jd(star: &SStar, jd: f64) -> [f64; 8] {
         * ((1.0 + star.e).sqrt() * (ea * 0.5).sin())
             .atan2((1.0 - star.e).sqrt() * (ea * 0.5).cos());
     let (snu, cnu) = nu.sin_cos();
+
+    // ── Schwarzschild precession ─────────────────────────────
+    //   Δω/orbit = 6π GM / (c² a (1 − e²)), advancing with the TRUE anomaly
+    // counted from the catalogued closest approach.
+    let one_minus_e2 = 1.0 - star.e * star.e;
+    let revs = (mean_anom / TWOPI).round();
+    let nu_wrapped = snu.atan2(cnu);
+    let turns = if star.precesses { revs + nu_wrapped / TWOPI } else { 0.0 };
+    let w_eff = star.w_deg * DEG2RAD
+        + 6.0 * PI * GM_C2_AU / (star.a_au * one_minus_e2) * turns;
 
     // Radius [AU]
     let r = star.a_au * (1.0 - star.e * ce);
@@ -257,11 +242,11 @@ fn propagate_to_jd(star: &SStar, jd: f64) -> [f64; 8] {
     let (si, ci) = (star.i_deg * DEG2RAD).sin_cos();
 
     // Thiele-Innes constants:
-    //   A = cos Ω cos ω − sin Ω sin ω cos i     (P matrix row 1)
-    //   B = sin Ω cos ω + cos Ω sin ω cos i     (P matrix row 2)
+    //   A = cos Ω cos ω − sin Ω sin ω cos i     (P, NORTH)
+    //   B = sin Ω cos ω + cos Ω sin ω cos i     (P, EAST)
     //   C = sin ω sin i                          (P matrix row 3)
-    //   F = −cos Ω sin ω − sin Ω cos ω cos i    (Q matrix row 1)
-    //   G = −sin Ω sin ω + cos Ω cos ω cos i    (Q matrix row 2)
+    //   F = −cos Ω sin ω − sin Ω cos ω cos i    (Q, NORTH)
+    //   G = −sin Ω sin ω + cos Ω cos ω cos i    (Q, EAST)
     //   H = cos ω sin i                          (Q matrix row 3)
     let a_ti = co * cw - so * sw * ci;
     let b_ti = so * cw + co * sw * ci;
@@ -271,13 +256,13 @@ fn propagate_to_jd(star: &SStar, jd: f64) -> [f64; 8] {
     let h_ti = cw * si;
 
     // 3D position [AU]
-    let x = a_ti * x_orb + f_ti * y_orb;
-    let y = b_ti * x_orb + g_ti * y_orb;
+    let x = b_ti * x_orb + g_ti * y_orb; // East
+    let y = a_ti * x_orb + f_ti * y_orb; // North
     let z = c_ti * x_orb + h_ti * y_orb;
 
     // 3D velocity [km/s]
-    let vx = (a_ti * vx_orb + f_ti * vy_orb) * AU_YR_KMS;
-    let vy = (b_ti * vx_orb + g_ti * vy_orb) * AU_YR_KMS;
+    let vx = (b_ti * vx_orb + g_ti * vy_orb) * AU_YR_KMS;
+    let vy = (a_ti * vx_orb + f_ti * vy_orb) * AU_YR_KMS;
     let vz = (c_ti * vx_orb + h_ti * vy_orb) * AU_YR_KMS;
 
     // ── Gravitational redshift ───────────────────────────────
