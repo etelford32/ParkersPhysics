@@ -4687,6 +4687,7 @@ import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
 import { createFrameGovernor, earthSteps } from './js/frame-governor.js';
 import { PrecipShafts, gpuMassProfile, plantedWeatherTextures, shaftRangeFade } from './js/precip-shafts.js';
 import { CloudShadowMap } from './js/cloud-shadow-map.js';
+import { EarthStars } from './js/earth-stars.js';
 import { EarthSkyPass } from './js/earth-sky-pass.js';
 import { cameraTarget as expoTarget, adaptGain as expoAdapt, appliedExposure as expoApplied, EXPOSURE as EXPO } from './js/earth-exposure.js';
 import { normalToLatLon as csNormalToLatLon } from './js/cloud-shadow.js';
@@ -5244,23 +5245,16 @@ function _governResolution(frameMs) {
 window.__evGovernor = () => ({ ...(_frameGov?.state() ?? {}), pixelRatio: _prNow, marchRung: _marchRung, clouds: window.__evCloudMode?.() });
 let _prLastFrameMs = 0;
 
-// ─── Starfield ────────────────────────────────────────────────
-var _starMat = null;   // dimmed by day from inside the atmosphere (plan 4.1, _tickSky)
-{
-    const pos = new Float32Array(5000 * 3);
-    for (let i = 0; i < 5000; i++) {
-        const r   = 30 + Math.random() * 50;
-        const th  = Math.acos(2 * Math.random() - 1);
-        const phi = Math.random() * TWO_PI;
-        pos[i*3]   = r * Math.sin(th) * Math.cos(phi);
-        pos[i*3+1] = r * Math.sin(th) * Math.sin(phi);
-        pos[i*3+2] = r * Math.cos(th);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    _starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.05, sizeAttenuation: true });
-    scene.add(new THREE.Points(geo, _starMat));
+// ─── The stars (js/earth-stars.js): SkyView's catalogue, real places and brightness ───
+const earthStars = new EarthStars();
+scene.add(earthStars.points);
+{   // after the planet itself is up: the list is 400 KB and nothing waits for it
+    const go = () => earthStars.load();
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1500);
 }
+window.__evStars = () => ({ status: earthStars.status, count: earthStars.count, opacity: earthStars.uniforms.u_opacity.value, visible: earthStars.points.visible,
+    /** World direction → CSS pixels in the canvas (null behind the camera). */
+    project(dir) { const v = new THREE.Vector3(...dir).applyMatrix4(new THREE.Matrix4().extractRotation(camera.matrixWorldInverse)); if (v.z >= 0) return null; v.applyMatrix4(camera.projectionMatrix); const el = renderer.domElement; return [(v.x + 1) / 2 * el.clientWidth, (1 - v.y) / 2 * el.clientHeight]; } });
 
 // ═══════════════════════════════════════════════════════════════
 //  SUN DIRECTION (updated once per frame from real date/GMST)
@@ -5752,6 +5746,8 @@ var _cloudAccKey = [0, 0, 0, 0, 0, 0];   // last frame's Sun / spin / exaggerati
         // The march's jitter is integrated while the view holds still
         // (`?cloudacc=0` shows each frame as marched — the A/B).
         accumulate: new URLSearchParams(location.search).get('cloudacc') !== '0',
+        // The strip along the horizon is marched at full resolution.
+        edge: true,
     });
     cloudVolumeCompositor.quad.renderOrder = 3.0;
     scene.add(cloudVolumeCompositor.quad);
@@ -5836,34 +5832,43 @@ if (cloudVolumeU && EARTH_SURFACE_FRAG.includes('#define EARTH_CLOUD_SHADOW_MAP'
 // whole below 60 km; the orbit shells (atm/strat) fade out over the same band
 // and the star points dim as the sky they sit in brightens.
 var skyPass = null;
+// `?limb=legacy`: the edge of the planet as it was drawn until 2026-12-28 (half-resolution
+// cloud edge, clouds and air stretched differently, the cloud's own air rule). The A/B
+// and the horizon gate's negative control; __evLimb() switches it live.
+var _limbNew = new URLSearchParams(location.search).get('limb') !== 'legacy';
 var _skyWeight = 0;
 const _SKY_ON = EARTH_SURFACE_FRAG.includes('#define EARTH_SKY_INSIDE');
 if (_SKY_ON) {
     skyPass = new EarthSkyPass({ steps: _softwareGL ? 12 : 24 });
     scene.add(skyPass.mesh);
 }
+if (cloudVolumeCompositor) cloudVolumeCompositor.setEdge(_limbNew);
+window.__evLimb = (on) => {
+    if (on !== undefined) { _limbNew = !!on; cloudVolumeCompositor?.setEdge(_limbNew); cloudVolumeCompositor?.resetAccumulation(); }
+    return { on: _limbNew, strip: cloudVolumeCompositor?.quad.material.uniforms.u_edge.value.toArray() ?? null, airR: skyPass?.uniforms.u_es_r.value ?? null, exag: _atmoExag };
+};
 function _tickSky() {
     if (!skyPass) { _skyWeight = 0; return; }
     skyPass.air = atmMat.visible;                         // the Atmosphere switch: no air along the limb when off
-    _skyWeight = skyPass.update(camera, _sunDirScratch, R_EARTH, AtmoScale.airExaggerationAt(camera.position.length() / R_EARTH));
+    _skyWeight = skyPass.update(camera, _sunDirScratch, R_EARTH, AtmoScale.naturalExaggerationAt(camera.position.length() / R_EARTH));
     earthU.u_ap_inside.value = _skyWeight;
+    // One air for the sky, the ground's haze and the cloud's (js/earth-sky.js), at one stretch.
+    earthU.u_es_r.value = skyPass.uniforms.u_es_r.value;
+    earthU.u_ap_limb.value = _limbNew ? 1 : 0;
+    if (cloudVolumeU) { cloudVolumeU.u_es_r.value = skyPass.uniforms.u_es_r.value; cloudVolumeU.u_air_march.value = _limbNew ? 1 : 0; }
     // The marched air along the limb replaces the two painted glow shells
     // (40-sided spheres: from low orbit their edge was a bright polygon).
     const fade = skyPass.space && skyPass.forceWeight === null ? 0 : 1 - _skyWeight;
     atmMesh.visible = stratMesh.visible = fade > 0;      // the Atmosphere switch owns their MATERIALS' visible
     if (atmU.u_atm_fade) atmU.u_atm_fade.value = fade;
     if (stratU.u_atm_fade) stratU.u_atm_fade.value = fade;
-    if (_starMat) {
-        // Daylight at the camera: the Sun's elevation over the camera's own horizon.
-        const up = _skyCamUp.copy(camera.position).normalize();
-        const day = THREE.MathUtils.smoothstep(up.dot(_sunDirScratch), -0.18, 0.05);
-        _starMat.opacity = 1 - _skyWeight * day;
-        // An opaque material compiles with OPAQUE (alpha forced to 1): the
-        // switch needs a recompile, which happens only at the day/space edge.
-        const tr = _starMat.opacity < 1;
-        if (tr !== _starMat.transparent) { _starMat.transparent = tr; _starMat.needsUpdate = true; }
-        _starMat.visible = _starMat.opacity > 0.002;
-    }
+    // Daylight at the camera (the Sun's elevation over its own horizon) hides the stars from inside the air.
+    const up = _skyCamUp.copy(camera.position).normalize();
+    earthStars.update(camera, {
+        opacity: 1 - _skyWeight * THREE.MathUtils.smoothstep(up.dot(_sunDirScratch), -0.18, 0.05),
+        airTopR: 1 + 40 * AtmoScale.naturalExaggerationAt(camera.position.length() / R_EARTH) / AtmoScale.R_EARTH_KM,
+        pixelRatio: renderer.getPixelRatio(),
+    });
 }
 const _skyCamUp = new THREE.Vector3();
 // ── Eye adaptation from inside the atmosphere (plan 4.5, js/earth-exposure.js) ──
@@ -5902,7 +5907,7 @@ window.__evExposure = () => ({
 window.__evSky = () => ({
     on: !!skyPass, weight: _skyWeight, inside: earthU.u_ap_inside.value,
     visible: !!skyPass?.mesh.visible, steps: skyPass?.uniforms.u_steps.value ?? 0,
-    starOpacity: _starMat?.opacity ?? null,
+    starOpacity: earthStars.uniforms.u_opacity.value,
     // Inert unless called: force the inside weight (null = the real rule).
     force(w = null) { if (skyPass) skyPass.forceWeight = w; },
     // The air seen from space: false puts the painted glow shells back (the control).
@@ -9537,6 +9542,7 @@ window.__evTrailCompositor = (opts = {}) => {
 const windArrows       = new WindArrows(earthMesh, (lat, lon, out) =>
     windParticles._lookupWind(lat, lon, out));
 const solarWindParticles = new SolarWindParticles(scene, 3000, SUN_EQ);
+var _NEAR_SPACE = ['lyr-magnetopause', 'lyr-bowshock', 'lyr-magnetosheath'];
 
 // ═══════════════════════════════════════════════════════════════
 //  VERTICAL WIND-PROFILE COLUMNS
@@ -17200,7 +17206,7 @@ function _applyAtmoScale() {
     _stackFan += (fanTo - _stackFan) * (_atmoSeeded ? 1 - Math.exp(-(now - _stackFanMs) / 350) : 1);
     if (Math.abs(fanTo - _stackFan) < 0.002) _stackFan = fanTo;
     _stackFanMs = now;
-    const exag = _exagOverride ?? AtmoScale.stackExaggerationAt(camera.position.length(), _stackFan);
+    const exag = _exagOverride ?? AtmoScale.stackExaggerationAt(camera.position.length(), _stackFan, _limbNew ? AtmoScale.naturalExaggerationAt : AtmoScale.legacyNaturalExaggerationAt);
     // Sub-1% moves are invisible and would churn 10+ matrix updates a frame
     // for nothing; the ramp is smooth, so a deadband costs no visible easing.
     //
@@ -17537,7 +17543,10 @@ function _animateFrame() {
     _updateWindColumns();
 
     // ── Solar wind particle stream (interplanetary → magnetopause)
-    solarWindParticles.tick(dt, earthU.u_sun_dir.value);
+    // The solar wind belongs to the Near space layers: with them off its 3,000 dots read as stars.
+    const windOn = _NEAR_SPACE.some((id) => document.getElementById(id)?.checked);
+    solarWindParticles.setVisible(windOn);
+    if (windOn) solarWindParticles.tick(dt, earthU.u_sun_dir.value);
 
     // ── Alert marker pulse (per-type emergency icons with zoom adaptation)
     alertMarkers.tick(t, camera.position.length());

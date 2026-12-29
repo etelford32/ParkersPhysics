@@ -133,6 +133,9 @@ on:
       - 'js/ir-brightness.js'
       - 'js/vis-cloud.js'
       - 'js/cloud-tone.js'
+      - 'js/earth-star-field.js'
+      - 'js/earth-stars.js'
+      - 'data/skyview/sky-catalog.json'
       - 'js/cloud-motion.js'
       - 'js/gmgsi.js'
       - 'js/cloud-imagery.js'
@@ -195,6 +198,7 @@ on:
       - 'tests/ir-brightness.mjs'
       - 'tests/vis-cloud.mjs'
       - 'tests/cloud-tone.mjs'
+      - 'tests/earth-stars.mjs'
       - 'tests/cloud-motion.mjs'
       - 'tests/fixtures/cloud-motion/**'
       - 'tests/fixtures/vis-clouds/**'
@@ -307,6 +311,7 @@ jobs:
           node tests/ir-brightness.mjs
           node tests/vis-cloud.mjs
           node tests/cloud-tone.mjs
+          node tests/earth-stars.mjs
           node tests/cloud-motion.mjs
           node tests/cloud-mosaic-core.mjs
           node tests/cloud-regional.mjs

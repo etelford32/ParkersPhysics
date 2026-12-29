@@ -279,16 +279,27 @@ export function colourTable(t) {
 export const valueOf = (table, rgba, o) => (rgba[o + 3] < 128 ? undefined : table.get((rgba[o] << 16) | (rgba[o + 1] << 8) | rgba[o + 2]));
 const SST = colourTable(SST_K);
 
-/** Sea temperature picture → codes: 0 = none, else 271 K + (code − 1)/6. Near-freezing water (ice may lie on it) is none. */
+/**
+ * Water this cold may carry ice, which is as bright and as cold as cloud. Between the two temperatures the
+ * sea's own methods come in GRADUALLY: switched at one temperature (until 2026-12-28) they left a jagged
+ * line of gaps in the cloud all along the ice edge.
+ */
+export const ICE = Object.freeze({ noneBelowK: 272.9, waterK: 275.2, verified: false });
+/** Sea temperature picture → codes: 0 = none (ice is likely there), else 271 K + (code − 1)/6. */
 export function buildSeaTemp(rgba, w, h) {
     const code = new Uint8Array(w * h);
     for (let i = 0, o = 0; i < code.length; i++, o += 4) {
         const k = valueOf(SST, rgba, o);
-        if (k > 273.7) code[i] = Math.min(255, Math.round((k - 271) * 6) + 1);
+        if (k > ICE.noneBelowK) code[i] = Math.min(255, Math.round((k - 271) * 6) + 1);
     }
     return { w, h, code };
 }
 export const seaTempK = (code) => (code ? 271 + (code - 1) / 6 : 0);
+/** 0‥1: how far this water is judged as open sea. */
+export function openSea(code) {
+    const t = code ? Math.min(1, Math.max(0, (seaTempK(code) - ICE.noneBelowK) / (ICE.waterK - ICE.noneBelowK))) : 0;
+    return t * t * (3 - 2 * t);
+}
 /** Nearest sample of a whole-globe grid (row 0 = north). */
 export function gridAt(g, lat, lon) {
     const y = Math.min(g.h - 1, Math.max(0, Math.floor(((90 - lat) / 180) * g.h)));

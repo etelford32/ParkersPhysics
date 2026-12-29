@@ -26,7 +26,7 @@
  */
 import { subSolarPoint } from './sun-altitude.js';
 import { GROUND_ALBEDO } from './ir-palette-data.js';
-import { colourTable, valueOf, gridAt } from './ir-brightness.js';
+import { colourTable, valueOf, gridAt, openSea } from './ir-brightness.js';
 import { toneCode, CLOUD_TONE } from './cloud-tone.js';
 import { discWeight, encodeUnit, PRIMARY_SATURATION } from './cloud-mosaic-core.js';
 
@@ -216,7 +216,8 @@ export function visibleFolder({ out, W, H, ir, bounds, discs, fill = null, groun
                 }
                 const lon = lonOf[i], gc = gridAt(ground, lat, lon);
                 const alb = gc === GROUND.unknown ? VIS.assumedAlbedo : gc / GROUND.scale, k = surfaceK ? air[i >> 3] : NaN, cIr = out[o] / 255;
-                if (gc === GROUND.sea && sea && gridAt(sea, lat, lon) === 0) continue;
+                const water = gc === GROUND.sea && sea ? openSea(gridAt(sea, lat, lon)) : 1;
+                if (water === 0) continue;
                 const src = ((j - j0) * W + i) * 4;
                 let all = 0, add = 0, used = 0;
                 for (let d = 0; d < sats.length; d++) {
@@ -225,7 +226,7 @@ export function visibleFolder({ out, W, H, ir, bounds, discs, fill = null, groun
                     all += w;
                     const px = strips[d];
                     if (!px || px[src + 3] < 128) continue;
-                    const g = sats[d].geo.at(sl, cl, lon), t = w * visTrust(gc, g.cosSun, k);
+                    const g = sats[d].geo.at(sl, cl, lon), t = w * water * visTrust(gc, g.cosSun, k);
                     if (t <= 0) continue;
                     const c = cloudFromReflectance(reflectanceOf(px[src], sats[d].coding, g.cosSun), clearReflectance(alb, g.cosSun, g.cosView, g.cosGlint), alb);
                     used += t; add += t * (shown(c, cIr) - cIr);
@@ -235,7 +236,7 @@ export function visibleFolder({ out, W, H, ir, bounds, discs, fill = null, groun
                 if (fs && share < 1 && fs[src + 2] > 0) {
                     let near = fillGeo[0], best = -2;
                     for (const f of fillGeo) { const c = Math.cos((lon - f.lon) * DEG); if (c > best) { best = c; near = f; } }
-                    const g = near.geo.at(sl, cl, lon), t = (1 - share) * (fs[src + 2] / 255) * visTrust(gc, g.cosSun, k);
+                    const g = near.geo.at(sl, cl, lon), t = (1 - share) * (fs[src + 2] / 255) * water * visTrust(gc, g.cosSun, k);
                     if (t > 0) {
                         const c = cloudFromReflectance(reflectanceOf(fs[src + 1], 'sqrt', g.cosSun), clearReflectance(alb, g.cosSun, g.cosView, g.cosGlint), alb);
                         vis += t; gain += t * (shown(c, cIr) - cIr);

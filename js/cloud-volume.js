@@ -140,6 +140,18 @@ import {
 import { CLOUD_BASE_GLSL, OBS_TOP_FADE_KM, MARCH_CAP } from './weather-derived.js';
 import { FLOW, R_EARTH_M, AGE_FULL_SCALE_S, windGainAt, flowPhase } from './cloud-time.js';
 import { CLOUD_LIGHT, CLOUD_LIGHT_GLSL } from './cloud-light.js';
+import { EARTH_SKY, EARTH_SKY_GLSL_STRETCHED } from './earth-sky.js';
+
+/** The least top height of a cloud the satellite measured, km (a display floor: fog can be lower). */
+const LOW_SHEET_TOP_KM = 0.9;
+/** Samples of the air between the camera and the cloud (js/earth-sky.js groundSteps). */
+const CLOUD_AIR_STEPS = EARTH_SKY.groundSteps;
+/**
+ * Light from below in the air over cloud: half of it (isotropic scattering, the
+ * lower half of the sky) × the mean albedo of a cloudy scene, 0.6. The albedo is
+ * from memory, verified: false.
+ */
+export const CLOUD_BOUNCE = 0.5 * 0.6;
 import { CLOUD_TONE_GLSL } from './cloud-tone.js';
 import { SAT_MOTION_GLSL, SAT_ADVECT_ALT_KM } from './cloud-motion.js';
 
@@ -602,6 +614,10 @@ Column columnAt(vec3 nObj) {
         c.seen = seen;
         float satShape = u_tone > 0.5 ? ctAlpha(seen) : smoothstep(0.02, 0.92, sat.r);
         c.topKm   = satTopKm(sat, wx0.r * 110.0 - 60.0);
+        // A cloud as warm as the air at the ground still has a top above it. Read as
+        // 0 km it counted as 'no height measured' and stood 2 km tall, beside
+        // neighbours squashed into the ground: a dark line round every low sheet.
+        if (u_tone > 0.5 && c.topKm >= 0.0) c.topKm = max(c.topKm, ${LOW_SHEET_TOP_KM.toFixed(1)});
         c.tone    = u_tone > 0.5 ? mix(c.tone, ctGain(seen), c.conf)
                   : mix(1.0, mix(0.80, 1.03, smoothstep(0.15, 0.75, sat.b)), c.conf);
         c.texKm = u_sat_texel_km;
@@ -959,7 +975,10 @@ precision highp float;
 ${CLOUD_FIELD_GLSL}
 
 varying vec3 vWorldPos;
-
+uniform float u_es_r;               // js/earth-sky.js: the planet's radius ÷ the air's stretch, km
+uniform float u_air_march;          // 1 = the sky's own air in front of the cloud, 0 = js/cloud-light.js clAir (A/B)
+uniform vec4  u_edge;               // horizon strip: x 1 = draw only the strip; y‥z its closest-approach radii, w feather
+${EARTH_SKY_GLSL_STRETCHED}
 // ── Phase function ───────────────────────────────────────────────────────────
 // Dual-lobe Henyey-Greenstein: a strong forward lobe (the silver lining when
 // you look toward the sun) plus a weak back lobe (the glow when it is behind
@@ -1096,8 +1115,16 @@ void main() {
     vec3 rd = normalize(vWorldPos - cameraPosition);
 
     // ── Establish the march interval ────────────────────────────────────────
+    // THE HORIZON STRIP (VolumeCompositor 'edge'): sight lines are told apart by
+    // how close they come to the planet's centre. A pixel of the strip with
+    // nothing in it must still be WRITTEN (it replaces last frame's).
+    if (u_edge.x > 0.5) {
+        float b = length(cross(ro, rd));
+        if (b < u_edge.y || b > u_edge.z) discard;
+    }
+#define NOTHING { if (u_edge.x > 0.5) { gl_FragColor = vec4(0.0); return; } discard; }
     vec2 hTop  = raySphere(ro, rd, u_r_top);
-    if (hTop.y <= 0.0) discard;                 // ray never reaches the shell
+    if (hTop.y <= 0.0) NOTHING                 // ray never reaches the shell
     vec2 hBase = raySphere(ro, rd, u_r_base);
     vec2 hSurf = raySphere(ro, rd, u_r_surface);
 
@@ -1106,13 +1133,12 @@ void main() {
 
     // The planet is opaque: stop at the ground.
     if (hSurf.y > 0.0 && hSurf.x > 0.0) tExit = min(tExit, hSurf.x);
-    // Below the volume base there is nothing to integrate; a ray that enters
-    // the inner sphere and comes back out (a grazing chord) is handled by the
-    // per-sample altitude test rather than by splitting the interval in two,
-    // which would double the loop for a case that contributes almost nothing.
-    if (hBase.x > 0.0 && hSurf.x <= 0.0) tExit = min(tExit, hBase.x);
+    // A grazing sight line that dips under the cloud base and comes out again
+    // meets the clouds BEYOND the horizon on its way up. They were cut off
+    // until 2026-12-28, which left a thin line of empty air along the limb.
+    if (u_air_march < 0.5 && hBase.x > 0.0 && hSurf.x <= 0.0) tExit = min(tExit, hBase.x);
 
-    if (tExit <= tEnter) discard;
+    if (tExit <= tEnter) NOTHING
 
     int   n      = u_steps;
     float span   = tExit - tEnter;
@@ -1125,6 +1151,8 @@ void main() {
     float jitter = fract(ign(gl_FragCoord.xy) + u_frame * 0.61803398875);
 
     vec3  scattered    = vec3(0.0);
+    vec3  seenAt       = vec3(0.0);     // Σ weight · (unit direction from the centre), and
+    float seenKm       = 0.0;           // Σ weight · real altitude: where the cloud this pixel shows is
     float transmittance = 1.0;
     float t = tEnter + dt * jitter;
 
@@ -1243,7 +1271,7 @@ void main() {
             // throwing phase functions above belong to thin cloud and edges.
             if (u_tone > 0.5) beam = max(beam, sunCol * (0.80 * sqrt(lt) * smoothstep(0.10, 0.55, col.conf > 0.0 ? col.seen : 0.0)));
             vec3 S = (beam * facet + ambient) * col.tone;
-            if (u_look > 0.5) {
+            if (u_look > 0.5 && u_air_march < 0.5) {
                 // The air between the camera and this sample (excess over a
                 // vertical column: a cloud seen straight down is unchanged).
                 float muV = dot(p / r, -rd);
@@ -1255,7 +1283,10 @@ void main() {
             // makes the result step-count dependent, so a governor tier flip
             // would visibly change cloud brightness.
             float Tstep = exp(-sigma * ds);
-            scattered += transmittance * S * (1.0 - Tstep);
+            float seenW = transmittance * (1.0 - Tstep);
+            scattered += seenW * S;
+            seenAt    += seenW * (p / r);
+            seenKm    += seenW * hKm;
             transmittance *= Tstep;
         } else {
             ltValid = false;
@@ -1264,7 +1295,21 @@ void main() {
     }
 
     float alpha = clamp(1.0 - transmittance, 0.0, 1.0);
-    if (alpha < 0.002) discard;
+    if (alpha < 0.002) NOTHING
+    // THE AIR IN FRONT OF THE CLOUD is the sky's own (js/earth-sky.js): the
+    // same march, stopped at the cloud, so a cloud far down the limb fades into
+    // the blue it stands in. Per pixel, at the altitude the cloud REALLY has.
+    // Straight down it is nothing (only the excess over a vertical column).
+    if (u_air_march > 0.5 && u_look > 0.5) {
+        vec3 airT;
+        vec3 airS = esHazeFrom(ro * u_es_r, normalize(seenAt) * (u_es_r + seenKm / alpha), u_sun_dir, ${CLOUD_AIR_STEPS}, airT);
+        // The air over cloud is lit from below as well: what the cloud tops send
+        // up is scattered toward the camera in proportion to what the air takes
+        // away. Without it far cloud turned pink and shaded cloud near-black.
+        float sunUp = max(dot(normalize(seenAt), u_sun_dir), 0.0);
+        airS += (1.0 - airT) * clSunColour(seenKm / alpha, sunUp, 0.0) * (${CLOUD_BOUNCE.toFixed(2)} * sunUp);
+        scattered = scattered * airT + airS * alpha;
+    }
     // 'scattered' is already transmittance-weighted along the ray, i.e. it is
     // PREMULTIPLIED radiance. The material blends with (ONE,
     // ONE_MINUS_SRC_ALPHA) for exactly this reason — standard
@@ -1332,6 +1377,9 @@ export function createVolumeUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_night:        { value: null },
         u_city_lights:  { value: 0 },
         u_px_angle:     { value: 0.003 },
+        u_es_r:         { value: EARTH_SKY.R },
+        u_air_march:    { value: 1 },
+        u_edge:         { value: new THREE.Vector4(0, 0, 0, 0) },
         u_relief:       { value: 1 },
         u_tone:         { value: 1 },
         u_sat_texel_km: { value: 20 },
@@ -1403,14 +1451,46 @@ void main() {
 }`;
 
 const COMPOSITE_FRAG = /* glsl */`
-precision mediump float;
+precision highp float;
 uniform sampler2D u_tex;
+uniform sampler2D u_edge_tex;   // the horizon strip at full resolution
+uniform vec4 u_edge;            // x on, y..z closest-approach radii, w feather
+uniform vec3 u_cam;
+uniform mat4 u_inv_proj;
+uniform mat4 u_cam_world;
 varying vec2 vUv;
 void main() {
     // Premultiplied radiance straight through — the blend state on the
     // material composites it exactly as the carrier mesh's did.
-    gl_FragColor = texture2D(u_tex, vUv);
+    vec4 col = texture2D(u_tex, vUv);
+    if (u_edge.x > 0.5) {
+        vec4 v = u_inv_proj * vec4(vUv * 2.0 - 1.0, -1.0, 1.0);
+        vec3 d = normalize(mat3(u_cam_world) * v.xyz);
+        float b = length(cross(u_cam, d));
+        float w = smoothstep(u_edge.y, u_edge.y + u_edge.w, b) * (1.0 - smoothstep(u_edge.z - u_edge.w, u_edge.z, b));
+        if (w > 0.0) col = mix(col, texture2D(u_edge_tex, vUv), w);
+    }
+    gl_FragColor = col;
 }`;
+
+/**
+ * THE HORIZON STRIP, PURE: the closest-approach radii (world units) of the
+ * sight lines that are marched at full resolution. At half resolution the
+ * planet's edge and the cloud's edge fall on different pixels, which drew a
+ * dotted line and saw-tooth cloud tops along it (measured 2026-12-28).
+ * camR: camera distance; rSurf / rTop: the planet and the top of the cloud;
+ * px: radians per HALF-resolution pixel. The strip runs from EDGE.below px
+ * under the horizon to the top of the cloud, never more than EDGE.above px.
+ * Null when the camera is inside the cloud layer's reach of the ground (no
+ * horizon to speak of).
+ */
+export const EDGE = Object.freeze({ below: 3, above: 32, feather: 1.5 });
+export function horizonStrip(camR, rSurf, rTop, px) {
+    if (!(camR > rSurf * 1.0005) || !(px > 0)) return null;
+    const perPx = Math.sqrt(camR * camR - rSurf * rSurf) * px;      // closest approach gained per pixel at the horizon
+    const f = EDGE.feather * perPx;
+    return { lo: rSurf - EDGE.below * perPx, hi: Math.min(rTop + f, rSurf + EDGE.above * perPx), feather: f };
+}
 
 // Frame accumulation: history ← mix(history, this frame, alpha).
 const ACCUM_FRAG = /* glsl */`
@@ -1457,8 +1537,32 @@ export function accumAlpha(motion) {
  * the ACES/bloom chain unclamped; otherwise 8-bit, which merely caps the
  * brightest sunlit tops at 1.0 before the tonemap.
  */
+/** Segments round the horizon ring. */
+const RING_N = 160;
+/**
+ * The strip's own geometry, PURE: 2 × (RING_N + 1) points round the direction
+ * to the planet's centre, just outside the strip's edges, `dist` from the
+ * camera. The strip is DRAWN as this ring, never as the whole cloud hull with
+ * the rest discarded: a discarded pixel still cost its march (measured on a
+ * software renderer 2026-12-29: ×3 on the whole frame, against ×1.2 this way).
+ */
+export function ringPoints(out, cam, strip, pxAngle, dist) {
+    const d = Math.hypot(...cam), z = cam.map((v) => -v / d), a = Math.abs(z[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    const cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    let x = cross(a, z); const l = Math.hypot(...x); x = x.map((v) => v / l);
+    const y = cross(z, x), lo = Math.asin(Math.min(1, strip.lo / d));
+    // A camera under the cloud tops sees the strip run on past the horizontal.
+    const hi = strip.hi < d ? Math.asin(strip.hi / d) : Math.PI - lo, sag = 1 / Math.cos(Math.PI / RING_N);
+    const edge = [Math.max(0, lo - pxAngle), hi < Math.PI / 2 ? Math.min(Math.PI / 2, Math.atan(Math.tan(hi) * sag) + pxAngle) : hi + pxAngle];
+    for (let i = 0, o = 0; i <= RING_N; i++) {
+        const t = (2 * Math.PI * i) / RING_N, c = Math.cos(t), q = Math.sin(t);
+        for (const e of edge) for (let k = 0, S = Math.sin(e) * dist, C = Math.cos(e) * dist; k < 3; k++) out[o++] = cam[k] + S * (c * x[k] + q * y[k]) + C * z[k];
+    }
+    return out;
+}
+
 export class VolumeCompositor {
-    constructor(renderer, mesh, { scale = 0.5, accumulate = false } = {}) {
+    constructor(renderer, mesh, { scale = 0.5, accumulate = false, edge = false } = {}) {
         this.scene = new THREE.Scene();
         this.scene.add(mesh);
         this.mesh  = mesh;
@@ -1482,7 +1586,11 @@ export class VolumeCompositor {
         const mat = new THREE.ShaderMaterial({
             vertexShader:   COMPOSITE_VERT,
             fragmentShader: COMPOSITE_FRAG,
-            uniforms:       { u_tex: { value: this.rt.texture } },
+            uniforms:       {
+                u_tex: { value: this.rt.texture }, u_edge_tex: { value: null },
+                u_edge: { value: new THREE.Vector4(0, 0, 0, 0) }, u_cam: { value: new THREE.Vector3() },
+                u_inv_proj: { value: new THREE.Matrix4() }, u_cam_world: { value: new THREE.Matrix4() },
+            },
             transparent:    true,
             depthWrite:     false,
             depthTest:      false,
@@ -1526,10 +1634,51 @@ export class VolumeCompositor {
             this._accScene.add(q);
             this._lastCam = new Float64Array(32);
         }
+
+        // THE HORIZON STRIP at full resolution (opt-in, needs the running
+        // mean): the same march, drawn only where horizonStrip says, straight
+        // into ONE full-size target whose blending IS the running mean. Pixels
+        // outside the strip leave before any cloud is looked up.
+        this.edge = !!edge && this.accumulate;
+        this.edgeOn = this.edge;
+        if (this.edge) {
+            this.edgeRt = new THREE.WebGLRenderTarget(2, 2, {
+                type: THREE.HalfFloatType, format: THREE.RGBAFormat,
+                minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+                depthBuffer: false, stencilBuffer: false, generateMipmaps: false,
+            });
+            const m = mesh.material;
+            this._edgeMat = new THREE.ShaderMaterial({
+                vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: m.uniforms,
+                defines: m.defines, extensions: m.extensions,
+                transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+                blending: THREE.CustomBlending,
+                blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor,
+                blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.OneMinusConstantAlphaFactor,
+            });
+            this._edgeMat.blendAlpha = 1;
+            const g = new THREE.BufferGeometry(), idx = [];
+            for (let i = 0; i < RING_N; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3);
+            g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * (RING_N + 1)), 3));
+            g.setIndex(idx);
+            this._ring = new THREE.Mesh(g, this._edgeMat);
+            this._ring.frustumCulled = false;
+            this._edgeScene = new THREE.Scene();
+            this._edgeScene.add(this._ring);
+            this._edgeValid = false;
+            mat.uniforms.u_edge_tex.value = this.edgeRt.texture;
+        }
+    }
+
+    /** The horizon strip on or off (off = the half-resolution edge: the A/B). */
+    setEdge(on) {
+        if (!this.edge) return false;
+        this.edgeOn = !!on; this._edgeValid = false;
+        return this.edgeOn;
     }
 
     /** Drop the accumulated history (the next frame is shown as it is). */
-    resetAccumulation() { this._accValid = false; }
+    resetAccumulation() { this._accValid = false; this._edgeValid = false; }
     setAccumulate(on) {
         if (!this._acc) return false;
         this.accumulate = !!on;
@@ -1595,14 +1744,44 @@ export class VolumeCompositor {
             this._accValid = true;
             this.quad.material.uniforms.u_tex.value = dst.texture;
         }
+        if (this.edge) this._renderEdge(renderer, camera);
 
         renderer.setRenderTarget(prevTarget);
         renderer.setClearColor(this._clear, prevAlpha);
         renderer.autoClear = prevAuto;
     }
 
+    /** The horizon strip, straight into its own running mean. */
+    _renderEdge(renderer, camera) {
+        const Q = this.quad.material.uniforms, U = this.mesh.material.uniforms;
+        const strip = this.edgeOn && this.accumulate && this.scale < 1 && camera.isPerspectiveCamera
+            ? horizonStrip(camera.position.length(), U.u_r_surface.value, U.u_r_top.value, U.u_px_angle.value) : null;
+        if (!strip) { Q.u_edge.value.x = 0; this._edgeValid = false; return; }
+        const { x: w, y: h } = this._size;
+        if (this.edgeRt.width !== w || this.edgeRt.height !== h) { this.edgeRt.setSize(w, h); this._edgeValid = false; }
+        Q.u_edge.value.set(1, strip.lo, strip.hi, strip.feather);
+        Q.u_cam.value.copy(camera.position);
+        Q.u_inv_proj.value.copy(camera.projectionMatrixInverse);
+        Q.u_cam_world.value.copy(camera.matrixWorld);
+        // The march asks what one TARGET pixel covers: here the full-size one.
+        const px = U.u_px_angle.value, lod = U.u_sat_lod.value;
+        U.u_px_angle.value = px * this.scale;
+        U.u_sat_lod.value = Math.max(0, lod + Math.log2(this.scale));
+        U.u_edge.value.copy(Q.u_edge.value);
+        this._edgeMat.blendAlpha = this._edgeValid ? this.lastAlpha : 1;
+        const pos = this._ring.geometry.attributes.position;
+        ringPoints(pos.array, camera.position.toArray(), strip, px, Math.min(Math.max(camera.near * 4, 0.2), camera.far * 0.5));
+        pos.needsUpdate = true;
+        renderer.setRenderTarget(this.edgeRt);
+        renderer.render(this._edgeScene, camera);
+        U.u_edge.value.x = 0;
+        U.u_px_angle.value = px; U.u_sat_lod.value = lod;
+        this._edgeValid = true;
+    }
+
     dispose() {
         this.rt.dispose();
+        if (this.edge) { this.edgeRt.dispose(); this._edgeMat.dispose(); this._ring.geometry.dispose(); }
         if (this._acc) { this._acc[0].dispose(); this._acc[1].dispose(); this._accMat.dispose(); }
         this.quad.geometry.dispose();
         this.quad.material.dispose();

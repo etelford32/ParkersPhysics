@@ -33,7 +33,7 @@ import { EARTH_LIGHT_GLSL } from './earth-surface-light.js';
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
 import { OVATION_DISPLAY_GLSL_EARTH } from './ovation-grid.js';
 import { CLOUD_SHADOW } from './cloud-shadow.js';
-import { EARTH_SKY_GLSL } from './earth-sky.js';
+import { EARTH_SKY, EARTH_SKY_GLSL_STRETCHED } from './earth-sky.js';
 import { CLOUD_BASE_GLSL, CLOUD_UNDERSIDE_GLSL, DECK_SHELL_GLSL } from './weather-derived.js';
 import { CLOUD_LIGHT_GLSL } from './cloud-light.js';
 import { CLOUD_TONE_GLSL } from './cloud-tone.js';
@@ -497,10 +497,14 @@ float cloudShadowShade(vec3 N_sphere) {
 #ifdef EARTH_SKY_INSIDE
 // ── The haze in front of the ground seen from INSIDE the atmosphere (plan 4.1,
 // js/earth-sky.js). u_ap_inside is the page's camera-altitude weight: 1 below
-// 60 km, 0 above 100 km, where the orbit rule (elBeamRel / elPathRadiance of the
-// view angle at the ground) is unchanged.
+// 60 km, 0 above 100 km. From there up the orbit rule (elBeamRel / elPathRadiance of
+// the view angle at the ground) stands, except toward the limb: there the same march
+// from the camera is used at any height (u_ap_limb), so the last ground before the
+// horizon has the colour of the sky it meets (u_es_r carries the air's stretch).
 uniform float u_ap_inside;
-${EARTH_SKY_GLSL}
+uniform float u_ap_limb;
+uniform float u_es_r;
+${EARTH_SKY_GLSL_STRETCHED}
 #endif
 
 #ifdef EARTH_CLOUD_SHADOW_MAP
@@ -698,11 +702,12 @@ void main() {
     // From inside the atmosphere the view path is the segment camera → ground,
     // marched by the sky's own function, kept in excess of the vertical column
     // from the ground up to the camera (nadir = the imagery as published).
-    if (u_ap_inside > 0.0) {
+    float apW = max(u_ap_inside, u_ap_limb * (1.0 - smoothstep(0.15, 0.40, muV)));
+    if (apW > 0.0) {
         vec3 tIn;
-        vec3 sIn = esGroundHaze(cameraPosition * ES_R, vWorldPos * ES_R, L, ES_GROUND_STEPS, tIn);
-        viewT = mix(viewT, tIn, u_ap_inside);
-        viewS = mix(viewS, sIn, u_ap_inside);
+        vec3 sIn = esHazeFrom(cameraPosition * ES_R, vWorldPos * ES_R, L, ES_GROUND_STEPS, tIn);
+        viewT = mix(viewT, tIn, apW);
+        viewS = mix(viewS, sIn, apW);
     }
 #endif
     base = base * viewT + viewS;
@@ -2424,6 +2429,7 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_cshadow:   { value: _blackTex() },
         u_cs_bounds: { value: new THREE.Vector4(-180, -90, 360, 180) },
         u_cs_on:     { value: 0 },
+        u_es_r: { value: EARTH_SKY.R }, u_ap_limb: { value: 0 },   // the air's stretch; 1 = the limb is hazed by the sky's own march
         u_ap_inside: { value: 0 },                // plan 4.1 (EARTH_SKY_INSIDE only; js/earth-sky.js)
         u_sun_dir_obj:  { value: sunDir.clone() },
         u_time:         { value: 0 },

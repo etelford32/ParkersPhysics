@@ -167,6 +167,23 @@ ok('the mosaic: the newest pass wins, and no-data is not cloud', () => {
     assert.ok(data[o + 3] > 220, 'and it was seen');
 });
 
+ok('at the ice edge the sea\'s own methods come in gradually, not at a line', () => {
+    const code = (k) => Math.round((k - 271) * 6) + 1, step = (f) => { let w = 0; for (let k = 271.5; k < 278; k += 1 / 6) w = Math.max(w, f(k + 1 / 6) - f(k)); return w; };
+    assert.equal(I.openSea(0), 0); assert.equal(I.openSea(code(272)), 0); assert.equal(I.openSea(code(280)), 1);
+    assert.ok(step((k) => I.openSea(code(k))) < 0.15);
+    assert.equal(step((k) => (k > 273.7 ? 1 : 0)), 1, 'control: the old switch at one temperature');
+    // The same sheet of low cloud, about 12 K colder than the water, over water that warms from east to west:
+    // the drawn cloud changes by small steps. With every pixel on one side or the other it jumped.
+    const W = 72, H = 36, acc = new MosaicAccumulator(W, H), px = new Uint8Array(W * H * 4), at = (k) => { let b = null; for (let o = 0; o < ABI_IR.length; o += 4) if (!b || Math.abs(ABI_IR[o + 3] - k) < Math.abs(b[3] - k)) b = ABI_IR.subarray(o, o + 4); return b; };
+    const [r, g, b] = at(262); for (let o = 0; o < px.length; o += 4) px.set([r, g, b, 255], o);
+    acc.addRegion(px, 'ir', 0, 'primary', 0);
+    const sea = { w: W, h: H, code: new Uint8Array(W * H).map((_, i) => code(271 + (i % W) * 0.1)) }, { data } = acc.finalize(null, { surfaceK: () => 273, seaTemp: sea, whenMs: NOW });
+    const row = (i) => data[((H / 2) * W + i) * 4]; let jump = 0;
+    for (let i = 20; i < 50; i++) jump = Math.max(jump, Math.abs(row(i + 1) - row(i)));
+    assert.ok(row(48) > row(20) + 40, `the sheet is seen over open sea: ${row(20)} → ${row(48)}`);
+    assert.ok(jump < 0.35 * (row(48) - row(20)), `largest step ${jump}`);
+});
+
 ok('the left column: nothing is pushed off the stage, the open panels share what is left', () => {
     const f = { h: 42, open: false }, o = { h: 0, open: true };
     const shut = dockLayout([f, f, f, f], 800);

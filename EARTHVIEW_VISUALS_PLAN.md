@@ -48,7 +48,7 @@ read it as "far too white", not as an exact ratio.
 | 1 | The Sun on the sea is a grey fog disc | Not settled. The wave law is physical (`earth-surface-light.js`); the missing low cloud in front of it, the exposure and the lack of any wind pattern in it are the suspects |
 | 2 | Panel text disappears over bright cloud | The cells are transparent, as asked; the text has no protection of its own |
 | 3 | Night cloud is bright, flat lavender on the flat path | The flat shells never got the 3-D path's night light (`CLOUD_WIND_DEPTH_PLAN.md` §7) |
-| 4 | A brown rim and a black dotted line on the horizon | Not settled. Seen only on the 3-D path, where cloud, air and globe edge meet at half resolution |
+| 4 | A brown rim and a black dotted line on the horizon | Settled and fixed in Step 3 |
 | 5 | Close up, a mesh of dots and torn blocks | The march's per-frame jitter before it has averaged out, plus a 20 km cloud picture stretched over a 120 km high view |
 | 6 | Low-pressure badges pile up; isobars are bent polygons; wind is a few dashes | A 5° weather grid (~550 km), blurred, then contoured |
 | 7 | Cloud tops look like cotton balls, all one size | The relief is invented noise at fixed sizes, not taken from the picture (`cloud-volume.js`, `u_relief`) |
@@ -151,7 +151,7 @@ renderer.
   picture is 30 % closer to the next hour than if the clouds stood still. Where nothing could be tracked the wind
   is still used.
 - **Still wrong:** the flat clouds over the Southern Ocean are too white; thin, broken cloud is drawn too solid close
-  in; a line of gaps shows where the sea-ice edge changes the method (add to Step 3). One place has one speed, so high
+  in; a line of gaps shows where the sea-ice edge changes the method (fixed in Step 3). One place has one speed, so high
   cloud passing over low cloud moves as one.
 
 | | Do |
@@ -166,6 +166,35 @@ follow the visible picture's (correlation reported, old look as the control).
 Detail: `CLOUD_WIND_DEPTH_PLAN.md` §6.5–7.
 
 ### Step 3 — a clean edge to the planet (about a week)
+
+**Built 2026-12-29.** Ten horizons over a planted world of broken cloud, 250 to 16,000 km up:
+
+| | Before | Now |
+|---|---|---|
+| Brown share of the rim | 43–96 % | 0 % |
+| Outline's wander from a smooth curve, 250–400 km up | 2–6 pixels | 0.3 |
+| The same from 800–3,000 km | 0.7–1.1 pixels | 0.3 |
+| The same from 12,000 km and more (a quartic no longer fits a whole circle, so this is a ceiling) | 0.7–0.9 | 0.7 |
+
+![Before and now, from 400 km and as the page opens](docs/earthview-visuals/after-step-3-2026-12-29.jpg)
+
+- **3.1** Three causes. *Brown*: the cloud had its own rule for the air in front of it, which took light away and gave
+  back too little; sky, ground and cloud now use one air model. *Dotted line*: at half resolution the planet's edge and
+  the cloud's edge fell on different pixels. *A thin cyan line* in the blue band: the ozone layer had a hard lower
+  face, which the few samples of a software renderer hit or missed; it is now a smooth layer with the same total.
+- **3.2** A strip a few pixels deep along the horizon is drawn at full resolution. First tried by discarding every
+  pixel outside it, which tripled the cost of a frame; drawn as a ring it adds a fifth from orbit and 6 % at 400 km
+  (software renderer).
+- **3.3** Clouds and air share one vertical stretch: five times from orbit, true scale below 100 km. The light and
+  shade on clouds at a low Sun is unchanged (0.185 against 0.193).
+- **3.4** The 5,044 naked-eye stars from SkyView's list, in place, with their brightness and colour. The 3,000
+  solar-wind dots that were always drawn among them now belong to Near space.
+- **Also:** the line of gaps at the sea-ice edge is gone (the sea's own method now comes in gradually with the
+  water's temperature), and so is a dark line round low cloud sheets in 3-D: a cloud as warm as the air at the ground
+  was read as having no height.
+- **Tones** did not move: the survey's near-white shares are within a point of Step 2.
+- **Still wrong:** the flat clouds over the Southern Ocean (34 % near white, photo 7 %). Low cloud over sea ice is
+  still only partly seen. Cloud 120 km below the camera is smooth and soft: the picture is 20 km a pixel (Step 5).
 
 | | Do |
 |---|---|

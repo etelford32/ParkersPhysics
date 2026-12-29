@@ -50,7 +50,7 @@
  */
 
 import { encodeAgeCode } from './cloud-time.js';
-import { decodeRow, mendRow, clearSkyAt, clearSkyGrid, cloudinessFromContrast, cloudinessOverSea, seaClearK, seaTempK, gridAt, slantK, cosViewOf, irPaletteOf } from './ir-brightness.js';
+import { decodeRow, mendRow, clearSkyAt, clearSkyGrid, cloudinessFromContrast, cloudinessOverSea, seaClearK, seaTempK, openSea, gridAt, slantK, cosViewOf, irPaletteOf } from './ir-brightness.js';
 import { compositeKelvin, COMPOSITE } from './gmgsi.js';
 
 // ── Product classification ───────────────────────────────────────────────────
@@ -446,16 +446,18 @@ export class MosaicAccumulator {
             let c = 0, conf = 0, bt = 0, age = 0;
             if (pw > 0 || fw > 0) {
                 const t  = pw >= PRIMARY_SATURATION ? 1 : pw / PRIMARY_SATURATION;
-                let refK = 0, cloudOf = cloudinessFromContrast;
+                let refK = 0, seaRefK = 0, sea = 0;
                 if (irw > 0 || fk > 0) {
                     const j = (idx / width) | 0, lat = latMax - ((j + 0.5) * this.bounds.latSpan) / height, lon = this._lon[idx - j * width];
                     refK = clearSkyAt(ref, lat, lon);
                     const sst = seaTemp ? gridAt(seaTemp, lat, lon) : 0;
-                    if (sst) { refK = seaClearK(seaTempK(sst), refK); cloudOf = cloudinessOverSea; }
+                    sea = openSea(sst);
+                    if (sea > 0) seaRefK = seaClearK(seaTempK(sst), refK);
                 }
+                const cloudOf = (k) => (sea > 0 ? sea * cloudinessOverSea(seaRefK, k) : 0) + (sea < 1 ? (1 - sea) * cloudinessFromContrast(refK, k) : 0);
                 const pk = !colourOnly && irw > 0 ? this._pkw[idx] / irw : 0;
-                const cp = pk > 0 ? cloudOf(refK, pk) : pw > 0 ? this._pcw[idx] / pw : 0;
-                const cf = fk > 0 ? cloudOf(refK, fk) : fw > 0 ? this._fcw[idx] / fw : 0;
+                const cp = pk > 0 ? cloudOf(pk) : pw > 0 ? this._pcw[idx] / pw : 0;
+                const cf = fk > 0 ? cloudOf(fk) : fw > 0 ? this._fcw[idx] / fw : 0;
                 c    = t * cp + (1 - t) * (fw > 0 ? cf : cp);
                 conf = Math.min(1, pw + fw * (1 - t));
                 const k = pk > 0 ? (fk > 0 ? t * pk + (1 - t) * fk : pk) : (t < 1 ? fk : 0);
