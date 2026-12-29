@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="js/preview-mode.js"></script>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -14,91 +15,73 @@
 <meta property="og:site_name" content="Parkers Physics">
 <meta property="og:url" content="https://parkersphysics.com/sagittarius.html">
 <meta property="og:title" content="Sagittarius A* — Galactic Center Black Hole — Parkers Physics">
-<meta property="og:description" content="Visualize Sagittarius A*, the 4.3 million solar mass black hole at the center of the Milky Way. EHT-informed shadow geometry and S-star orbits.">
+<meta property="og:description" content="See the black hole at the centre of the Milky Way at true scale: 39 stars where they are today, from published orbits, and a gas model fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.">
 <meta property="og:image" content="https://parkersphysics.com/static/og/sagittarius.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Parkers Physics — real-time astrophysics simulations">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Sagittarius A* — Galactic Center Black Hole — Parkers Physics">
-<meta name="twitter:description" content="Visualize Sagittarius A*, the 4.3 million solar mass black hole at the center of the Milky Way. EHT-informed shadow geometry and S-star orbits.">
+<meta name="twitter:description" content="See the black hole at the centre of the Milky Way at true scale: 39 stars where they are today, from published orbits, and a gas model fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.">
 <meta name="twitter:image" content="https://parkersphysics.com/static/og/sagittarius.jpg">
 
-<meta name="description" content="Visualize Sagittarius A*, the 4.3 million solar mass black hole at the center of the Milky Way. EHT-informed shadow geometry and S-star orbits.">
+<meta name="description" content="See the black hole at the centre of the Milky Way at true scale: 39 stars where they are today, from published orbits, and a gas model fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.">
+<link rel="stylesheet" href="colors_and_type.css">
 <style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{font-family:'Courier New',monospace;background:#000;color:#ccc;display:flex;flex-direction:column;min-height:100vh;overflow:hidden}
-
-/* ─── Layout ──────────────────────────────────────────── */
-#app{display:flex;height:calc(100vh - 50px)}
-#canvas-wrap{flex:1;position:relative;background:#000;overflow:hidden}
-#canvas-wrap canvas{position:absolute;top:0;left:0;width:100%;height:100%;display:block}
-
-/* ─── HUD ─────────────────────────────────────────────── */
-#hud{position:absolute;top:10px;left:10px;z-index:10;pointer-events:none;
-     font-family:'Courier New',monospace;font-size:10.5px;line-height:1.55;
-     background:rgba(0,0,0,.55);backdrop-filter:blur(4px);
-     border:1px solid rgba(255,140,0,.15);border-radius:6px;padding:10px 14px;
-     min-width:260px;color:#888}
-#hud .hud-header{font-size:12px;font-weight:700;color:#ffcc66;letter-spacing:.08em;
-     border-bottom:1px solid rgba(255,140,0,.2);padding-bottom:5px;margin-bottom:6px}
-#hud .hud-section{color:#666;font-size:9px;text-transform:uppercase;letter-spacing:.12em;
-     margin-top:7px;margin-bottom:2px}
-#hud .hud-row{display:flex;justify-content:space-between;gap:12px}
-#hud .hud-label{color:#777}
-#hud .hud-val{color:#ffcc66;font-weight:600;text-align:right}
-#hud .hud-flare{color:#ff4400;font-weight:700;animation:flare-pulse 0.6s ease-in-out infinite alternate}
-@keyframes flare-pulse{from{opacity:1}to{opacity:0.4}}
-.hud-scanline{position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none;
-    background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,255,100,.012) 2px,rgba(0,255,100,.012) 4px);
-    border-radius:6px}
-
-/* ─── Panel ───────────────────────────────────────────── */
-#panel{width:270px;min-width:270px;background:rgba(8,4,20,.95);border-left:1px solid rgba(255,120,0,.2);
-       display:flex;flex-direction:column;overflow-y:auto;padding:10px 12px;gap:8px}
-#panel::-webkit-scrollbar{width:4px}
-#panel::-webkit-scrollbar-thumb{background:rgba(255,140,0,.3);border-radius:2px}
-.sec-title{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:#ff8800;
-           border-bottom:1px solid rgba(255,136,0,.2);padding-bottom:3px;margin-bottom:5px}
-.ctrl{display:flex;flex-direction:column;gap:2px;margin-bottom:5px}
-.ctrl label{font-size:9.5px;color:#999}
-.ctrl input[type=range]{width:100%;accent-color:#ff8800;height:14px}
-.ctrl .val{font-size:10px;color:#ff9933;text-align:right}
-.toggle-row{display:flex;align-items:center;gap:6px;margin-bottom:4px}
-.toggle-row input{accent-color:#ff8800}
-.toggle-row label{font-size:9.5px;color:#999;cursor:pointer}
-.btn{background:rgba(255,100,0,.15);border:1px solid rgba(255,120,0,.35);color:#ff9933;
-     padding:5px 8px;border-radius:4px;cursor:pointer;font-family:inherit;font-size:10px;
-     width:100%;transition:background .2s;margin-bottom:3px}
-.btn:hover{background:rgba(255,100,0,.3)}
-.btn-row{display:flex;gap:4px}
-.btn-row .btn{flex:1}
-.btn.active{background:rgba(255,140,0,.3);border-color:#ff8c00}
-.info-box{font-size:9.5px;color:#777;line-height:1.55;border:1px solid rgba(255,255,255,.05);
-          border-radius:4px;padding:7px;background:rgba(255,255,255,.02)}
-.info-box b{color:#ffaa44}
-.sep{border-top:1px solid rgba(255,255,255,.06);margin:3px 0}
-.star-legend{display:flex;flex-direction:column;gap:2px}
-.star-legend-item{display:flex;align-items:center;gap:6px;font-size:9.5px;color:#999;cursor:pointer;
-    padding:2px 4px;border-radius:3px;transition:background .15s}
-.star-legend-item:hover{background:rgba(255,255,255,.06);color:#ddd}
-.star-legend-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
-
-/* ─── Panel toggle ────────────────────────────────────── */
-#btn-panel{position:absolute;top:10px;right:10px;z-index:20;background:rgba(4,2,0,.8);
-           backdrop-filter:blur(8px);border:1px solid rgba(204,68,255,.5);border-radius:6px;
-           color:#cc44ff;cursor:pointer;font-family:inherit;font-size:11px;padding:5px 10px;transition:all .2s}
-#btn-panel:hover{background:rgba(255,140,0,.15);border-color:#ff8c00;color:#ffb830}
-
-/* ─── Time control bar ────────────────────────────────── */
-.time-bar{display:flex;align-items:center;gap:6px}
-.time-bar .btn{width:auto;padding:4px 8px;font-size:13px;line-height:1}
-
-/* ─── Mobile ──────────────────────────────────────────── */
-@media(max-width:900px){
-  #panel{display:none}
-  #panel.open{display:flex;position:absolute;top:0;right:0;bottom:0;z-index:50;width:280px}
-  #hud{font-size:9px;min-width:200px;padding:7px 10px}
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html { height:auto; overflow-y:auto; }
+body { width:100%; min-height:100vh; overflow-x:clip; background:#04050c; color:#cfd6ea; font-family:'Segoe UI', system-ui, sans-serif; }
+[hidden] { display:none !important; }
+.sg-app { max-width:1560px; margin:0 auto; padding:10px 14px 40px; display:grid; gap:14px; grid-template-columns:repeat(12, minmax(0, 1fr)); }
+.sg-app > * { grid-column:1 / -1; min-width:0; }
+.sg-head { display:flex; gap:6px 18px; align-items:baseline; flex-wrap:wrap; }
+.sg-head h1 { font-size:1.35rem; font-weight:800; color:#fff; letter-spacing:0; }
+.sg-head p { font-size:.88rem; color:#aab3cb; }
+.sg-panel { background:#0a0e1e; border:1px solid rgba(255,170,110,.14); border-radius:12px; padding:14px 16px; }
+.sg-panel h2 { font-size:1rem; color:#f6f2ee; font-weight:700; margin-bottom:6px; letter-spacing:0; }
+.sg-body, .sg-panel li { font-size:.86rem; color:#bcc5dc; line-height:1.6; }
+.sg-body + .sg-body { margin-top:8px; } .sg-body b { color:#fff; }
+.sg-fine { font-size:.76rem; color:#8a93ad; line-height:1.55; margin-top:8px; }
+.sg-panel a { color:#ffb884; }
+.sg-6 { grid-column:span 6; } .sg-8 { grid-column:span 8; } .sg-4 { grid-column:span 4; } .sg-7 { grid-column:span 7; } .sg-5 { grid-column:span 5; }
+@media (max-width:1000px) { .sg-app { gap:10px; padding:8px 8px 30px; } .sg-app > * { grid-column:1 / -1; } }
+/* the picture and its controls fit one screen */
+.sg-top { display:grid; grid-template-columns:minmax(0, 1fr) 290px; border:1px solid rgba(255,170,110,.18); border-radius:12px; overflow:hidden; background:#05060c; height:clamp(480px, calc(100vh - 118px), 900px); }
+.sg-left { display:flex; flex-direction:column; min-width:0; min-height:0; }
+#sg-stage { position:relative; flex:1 1 auto; min-height:0; }
+#sg-stage canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+#sg-over { touch-action:none; outline-offset:-3px; }
+.sg-chip { position:absolute; left:12px; top:10px; max-width:calc(100% - 24px); font-size:.8rem; color:#cbd3e8; background:rgba(5,6,14,.78); border-radius:7px; padding:5px 10px; pointer-events:none; } .sg-chip b { color:#ffd68c; font-weight:600; }
+#sg-trace { position:absolute; right:12px; top:12px; font-size:.76rem; color:#aab3cb; pointer-events:none; text-shadow:0 1px 3px #000; }
+#sg-turned { position:absolute; right:12px; top:38px; }
+.sg-bar { display:flex; flex-wrap:wrap; gap:7px 10px; align-items:center; padding:8px 12px; background:#0a0e1e; border-top:1px solid rgba(255,255,255,.07); font-size:.8rem; }
+.sg-bar input[type=range] { flex:1 1 130px; min-width:90px; }
+.sg-bar output, .sg-bar .num { color:#fff; font-variant-numeric:tabular-nums; }
+.sg-seg { display:inline-flex; flex-wrap:wrap; gap:4px; }
+.sg-app button { font:inherit; font-size:.8rem; color:#d5dcf0; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.13); border-radius:7px; padding:5px 10px; min-height:30px; cursor:pointer; }
+.sg-app button:hover { background:rgba(255,255,255,.12); }
+.sg-app button[aria-pressed=true] { background:#ffb884; border-color:#ffb884; color:#241003; font-weight:600; }
+.sg-app :is(button, input, a, tr, canvas):focus-visible { outline:2px solid #ffd68c; outline-offset:2px; }
+.sg-rail { border-left:1px solid rgba(255,255,255,.08); padding:12px 14px; overflow-y:auto; background:#0a0e1e; display:flex; flex-direction:column; gap:13px; }
+.sg-app h2 { font-family:inherit; text-transform:none; }
+.sg-rail h2 { font-size:.86rem; color:#fff; font-weight:650; margin-bottom:6px; letter-spacing:0; }
+.sg-rail label { display:flex; gap:8px; align-items:center; font-size:.82rem; color:#c5cde1; min-height:26px; }
+.sg-rail input[type=range] { width:100%; } .sg-app input { accent-color:#ff9a4d; }
+.sg-rail .sg-fine { margin-top:5px; }
+.sg-tiles { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; } @media (max-width:900px) { .sg-tiles { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+.sg-tile { background:#0a0e1e; border:1px solid rgba(255,170,110,.14); border-radius:10px; padding:10px 14px; } .sg-tile b { display:block; font-size:1.2rem; color:#fff; font-variant-numeric:tabular-nums; } .sg-tile span { font-size:.76rem; color:#99a3bd; line-height:1.4; display:block; }
+.sg-scroll { overflow-x:auto; } .sg-tall { max-height:400px; overflow:auto; }
+table { width:100%; border-collapse:collapse; font-size:.82rem; } th { text-align:left; color:#99a3bd; font-weight:600; font-size:.76rem; padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.12); vertical-align:bottom; background:#0a0e1e; } .sg-tall th { position:sticky; top:0; }
+td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cde1; } .num { text-align:right; font-variant-numeric:tabular-nums; } td b { color:#fff; }
+#sg-stars tr { cursor:pointer; } #sg-stars tr:hover { background:rgba(255,255,255,.05); } #sg-stars tr[aria-selected=true] { background:rgba(255,184,132,.13); }
+.sg-mark { display:inline-block; width:20px; height:20px; line-height:20px; text-align:center; border-radius:50%; font-weight:700; background:#2b3350; color:#dfe6f7; } .sg-mark[data-v^=inside] { background:#0b6b3a; color:#fff; } .sg-mark[data-v^=just] { background:#8a6100; color:#fff; } .sg-mark[data-v^=outside] { background:#9c2b2b; color:#fff; }
+.sg-chart { position:relative; min-height:200px; } .sg-tip { position:absolute; background:#1b2238; color:#fff; font-size:.76rem; padding:4px 8px; border-radius:6px; pointer-events:none; white-space:nowrap; border:1px solid rgba(255,255,255,.18); }
+.sg-key { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:.78rem; color:#c5cde1; margin:4px 0 6px; } .sg-key i { display:inline-block; width:18px; height:0; border-top:3px solid; margin-right:6px; vertical-align:middle; } .sg-key i.dot { width:8px; height:8px; border:0; border-radius:50%; background:#338ced; }
+#sg-sites { list-style:none; margin-top:10px; } #sg-sites li { display:flex; gap:8px; align-items:center; padding:3px 0; } #sg-sites i { width:9px; height:9px; border-radius:50%; border:1.5px solid #8a93ad; } #sg-sites li[data-up=true] i { background:#ffb884; border-color:#ffb884; } #sg-sites .num { margin-left:auto; color:#99a3bd; font-size:.8rem; }
+.sg-panel ul.sg-list { padding-left:18px; } .sg-list li + li { margin-top:6px; }
+@media (max-width:820px) {
+  .sg-top { grid-template-columns:minmax(0, 1fr); height:auto; } #sg-stage { height:min(62vh, 110vw); flex:none; } .sg-rail { border-left:0; border-top:1px solid rgba(255,255,255,.08); overflow:visible; }
+  .sg-app button { min-height:36px; } .sg-app input[type=range] { height:32px; } .sg-rail label { min-height:34px; }
 }
 </style>
 <script type="application/ld+json">
@@ -107,13 +90,13 @@ body{font-family:'Courier New',monospace;background:#000;color:#ccc;display:flex
   "@type": "SoftwareApplication",
   "@id": "https://parkersphysics.com/sagittarius.html#app",
   "name": "Sagittarius A* — Galactic Center Black Hole",
-  "description": "Visualize Sagittarius A*, the 4.3 million solar mass black hole at the center of the Milky Way. EHT-informed shadow geometry and S-star orbits.",
+  "description": "See the black hole at the centre of the Milky Way at true scale: 39 stars where they are today, from published orbits, and a gas model fitted to Event Horizon Telescope, ALMA and GRAVITY measurements.",
   "url": "https://parkersphysics.com/sagittarius.html",
   "image": "https://parkersphysics.com/ParkersPhysics_logo2.jpg",
   "applicationCategory": "EducationalApplication",
   "applicationSubCategory": "High-energy astrophysics simulation",
   "operatingSystem": "Web Browser",
-  "browserRequirements": "Requires JavaScript and WebGL",
+  "browserRequirements": "Requires JavaScript and WebGL2",
   "isAccessibleForFree": true,
   "publisher": {
     "@id": "https://parkersphysics.com/#org"
@@ -123,450 +106,112 @@ body{font-family:'Courier New',monospace;background:#000;color:#ccc;display:flex
 </script>
 </head>
 <body>
-<h1 data-seo-h1 style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">Sagittarius A* — Galactic Center Black Hole</h1>
-
 <link rel="stylesheet" href="js/nav-styles.css">
 <nav></nav>
-<script type="importmap">
-{"imports":{
-    "three": "/js/vendor/three-0.160.0/three.module.js",
-    "three/addons/": "/js/vendor/three-0.160.0/jsm/"
-}}
-</script>
 <!-- perf-hints:start -->
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-<link rel="modulepreload" href="/js/vendor/three-0.160.0/three.module.js" crossorigin>
 <!-- perf-hints:end --><script type="module">import { initNav } from "./js/nav.js?v=20260424"; initNav("sagittarius");</script>
 
-<div id="app">
-  <div id="canvas-wrap">
-    <canvas id="sim-canvas"></canvas>
-    <button id="btn-panel" title="Toggle controls">Controls</button>
+<main class="sg-app">
+  <header class="sg-head">
+    <h1>Sagittarius A*</h1>
+    <p>The black hole at the centre of our galaxy: 4.3 million Suns, 27,000 light-years away. Drawn at true scale from what has been measured.</p>
+  </header>
 
-    <div id="hud">
-      <div class="hud-scanline"></div>
-      <div class="hud-header">SAGITTARIUS A* &mdash; GALACTIC CENTER</div>
-
-      <div class="hud-section">Black Hole</div>
-      <div class="hud-row"><span class="hud-label">Mass</span><span class="hud-val">4.154 &times; 10&sup6; M&odot;</span></div>
-      <div class="hud-row"><span class="hud-label">Distance</span><span class="hud-val">26,673 ly (8.178 kpc)</span></div>
-      <div class="hud-row"><span class="hud-label">Shadow</span><span class="hud-val">51.8 &plusmn; 2.3 &mu;as (EHT 2022)</span></div>
-      <div class="hud-row"><span class="hud-label">Spin (a/M)</span><span class="hud-val" id="hud-spin">0.50</span></div>
-
-      <div class="hud-section" id="hud-star-header">S2 Orbit &mdash; Live</div>
-      <div class="hud-row"><span class="hud-label">Type</span><span class="hud-val" id="hud-star-type">B0-2 V, 27500 K</span></div>
-      <div class="hud-row"><span class="hud-label">Mass / L</span><span class="hud-val" id="hud-star-ml">14 M&odot; / 1.6&times;10&sup4; L&odot;</span></div>
-      <div class="hud-row"><span class="hud-label">Distance</span><span class="hud-val" id="hud-s2-dist">— AU</span></div>
-      <div class="hud-row"><span class="hud-label">Velocity</span><span class="hud-val" id="hud-s2-vel">— km/s</span></div>
-      <div class="hud-row"><span class="hud-label">Redshift z</span><span class="hud-val" id="hud-s2-z">—</span></div>
-      <div class="hud-row"><span class="hud-label">Precession</span><span class="hud-val" id="hud-s2-prec">— arcmin/orbit</span></div>
-      <div class="hud-row"><span class="hud-label">Phase</span><span class="hud-val" id="hud-s2-phase">—</span></div>
-      <div class="hud-row"><span class="hud-label">Next pericenter</span><span class="hud-val" id="hud-s2-next">—</span></div>
-      <div class="hud-row"><span class="hud-label">Wind &#x1F4A8;</span><span class="hud-val" id="hud-star-wind">10&sup7; M&odot;/yr, 1000 km/s</span></div>
-      <div class="hud-row"><span class="hud-label">Tidal strip</span><span class="hud-val" id="hud-star-tidal">&times;1.0</span></div>
-
-      <div class="hud-section">Radiation Output</div>
-      <div class="hud-row"><span class="hud-label">L<sub>bol</sub></span><span class="hud-val" id="hud-lbol">~300 L&odot;</span></div>
-      <div class="hud-row"><span class="hud-label">L/L<sub>Edd</sub></span><span class="hud-val" id="hud-edd">~10&sup8;</span></div>
-      <div class="hud-row"><span class="hud-label">Radio (1.3cm)</span><span class="hud-val" style="color:#cc4422" id="hud-radio">10&sup3;&sup5; erg/s</span></div>
-      <div class="hud-row"><span class="hud-label">X-ray (2-10keV)</span><span class="hud-val" style="color:#4488ff" id="hud-xray">2&times;10&sup3;&sup3; erg/s</span></div>
-
-      <div id="hud-flare-section" style="display:none">
-        <div class="hud-section" style="color:#ff4400">&#x26A0; FLARE DETECTED</div>
-        <div class="hud-row"><span class="hud-label">NIR (2.2&mu;m)</span><span class="hud-val hud-flare" id="hud-flare-int">—</span></div>
-        <div class="hud-row"><span class="hud-label">X-ray</span><span class="hud-val" style="color:#4488ff" id="hud-flare-xray">—</span></div>
-        <div class="hud-row"><span class="hud-label">Elapsed</span><span class="hud-val hud-flare" id="hud-flare-dur">—</span></div>
+  <section class="sg-top" aria-label="The view">
+    <div class="sg-left">
+      <div id="sg-stage">
+        <canvas id="sg-gl" aria-hidden="true"></canvas>
+        <canvas id="sg-over" tabindex="0" role="img" aria-label="Sagittarius A* and the stars round it, as seen from Earth. Plus and minus zoom."></canvas>
+        <div class="sg-chip" id="sg-chip"></div><div id="sg-trace" role="status"></div>
+        <button id="sg-turned" hidden>Back to the view from Earth</button>
       </div>
-
-      <div class="hud-section">Accretion Flow</div>
-      <div class="hud-row"><span class="hud-label">Type</span><span class="hud-val">RIAF/MAD</span></div>
-      <div class="hud-row"><span class="hud-label">Hot-spot</span><span class="hud-val" id="hud-hotspot">dormant</span></div>
-      <div class="hud-row"><span class="hud-label">&#x1D435;-field</span><span class="hud-val">MAD (|&phi;| ~ &phi;<sub>max</sub>)</span></div>
-
-      <div class="hud-section" style="margin-top:6px"></div>
-      <div class="hud-row"><span class="hud-label">FPS</span><span class="hud-val" id="hud-fps">—</span></div>
-    </div>
-  </div>
-
-  <aside id="panel">
-    <!-- Time Control -->
-    <div>
-      <div class="sec-title">Time Control</div>
-      <div class="time-bar">
-        <button class="btn" id="btn-pause" title="Pause/Play" style="font-size:14px;width:32px">&#9654;</button>
-        <div class="ctrl" style="flex:1;margin:0">
-          <label>Speed</label>
-          <input type="range" id="s-speed" min="1" max="200" value="50">
-          <div class="val" id="v-speed">0.50&times;</div>
-        </div>
+      <div class="sg-bar">
+        <span class="sg-seg" role="group" aria-label="Zoom to"><button data-view="stars">The stars</button><button data-view="near">Closest stars</button><button data-view="orbit">Planet-orbit sized</button><button data-view="ring">The black hole</button></span>
+        <input type="range" id="sg-zoom" min="0" max="1000" step="1" aria-label="Zoom"><output id="sg-span"></output>
       </div>
-      <button class="btn" id="btn-peri" style="margin-top:4px">Jump to S2 pericenter</button>
-    </div>
-
-    <!-- Black Hole Physics -->
-    <div>
-      <div class="sec-title">Black Hole Physics</div>
-      <div class="ctrl">
-        <label>Spin parameter (a/M)</label>
-        <input type="range" id="s-spin" min="0" max="998" value="500">
-        <div class="val" id="v-spin">0.500</div>
-      </div>
-      <div class="ctrl">
-        <label>Disk temperature (log K)</label>
-        <input type="range" id="s-temp" min="40" max="80" value="70">
-        <div class="val" id="v-temp">10<sup>7.0</sup> K</div>
-      </div>
-      <div class="ctrl">
-        <label>Outflow power</label>
-        <input type="range" id="s-jet" min="0" max="100" value="15">
-        <div class="val" id="v-jet">0.15</div>
-      </div>
-      <div class="ctrl">
-        <label>Accretion rate (log L/L<sub>Edd</sub>)</label>
-        <input type="range" id="s-edd" min="0" max="100" value="0">
-        <div class="val" id="v-edd">10<sup>-8</sup> (RIAF)</div>
+      <div class="sg-bar">
+        <span class="num" id="sg-state" style="color:#ffd68c"></span><span class="num" id="sg-date"></span>
+        <span class="sg-seg" role="group" aria-label="Time"><button id="sg-now">Now</button><button id="sg-pause">Pause</button><button data-rate="60">1 min per second</button><button data-rate="600">10 min per second</button><button data-rate="2629800">1 month per second</button><button data-rate="31557600">1 year per second</button><button data-rate="-31557600">Back 1 year per second</button></span>
+        <input type="range" id="sg-year" min="1992" max="2060" step="0.01" aria-label="Year"><output id="sg-year-v"></output>
       </div>
     </div>
+    <aside class="sg-rail" aria-label="What to draw">
+      <div><h2>See it in</h2><span class="sg-seg"><button data-freq="mm">Radio 1.3 mm</button><button data-freq="sub">0.87 mm</button><button data-freq="mm3">3.5 mm</button><button data-freq="nir">Infrared flares</button></span><p class="sg-fine" id="sg-freq-note"></p></div>
+      <div><h2>Sharpness</h2><span class="sg-seg"><button data-tel="0">What is there</button><button data-tel="1">What telescopes see</button></span><p class="sg-fine">Telescopes see it blurred, by their own limits and by gas on the way here.</p></div>
+      <div><h2>Spin of the hole</h2><span class="sg-seg"><button data-spin="0">0</button><button data-spin="0.5">0.5</button><button data-spin="0.94">0.94</button></span><p class="sg-fine">Not measured. All three fit the data about equally well; 1 is the maximum.</p></div>
+      <div><h2>Tilt: <span id="sg-inc-v"></span></h2><input type="range" id="sg-inc" min="100" max="178" step="1" value="154.9" aria-label="Tilt of the spin axis, degrees"><button id="sg-inc-reset">Use the measured tilt</button><p class="sg-fine">180° looks straight down on the disc from below, 90° looks at it edge-on.</p></div>
+      <div><h2>Show</h2><label><input type="checkbox" id="sg-gas" checked>Gas moving</label><label><input type="checkbox" id="sg-edge">Edge of the shadow</label><label><input type="checkbox" id="sg-guides" checked>Orbits of planets, for size</label><label><input type="checkbox" id="sg-orbits" checked>Star orbits</label></div>
+      <div><button id="sg-flare">Replay the last simulated flare</button></div>
+      <p class="sg-fine">Drag to turn the star orbits. Click the picture, then scroll to zoom.</p>
+    </aside>
+  </section>
 
-    <!-- Visualization Layers -->
-    <div>
-      <div class="sec-title">Visualization Layers</div>
-      <div class="toggle-row"><input type="checkbox" id="t-disk" checked><label for="t-disk">Accretion disk</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-jets" checked><label for="t-jets">Radio outflow</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-radiation" checked><label for="t-radiation">Radiation field</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-orbits" checked><label for="t-orbits">S-star orbits</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-trails" checked><label for="t-trails">S-star trails</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-wind" checked><label for="t-wind">Stellar wind (tidal)</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-field" checked><label for="t-field">Background starfield</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-ergo" checked><label for="t-ergo">Ergosphere</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-photon" checked><label for="t-photon">Photon sphere</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-corona" checked><label for="t-corona">Corona glow</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-bfield" checked><label for="t-bfield">MAD B-field lines</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-hotspot" checked><label for="t-hotspot">Orbiting hot-spot</label></div>
-      <div class="toggle-row"><input type="checkbox" id="t-adios" checked><label for="t-adios">ADIOS wind outflow</label></div>
-    </div>
+  <section class="sg-tiles" aria-label="Right now">
+    <div class="sg-tile"><b id="sg-t-next">…</b><span id="sg-t-next-s"></span></div>
+    <div class="sg-tile"><b id="sg-t-radio">…</b><span>radio brightness at 1.3 mm, simulated</span></div>
+    <div class="sg-tile"><b id="sg-t-nir">…</b><span id="sg-t-nir-s"></span></div>
+    <div class="sg-tile"><b>52 μas</b><span>measured width of the ring: smaller than Mercury’s orbit, seen from 27,000 light-years</span></div>
+  </section>
 
-    <!-- Camera -->
-    <div>
-      <div class="sec-title">Camera</div>
-      <div class="ctrl">
-        <label>Bloom strength</label>
-        <input type="range" id="s-bloom" min="0" max="200" value="80">
-        <div class="val" id="v-bloom">0.80</div>
-      </div>
-      <div class="btn-row">
-        <button class="btn" id="cam-overview">Overview</button>
-        <button class="btn" id="cam-edgeon">Edge-on</button>
-      </div>
-      <div class="btn-row">
-        <button class="btn" id="cam-polar">Polar</button>
-        <button class="btn" id="cam-s2">Follow S2</button>
-      </div>
-      <button class="btn" id="btn-reset" style="margin-top:3px">&#8634; Reset Camera</button>
-    </div>
+  <section class="sg-panel sg-6">
+    <h2>What is real here, and what is simulated</h2>
+    <ul class="sg-list">
+      <li><b>Real and current:</b> the clock, where each star is, and where Sagittarius A* is in your sky. The stars follow orbits published from three decades of tracking.</li>
+      <li><b>Measured, not live:</b> the size of the ring, its brightness, how much it flickers, and how its flares move.</li>
+      <li><b>Simulated:</b> the gas you see swirling and the flares. No telescope watches Sagittarius A* all the time, so nobody knows what the gas is doing at this minute. The simulation varies as much, and as fast, as astronomers have measured.</li>
+      <li><b>Not known:</b> the spin, and which way the hole faces. The picture uses the direction in which the infrared flares were seen to circle. The colours are ours; radio waves have none.</li>
+    </ul>
+  </section>
+  <section class="sg-panel sg-6">
+    <h2>The last 12 hours, simulated</h2>
+    <div class="sg-chart" id="sg-curves"></div>
+    <p class="sg-fine">One possible history with the measured statistics, the same for every visitor. Radio from ALMA’s light curves, infrared from three years of GRAVITY observations.</p>
+  </section>
 
-    <!-- S-Star Legend -->
-    <div>
-      <div class="sec-title">S-Star Orbits</div>
-      <div class="star-legend">
-        <div class="star-legend-item" data-star="0"><span class="star-legend-dot" style="background:#99ccff"></span>S2 &mdash; B0-2V 27.5kK, 14M&odot;</div>
-        <div class="star-legend-item" data-star="1"><span class="star-legend-dot" style="background:#ffa877"></span>S1 &mdash; B0.5V 25kK, 12M&odot;</div>
-        <div class="star-legend-item" data-star="2"><span class="star-legend-dot" style="background:#ffdd66"></span>S62 &mdash; B2V 22kK, 10M&odot;</div>
-        <div class="star-legend-item" data-star="3"><span class="star-legend-dot" style="background:#88ff99"></span>S38 &mdash; B1V 24kK, 11M&odot;</div>
-        <div class="star-legend-item" data-star="4"><span class="star-legend-dot" style="background:#ee88ff"></span>S55 &mdash; B2V 22kK, 10M&odot;</div>
-      </div>
-    </div>
+  <section class="sg-panel">
+    <h2>Does the picture match what was measured?</h2>
+    <p class="sg-body">The gas model was fitted to the rows marked “fitted” and then predicted the others. Changing the tilt recalculates the table, so you can see which views the data rule out.</p>
+    <div class="sg-scroll"><table><thead><tr><th>Quantity</th><th class="num">Measured</th><th class="num">This picture</th><th>Match</th><th></th><th>Source</th></tr></thead><tbody id="sg-score"></tbody></table></div>
+    <p class="sg-fine" id="sg-score-note" role="status"></p>
+    <p class="sg-fine">✓ inside the measured range, ~ just outside it, ✕ outside it. The two rows without a range are the Event Horizon Telescope’s own rough estimate, which treats the gas as one uniform ball; our gas is denser near the hole.</p>
+  </section>
 
-    <div class="sep"></div>
-    <div class="info-box">
-      <b>RIAF/MAD accretion</b> &mdash; Sgr A*'s flow is a <b>geometrically thick torus</b> (H/R~1), NOT a thin disk.
-      The EHT (2022) resolved a bright crescent at ~5R<sub>g</sub> from Doppler beaming of the approaching side.
-      Two-temperature plasma: T<sub>i</sub>~10&sup1;&sup2; K, T<sub>e</sub>~10&sup9;&ndash;&sup1;&sup0; K. Emission is <b>synchrotron</b> (submm peak at 230 GHz), not blackbody.
-      Likely in <b>MAD state</b> (Magnetically Arrested Disk) &mdash; poloidal B-field flux eruptions may trigger the observed flares.
-      ADIOS wind: only ~1% of captured gas reaches the horizon (Blandford &amp; Begelman 1999). Most is ejected in thermal outflows.
-      Hot-spots: GRAVITY (2018) detected a NIR-bright blob orbiting near ISCO at ~45 min period.
-    </div>
-  </aside>
-</div>
+  <section class="sg-panel sg-7">
+    <h2>Against the telescopes’ own data</h2>
+    <p class="sg-body">The Event Horizon Telescope does not take a photograph. Each dot is the signal shared by two telescopes on 7 April 2017. The dip near 3 is what a ring does. None of this was used to fit the model.</p>
+    <div class="sg-key"><span><i class="dot"></i>measured</span><span><i style="color:#e76624"></i>this model, middle and range over all directions</span><span><i style="color:#00a888; border-top-style:dashed"></i>plain blurred ring</span></div>
+    <div class="sg-chart" id="sg-eht"></div>
+  </section>
+  <section class="sg-panel sg-5">
+    <h2>How far off is each picture?</h2>
+    <div class="sg-scroll"><table><thead><tr><th>Picture</th><th class="num">Strength, 6 Apr</th><th class="num">Strength, 7 Apr</th><th class="num">Phase, 6 Apr</th><th class="num">Phase, 7 Apr</th></tr></thead><tbody id="sg-ehtscore"></tbody></table></div>
+    <p class="sg-fine">Strength: typical miss, where ×1.5 means off by half as much again. Phase: typical miss in the angle that says where the light is; a random guess scores 104°. The blob, disc and ring were given their best size and brightness on these same data; the model had nothing left to adjust.</p>
+    <p class="sg-body" style="margin-top:10px"><b>What this shows.</b> The data need a ring: the best ring beats the best blob and the best flat disc on both days. They do not show that our gas is right. A plain blurred ring, with no physics in it, does better than our model, and the phases say our bright side is not where it was on those days.</p>
+  </section>
 
-<script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { BlackHole, AccretionDisk, SStarOrbits, RadioOutflow, Starfield, FlareEngine, RadiationField } from './js/sgr-a-star.js';
+  <section class="sg-panel sg-8">
+    <h2>The stars that weigh the black hole</h2>
+    <p class="sg-body" id="sg-star"></p>
+    <div class="sg-scroll sg-tall" style="margin-top:8px"><table><thead><tr><th>Star</th><th class="num">Distance now, AU</th><th class="num">On the sky, mas</th><th class="num">Speed, km/s</th><th class="num">Next closest approach</th><th class="num">How close, AU</th></tr></thead><tbody id="sg-stars"></tbody></table></div>
+    <p class="sg-fine">Choose a star to find it in the view. 1 AU is the distance from Earth to the Sun. The ± on the sky treats each published error as independent, which makes it larger than it really is.</p>
+  </section>
+  <section class="sg-panel sg-4">
+    <h2>In your sky</h2>
+    <div id="sg-sky"></div>
+    <p class="sg-body" style="margin-top:10px">Can the Event Horizon Telescope’s 2017 sites see it at this moment?</p>
+    <ul id="sg-sites"></ul>
+  </section>
 
-// ── Renderer ─────────────────────────────────────────────────────────────────
-const canvas = document.getElementById('sim-canvas');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setClearColor(0x000000, 1);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.2;
+  <section class="sg-panel">
+    <h2>How it is made</h2>
+    <p class="sg-body">Each point of the picture is a ray of light traced backwards through the curved space round a spinning black hole. Along it we add up the radio glow of hot electrons circling in a magnetic field, with the shifts from the gas’s motion and the hole’s gravity, and with light from the far side arriving later. The gas is a simple model: a thick, hot flow (thick by assumption) that thins with distance, turning a little slower than an orbit and slowly falling in. The magnetic field is assumed tangled and the electrons purely thermal. Real gas is lumpier and more magnetic, and full simulations of it do better on some of these tests and worse on others.</p>
+    <p class="sg-body"><b>Sources.</b> Mass, distance and the closest stars: <a href="https://arxiv.org/abs/2409.12261">GRAVITY 2024</a>. Other stars: <a href="https://arxiv.org/abs/1611.09144">Gillessen et al. 2017</a>. Ring and spectrum: Event Horizon Telescope papers <a href="https://arxiv.org/abs/2311.08680">I</a>, <a href="https://arxiv.org/abs/2311.08679">II</a> and <a href="https://arxiv.org/abs/2311.09478">V</a>. Radio flicker: <a href="https://arxiv.org/abs/2207.06829">Wielgus et al. 2022</a>. Infrared: <a href="https://arxiv.org/abs/2004.07185">GRAVITY 2020</a>. Flare orbits: <a href="https://arxiv.org/abs/2307.11821">GRAVITY 2023</a>. Radio glow formula: <a href="https://arxiv.org/abs/1602.03184">Dexter 2016</a>. Visibility data: Event Horizon Telescope Collaboration, <a href="https://doi.org/10.25739/m140-ct59">doi:10.25739/m140-ct59</a>, public domain.</p>
+  </section>
+</main>
 
-const scene  = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(50, canvas.clientWidth / canvas.clientHeight, 0.1, 200);
-camera.position.set(0, 4, 12);
-camera.lookAt(0, 0, 0);
-
-// ── Post-processing ──────────────────────────────────────────────────────────
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(
-    new THREE.Vector2(canvas.clientWidth, canvas.clientHeight), 0.8, 0.4, 0.85
-);
-composer.addPass(bloom);
-
-// ── Controls ─────────────────────────────────────────────────────────────────
-const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.minDistance = 2;
-controls.maxDistance = 50;
-controls.target.set(0, 0, 0);
-
-// ── Simulation components ────────────────────────────────────────────────────
-const blackHole  = new BlackHole(scene);
-const disk       = new AccretionDisk(scene);
-const sStars     = new SStarOrbits(scene);
-const outflow    = new RadioOutflow(scene);
-const starfield  = new Starfield(scene);
-const flares     = new FlareEngine(scene);
-const radiation  = new RadiationField(scene);
-
-// ── State ────────────────────────────────────────────────────────────────────
-let paused = false;
-let followStar = -1;  // -1 = free camera, 0-4 = follow that S-star
-const camTarget = { pos: new THREE.Vector3(), lookAt: new THREE.Vector3(), lerping: false, t: 0 };
-
-const $ = id => document.getElementById(id);
-
-// ── Panel toggle ─────────────────────────────────────────────────────────────
-$('btn-panel').addEventListener('click', () => $('panel').classList.toggle('open'));
-
-// ── Time controls ────────────────────────────────────────────────────────────
-$('btn-pause').addEventListener('click', () => {
-    paused = !paused;
-    $('btn-pause').innerHTML = paused ? '&#9654;' : '&#10074;&#10074;';
-});
-$('s-speed').addEventListener('input', e => {
-    $('v-speed').innerHTML = (e.target.value / 100).toFixed(2) + '&times;';
-});
-$('btn-peri').addEventListener('click', () => {
-    // Jump S-star time near pericenter (phase ~0)
-    sStars.time = 0;
-    sStars.stars.forEach(s => s.precAccum = 0);
-});
-
-// ── Physics sliders ──────────────────────────────────────────────────────────
-$('s-spin').addEventListener('input', e => {
-    const v = e.target.value / 1000;
-    $('v-spin').textContent = v.toFixed(3);
-    $('hud-spin').textContent = v.toFixed(2);
-    blackHole.setSpin(v);
-});
-$('s-temp').addEventListener('input', e => {
-    const logT = e.target.value / 10;
-    $('v-temp').innerHTML = '10<sup>' + logT.toFixed(1) + '</sup> K';
-    disk.setTemperature(Math.pow(10, logT));
-});
-$('s-jet').addEventListener('input', e => {
-    const v = e.target.value / 100;
-    $('v-jet').textContent = v.toFixed(2);
-    outflow.setPower(v);
-});
-$('s-edd').addEventListener('input', e => {
-    const v = e.target.value / 100; // 0..1
-    // Maps slider 0..1 → log(L/L_Edd) from -8 to -2
-    const logEdd = -8 + v * 6;
-    const eddRatio = Math.pow(10, logEdd);
-    if (v < 0.01) {
-        $('v-edd').innerHTML = '10<sup>-8</sup> (RIAF)';
-    } else if (v > 0.99) {
-        $('v-edd').innerHTML = '10<sup>-2</sup> (luminous)';
-    } else {
-        $('v-edd').innerHTML = '10<sup>' + logEdd.toFixed(1) + '</sup>';
-    }
-    disk.setEddingtonRatio(v);
-    radiation.setEddingtonRatio(eddRatio);
-});
-
-// ── Layer toggles ────────────────────────────────────────────────────────────
-$('t-disk').addEventListener('change', e => { disk.frontDisk.visible = disk.backDisk.visible = e.target.checked; });
-$('t-jets').addEventListener('change', e => { outflow.points.visible = e.target.checked; });
-$('t-radiation')?.addEventListener('change', e => {
-    radiation.radioShell.visible = radiation.submmShell.visible = radiation.xrayShell.visible = e.target.checked;
-});
-$('t-orbits').addEventListener('change', e => {
-    sStars.orbits.forEach(o => o.visible = e.target.checked);
-    sStars.markers.forEach(m => m.visible = e.target.checked);
-});
-$('t-trails').addEventListener('change', e => { sStars.setTrails(e.target.checked); });
-$('t-wind').addEventListener('change', e => { sStars.setWindVisible(e.target.checked); });
-$('t-field').addEventListener('change', e => { starfield.points.visible = e.target.checked; });
-$('t-ergo').addEventListener('change', e => { blackHole.ergosphere.visible = e.target.checked; });
-$('t-photon').addEventListener('change', e => { blackHole.rings.forEach(r => r.visible = e.target.checked); });
-$('t-corona').addEventListener('change', e => { blackHole.corona.visible = e.target.checked; });
-$('t-bfield').addEventListener('change', e => { disk.bFieldLines.forEach(l => l.visible = e.target.checked); });
-$('t-hotspot').addEventListener('change', e => { disk.hotSpot.visible = e.target.checked; });
-$('t-adios').addEventListener('change', e => { disk.adiosPoints.visible = e.target.checked; });
-
-// ── Bloom slider ─────────────────────────────────────────────────────────────
-$('s-bloom').addEventListener('input', e => {
-    const v = e.target.value / 100;
-    $('v-bloom').textContent = v.toFixed(2);
-    bloom.strength = v;
-});
-
-// ── Camera presets ───────────────────────────────────────────────────────────
-function lerpCamera(pos, lookAt) {
-    camTarget.pos.copy(pos);
-    camTarget.lookAt.copy(lookAt);
-    camTarget.lerping = true;
-    camTarget.t = 0;
-    followStar = -1;
-}
-
-$('cam-overview').addEventListener('click', () => lerpCamera(new THREE.Vector3(0, 4, 12), new THREE.Vector3(0, 0, 0)));
-$('cam-edgeon').addEventListener('click', () => lerpCamera(new THREE.Vector3(12, 0.3, 0), new THREE.Vector3(0, 0, 0)));
-$('cam-polar').addEventListener('click', () => lerpCamera(new THREE.Vector3(0, 14, 0.5), new THREE.Vector3(0, 0, 0)));
-$('cam-s2').addEventListener('click', () => { followStar = 0; });
-
-$('btn-reset').addEventListener('click', () => {
-    followStar = -1;
-    lerpCamera(new THREE.Vector3(0, 4, 12), new THREE.Vector3(0, 0, 0));
-});
-
-// ── S-Star legend click → focus ──────────────────────────────────────────────
-document.querySelectorAll('.star-legend-item').forEach(el => {
-    el.addEventListener('click', () => {
-        const idx = parseInt(el.dataset.star);
-        followStar = idx;
-    });
-});
-
-// ── Animation loop ───────────────────────────────────────────────────────────
-const clock = new THREE.Clock();
-let frameCount = 0, fpsTime = 0, hudTimer = 0;
-
-function animate() {
-    requestAnimationFrame(animate);
-    const rawDt = clock.getDelta();
-    const speed = +$('s-speed').value / 100;
-    const dt = paused ? 0 : rawDt * speed;
-
-    // Update components
-    blackHole.update(dt);
-    disk.update(dt);
-    sStars.update(dt);
-    outflow.update(dt);
-    flares.update(dt);
-    radiation.update(dt);
-
-    // Couple flare → radiation X-ray boost
-    if (flares.isFlaring()) {
-        radiation.setFlareBoost(flares.getFlareIntensity());
-    } else {
-        radiation.setFlareBoost(0);
-    }
-
-    // Camera: follow star mode
-    if (followStar >= 0 && followStar < sStars.markers.length) {
-        const starPos = sStars.markers[followStar].position;
-        const offset = starPos.clone().normalize().multiplyScalar(3).add(new THREE.Vector3(0, 1.5, 0));
-        camera.position.lerp(starPos.clone().add(offset), 0.03);
-        controls.target.lerp(starPos, 0.05);
-    }
-
-    // Camera: smooth preset transitions
-    if (camTarget.lerping) {
-        camTarget.t += rawDt * 2;
-        const t = Math.min(1, camTarget.t);
-        const ease = t * t * (3 - 2 * t); // smoothstep
-        camera.position.lerp(camTarget.pos, ease * 0.08);
-        controls.target.lerp(camTarget.lookAt, ease * 0.08);
-        if (t >= 1) camTarget.lerping = false;
-    }
-
-    controls.update();
-    composer.render();
-
-    // FPS
-    frameCount++;
-    fpsTime += rawDt;
-    if (fpsTime >= 0.5) {
-        $('hud-fps').textContent = Math.round(frameCount / fpsTime);
-        frameCount = 0; fpsTime = 0;
-    }
-
-    // HUD telemetry (update every ~100ms)
-    hudTimer += rawDt;
-    if (hudTimer >= 0.1) {
-        hudTimer = 0;
-        // Show telemetry for tracked star (default S2 = index 0)
-        const trackIdx = Math.max(0, followStar >= 0 ? followStar : 0);
-        const tel = sStars.getS2Telemetry(); // always S2 for orbital telemetry
-        const sInfo = sStars.getStarInfo(trackIdx);
-
-        // Update header to show tracked star name
-        $('hud-star-header').innerHTML = sInfo.name + ' &mdash; Live';
-        $('hud-star-type').textContent = sInfo.spectral + ', ' + (sInfo.Teff / 1000).toFixed(1) + ' kK';
-        $('hud-star-ml').textContent = sInfo.mass_Msun + ' M\u2609 / ' + (sInfo.L_Lsun / 1000).toFixed(1) + '\u00D710\u00B3 L\u2609';
-        $('hud-s2-dist').textContent = sInfo.distance_AU.toFixed(0) + ' AU';
-        $('hud-s2-vel').textContent = sInfo.velocity_kms.toFixed(0) + ' km/s';
-        $('hud-star-wind').textContent = sInfo.Mdot.toExponential(0) + ' M\u2609/yr, ' + sInfo.v_wind + ' km/s';
-        $('hud-star-tidal').textContent = '\u00D7' + sInfo.tidalFactor.toFixed(2);
-
-        // S2 specific (GR) data always from S2
-        $('hud-s2-z').textContent = tel.redshift_z.toExponential(3);
-        $('hud-s2-prec').textContent = tel.precession_arcmin_per_orbit.toFixed(1) + ' arcmin/orbit';
-        $('hud-s2-phase').textContent = tel.phase.toFixed(3) + ' / 2\u03C0';
-        $('hud-s2-next').textContent = tel.next_pericenter_yr.toFixed(1);
-
-        // Hot-spot status
-        if (disk.isHotSpotActive()) {
-            const phase = disk.getHotSpotPhase();
-            $('hud-hotspot').textContent = 'orbiting \u2014 \u03C6=' + (phase * 360).toFixed(0) + '\u00B0';
-            $('hud-hotspot').style.color = '#ffcc44';
-        } else {
-            $('hud-hotspot').textContent = 'dormant';
-            $('hud-hotspot').style.color = '#777';
-        }
-
-        // Radiation output
-        const lum = radiation.getLuminosity();
-        $('hud-lbol').textContent = lum.L_bol_Lsun.toFixed(0) + ' L\u2609';
-        $('hud-edd').textContent = lum.L_Edd_ratio.toExponential(1);
-
-        // Flare display
-        if (flares.isFlaring()) {
-            $('hud-flare-section').style.display = 'block';
-            $('hud-flare-int').textContent = flares.getFlareIntensity().toFixed(2);
-            $('hud-flare-xray').textContent = flares.getXrayIntensity().toFixed(2);
-            $('hud-flare-dur').textContent = flares.getFlareElapsed().toFixed(1) + 's / ' + flares.getFlareDuration().toFixed(1) + 's';
-        } else {
-            $('hud-flare-section').style.display = 'none';
-        }
-    }
-}
-
-// ── Resize ───────────────────────────────────────────────────────────────────
-function resize() {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    renderer.setSize(w, h, false);
-    composer.setSize(w, h);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-}
-new ResizeObserver(resize).observe(canvas.parentElement);
-resize();
-animate();
-
-document.addEventListener('visibilitychange', () => { if (!document.hidden) clock.getDelta(); });
-</script>
-
+<script type="module" src="js/sgra/page.js"></script>
 <script type="module">
 import './js/analytics.js';
 import { userState } from './js/user-state.js';

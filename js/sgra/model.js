@@ -65,7 +65,8 @@ export function misfit(v) {
     }
     // room for the turbulence the page adds on top, which makes the ring more lopsided
     c += Math.max(0, (v.ringA - 0.2) / 0.05) ** 2;
-    // the EHT's one-zone estimate, held loosely: a factor of two either way costs 1
-    c += (Math.log(v.oneZoneT / 10) / Math.LN2) ** 2;
+    // The ring alone cannot tell a thin, dense, cool disc from a thick, thin-aired, hot
+    // one. The EHT's one-zone estimate can: held loosely, a factor of four costs 1.
+    c += (Math.log(v.oneZoneT / 10) / Math.log(4)) ** 2 + (Math.log(v.oneZoneN / 1e6) / Math.log(4)) ** 2;
     return c;
 }

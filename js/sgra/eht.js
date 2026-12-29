@@ -6,11 +6,13 @@
  *
  * score.amp   rms of log10(|V| data / |V| model) over all baselines longer than
  *             MIN_BL, both sides floored at FLOOR_JY (noise + scattering
- *             speckle), total flux free. Lower is better; 0.2 is a factor 1.6.
+ *             speckle). Lower is better; 0.2 is a factor 1.6.
  * score.clo   rms difference of closure phases, degrees. 104° is what a random
  *             guess scores, and what a blank prediction scores on random data.
  *
- * CONTROLS carry no black-hole physics: a Gaussian blob, a uniform disc and a
+ * The model is scored at ITS OWN brightness, with nothing left to adjust. The
+ * CONTROLS get their best brightness and size, chosen on the very data they are
+ * scored on, so they start ahead. They carry no black-hole physics: a Gaussian blob, a uniform disc and a
  * plain ring with a Gaussian blur. The page quotes them beside the model.
  */
 import { MUAS_RAD } from './flow.js';
@@ -29,9 +31,9 @@ export const rowsFor = (data, day) => ({ amp: data.amp.filter((r) => r[0] === da
 const FLUX = Array.from({ length: 121 }, (_, k) => 1 + 0.05 * k);
 
 /** f(u, v) → visibility with unit total flux, real or [re, im], before scattering. */
-export function scoreAmp(rows, f) {
+export function scoreAmp(rows, f, fluxes = FLUX) {
     const m = rows.map((r) => { const q = f(r[4], r[5]); return (Array.isArray(q) ? Math.hypot(...q) : Math.abs(q)) * scatterFactor(r[4], r[5]); });
-    let best = { rms: 9 }; for (const F of FLUX) { let s = 0; rows.forEach((r, i) => { s += Math.log10(Math.hypot(r[6], FLOOR_JY) / Math.hypot(F * m[i], FLOOR_JY)) ** 2; }); s = Math.sqrt(s / rows.length); if (s < best.rms) best = { rms: s, flux: F }; } return best;
+    let best = { rms: 9 }; for (const F of fluxes) { let s = 0; rows.forEach((r, i) => { s += Math.log10(Math.hypot(r[6], FLOOR_JY) / Math.hypot(F * m[i], FLOOR_JY)) ** 2; }); s = Math.sqrt(s / rows.length); if (s < best.rms) best = { rms: s, flux: F }; } return best;
 }
 export function scoreClo(rows, f) {
     let s = 0; const ph = (q) => (Array.isArray(q) ? Math.atan2(q[1], q[0]) : q < 0 ? Math.PI : 0);
@@ -49,8 +51,8 @@ export function visTable(im, umax = 9.5, n = 77) {
 export const turned = (f, pa) => { const c = Math.cos(pa * Math.PI / 180), s = Math.sin(pa * Math.PI / 180); return (u, v) => f(u * c - v * s, u * s + v * c); };
 
 /** Model picture against one day: at a given direction, and at every other one. */
-export function scoreModel(rows, im, pa) {
-    const T = visTable(im), at = (p) => { const f = turned(T, p); return { ...scoreAmp(rows.amp, f), clo: scoreClo(rows.clo, f), pa: p }; }, all = []; for (let p = 0; p < 360; p += 15) all.push(at(p));
+export function scoreModel(rows, im, pa, flux) {
+    const T = visTable(im), at = (p) => { const f = turned(T, p); return { ...scoreAmp(rows.amp, f, [flux]), clo: scoreClo(rows.clo, f), pa: p }; }, all = []; for (let p = 0; p < 360; p += 15) all.push(at(p));
     const by = [...all].sort((a, b) => a.rms - b.rms), cl = all.map((q) => q.clo).sort((a, b) => a - b);
     return { here: at(pa), best: by[0], worst: by.at(-1), cloBest: cl[0], cloMedian: cl[12] };
 }

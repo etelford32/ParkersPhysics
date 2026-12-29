@@ -31,7 +31,7 @@ export function normals(seed, stream, i, out) {
 export const SEED = 0x5a67a;
 
 /** FIELD.sigma: spread of ln(brightness of the gas), the one tuned number (to ALMA's 3-hour variation; tests/sgra-variability.mjs). Memory and mode slope are assumptions. */
-export const FIELD = Object.freeze({ nr: 72, r0: 1.05, r1: 40, modes: 24, nphi: 128, memory: 2.2, slope: 1.35, sigma: 0.75, dt: 1, maxMemory: 120, spread: 0.06, corr: 0.22 });
+export const FIELD = Object.freeze({ nr: 72, r0: 1.05, r1: 40, modes: 24, nphi: 128, memory: 2.2, slope: 1.35, sigma: 0.55, dt: 1, maxMemory: 120, spread: 0.06, corr: 0.22 });
 
 /** Steps run before the first one shown: seven memories, so the start is forgotten. */
 export const BURN = 840;

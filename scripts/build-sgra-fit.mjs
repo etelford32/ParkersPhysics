@@ -13,7 +13,8 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { makeRasters, predict, geometry, misfit, INC } from '../js/sgra/model.js';
 
 const SPINS = [0, 0.5, 0.94], STEPS = 230, OUT = new URL('../js/sgra/fit-data.js', import.meta.url);
-const BOX = { pn: [0.4, 2.2], T0: [6, 300], pT: [0.3, 1.4], H: [0.1, 0.9], beta: [0.3, 100] };
+const BOX = { pn: [0.4, 2.2], T0: [6, 300], pT: [0.3, 1.4], H: [0.3, 0.7], beta: [0.3, 100] };
+// H starts at 0.3 because gas this hot cannot cool into a thin disc: an assumption, not a fit result.
 const r4 = (x) => +x.toPrecision(5);
 const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? r4(v) : v]));
 

@@ -47,8 +47,14 @@ if (!isMainThread) { // light curves in three threads
     // the packed map is the same picture as the direct calculation
     assert.ok(Math.abs(got[0].still / f.v.flux230 - 1) < 0.01, `${got[0].still}`);
     const map = L.buildMap(opt, f.m, 230e9, L.mapSpec({ nIn: 8, nOut: 16, nPsi: 12, K: 12 })), tr = F.makeTracer(opt); let worst = 0;
-    for (let j = 0; j < 24; j += 3) for (let c = 0; c < 12; c += 2) { const psi = (c + 0.5) / 12 * 2 * Math.PI, rho = L.edgeAt(map.edge.r, psi) * (1 + L.rowToS((j + 0.5) / 24, map.spec.yc)), q = tr(map.edge.cx + rho * Math.cos(psi), map.edge.cy + rho * Math.sin(psi)), I = F.rayIntensity(q, f.m, 230e9); if (I > 1e-7) worst = Math.max(worst, Math.abs(L.sumSlots(map, j, c) / I - 1)); }
-    assert.ok(worst < 0.03, `${worst}`); for (const y of [0.05, 0.29, 0.31, 0.9]) assert.ok(Math.abs(L.sToRow(L.rowToS(y, 0.3), 0.3) - y) < 1e-9);
+    for (let j = 0; j < 24; j += 3) for (let c = 0; c < 12; c += 2) { const psi = (c + 0.5) / 12 * 2 * Math.PI, rho = L.edgeAt(map.edge.r, psi) * (1 + L.rowToS((j + 0.5) / 24, map.spec.yc, map.spec.smax)), q = tr(map.edge.cx + rho * Math.cos(psi), map.edge.cy + rho * Math.sin(psi)), I = F.rayIntensity(q, f.m, 230e9); if (I > 1e-7) worst = Math.max(worst, Math.abs(L.sumSlots(map, j, c) / I - 1)); }
+    assert.ok(worst < 0.03, `${worst}`); for (const y of [0.05, 0.29, 0.31, 0.9]) assert.ok(Math.abs(L.sToRow(L.rowToS(y, 0.3, 4), 0.3, 4) - y) < 1e-9);
+    for (const o of [opt, { ...opt, inc: 70 }]) { const q = L.buildMap(o, f.m, 230e9, L.mapSpec({ nIn: 12, nOut: 30, nPsi: 40, K: 8 })), { nRow, K: KK } = q.spec; let bad = 0, tot = 0; for (let s = 0; s < KK; s++) for (let j = 0; j < nRow; j++) for (let c = 0; c < q.W - 1; c++) { const i = ((s * nRow + j) * q.W + c) * 4 + 1; tot++; if (Math.abs(q.rays[i + 4] - q.rays[i]) > 3.2) bad++; } assert.equal(bad, 0, `${bad}/${tot}`); }
+    { // no false streaks: from row to row across the photon ring, a slot that carries light never jumps from the near side of the disc to the far side
+        const jumps = (shared) => { const q = L.buildMap(opt, f.m, 230e9, L.mapSpec({ nIn: 20, nOut: 52, nPsi: 24, K: 12, shared })), { nRow, K: KK } = q.spec, tot = (j, c) => { let t = 0; for (let s = 0; s < KK; s++) t += q.rays[((s * nRow + j) * q.W + c) * 4 + 2]; return t; }; let peak = 0, top = 0, n = 0; for (let c = 1; c <= 24; c++) for (let j = 0; j < nRow; j++) peak = Math.max(peak, tot(j, c));
+            for (let c = 1; c <= 24; c++) for (let j = 0; j + 1 < nRow; j++) { const t = tot(j, c); if (t < 1e-3 * peak) continue; for (let s = 0; s < KK - 1; s++) { const i = ((s * nRow + j) * q.W + c) * 4, k = i + q.W * 4, d = q.rays[k + 1] - q.rays[i + 1]; if (Math.min(q.rays[i + 2], q.rays[k + 2]) > 0.03 * t) { n++; top = Math.max(top, Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))); } } } return { top, n }; };
+        const now = jumps(false), old = jumps(true); assert.ok(now.top < 0.8 && now.n > 2000 && old.top > 1.2, JSON.stringify([now, old])); assert.deepEqual(L.slotShare(12), [6, 5, 1]);
+    }
     ok(`the map the screen draws from matches the direct calculation (worst ray ${(100 * worst).toFixed(1)} %)`);
     console.log(`sgra-variability: ${n} checks passed`);
 }

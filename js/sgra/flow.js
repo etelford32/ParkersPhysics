@@ -72,6 +72,9 @@ export function gasFlow(a, mix) {
  * pole, so the gas runs CLOCKWISE.
  * Returns {captured, n, path} with path rows of STRIDE numbers:
  *   r, cosθ, ν_gas/ν_seen, dλ, φ (horizon-penetrating, unwrapped), delay
+ * delay is how much earlier the light left than light from the plane through the
+ * hole would have. Counting it from the camera instead wound the gas pattern into
+ * tight rings, because it is multiplied by a rotation rate that changes with radius.
  */
 export const STRIDE = 6;
 const d1 = new Float64Array(6), d2 = new Float64Array(6), d3 = new Float64Array(6), d4 = new Float64Array(6), Y = new Float64Array(6), T = new Float64Array(6);
@@ -88,7 +91,7 @@ export function makeTracer({ a, inc, mix, rmax = 60, dist = 1000, fine = 1, bend
         const x = [n[0] * dist + up[0] * beta, alpha, n[2] * dist + up[2] * beta];
         const p = nullMomentumKS(x, dir, holes), P = p.p || p;
         Y[0] = x[0]; Y[1] = x[1]; Y[2] = x[2]; Y[3] = P[0]; Y[4] = P[1]; Y[5] = P[2];
-        const L = Y[0] * Y[4] - Y[1] * Y[3]; let m = 0, captured = false, t = 0, ph = Math.atan2(Y[1], Y[0]);
+        const L = Y[0] * Y[4] - Y[1] * Y[3]; let m = 0, captured = false, t = -dist, ph = Math.atan2(Y[1], Y[0]);
         for (let step = 0; step < 6000 && m < 4090; step++) {
             const R2 = Y[0] * Y[0] + Y[1] * Y[1] + Y[2] * Y[2], qd = R2 - a * a, r2 = 0.5 * (qd + Math.sqrt(qd * qd + 4 * a * a * Y[2] * Y[2])), r = Math.sqrt(r2);
             if (r < rh * 1.01) { captured = true; break; }
@@ -108,7 +111,7 @@ export function makeTracer({ a, inc, mix, rmax = 60, dist = 1000, fine = 1, bend
             for (let k = 0; k < 6; k++) Y[k] += h / 6 * (d1[k] + 2 * d2[k] + 2 * d3[k] + d4[k]);
             t += h * (1 + (bend ? f * (1 + kp) : 0));
         }
-        return { captured, n: m, path: buf.slice(0, m * STRIDE), t0: dist };
+        return { captured, n: m, path: buf.slice(0, m * STRIDE) };
     };
 }
 

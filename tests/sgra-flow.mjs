@@ -41,7 +41,10 @@ const rel = (a, b, tol, m) => near(a / b, 1, tol, m);
     const i = at(40), j = at(6), tb = (r) => r + 2 * Math.log(r / 2 - 1), tc = (r) => 2 * Math.log(r / 2 - 1);
     // path delay is stored for the falling-in clock: Schwarzschild time less 2 ln(r/2−1) once more
     rel((P[j + 5] - P[i + 5]), (tb(P[i]) - tb(P[j])) - (tc(P[j]) - tc(P[i])), 0.01, 'radial light travel time');
-    ok('light travel time along a radial ray is r + 2 ln(r/2 − 1)');
+    // and it is counted from the hole, not from the camera: seen face-on, gas at 6 and at 14 is seen at nearly the same moment
+    const fo = F.makeTracer({ a: 0, inc: 0.5, mix: 0.7 }), seen = [7, 15].map((b) => { const g = fo(b, 0), A = g.path; for (let k = 1; k < g.n; k++) if (A[(k - 1) * F.STRIDE + 1] > 0 && A[k * F.STRIDE + 1] <= 0) return [A[k * F.STRIDE], A[k * F.STRIDE + 5]]; }), wind = Math.abs(F.orbitRate(seen[0][0], 0) * seen[0][1] - F.orbitRate(seen[1][0], 0) * seen[1][1]);
+    assert.ok(wind < 1.2, `delay winds the pattern by ${wind} rad between r = ${seen[0][0]} and ${seen[1][0]}`); assert.ok(Math.abs(F.orbitRate(seen[0][0], 0) * (seen[0][1] + 1000) - F.orbitRate(seen[1][0], 0) * (seen[1][1] + 1000)) > 20);
+    ok('light travel time along a radial ray is r + 2 ln(r/2 − 1), counted from the hole');
 }
 { // radiation: the emission fit against the exact integral; transfer against its closed form
     const Fx = (x) => { let s = 0; for (let k = 0; k < 400; k++) { const t = (k + 0.5) * 12 / 400, e = x * Math.cosh(t); if (e > 700) break; s += Math.exp(-e) * Math.cosh(5 * t / 3) / Math.cosh(t); } return x * s * 12 / 400; };

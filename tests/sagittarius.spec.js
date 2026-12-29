@@ -1,0 +1,75 @@
+// @ts-check
+/**
+ * sagittarius.html in a browser: the picture on screen IS the kernel's, the stars
+ * are where the orbits put them, the page says what is real and what is simulated,
+ * and the controls work. Hermetic: everything it needs is on the dev server.
+ *   npx playwright test tests/sagittarius.spec.js --workers=2 --trace off
+ */
+import { test, expect } from '@playwright/test';
+
+test.describe.configure({ mode: 'parallel' });
+test.setTimeout(150_000);
+
+async function boot(page, query = 'view=ring', o = {}) {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_|supabase|GL Driver/i.test(m.text())) errors.push(m.text()); });
+    await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '.pp-consent-banner{display:none!important}'; document.head.append(s); }); });
+    if (o.init) await page.addInitScript(o.init);
+    await page.goto(`/sagittarius.html?${query}`); await page.waitForFunction(() => window.__sgra?.S.stage === 'fine' && !window.__sgra.S.fly, null, { timeout: 90_000 }); return errors;
+}
+const PAUSE = Date.UTC(2026, 11, 29, 12, 0, 0);
+
+test('the shader draws exactly the light the kernel calculates, gas pattern included', async ({ page }) => {
+    const errors = await boot(page); await page.evaluate((t) => { window.__sgra.seek(t); }, PAUSE);
+    const r = await page.evaluate(async () => {
+        const L = await import('/js/sgra/lens-map.js'), V = await import('/js/sgra/variability.js'), F = await import('/js/sgra/flow.js'), { SPIN_PA } = await import('/js/sgra/model.js'), g = window.__sgra, map = g.stage.map, { nRow, nPsi, yc, smax } = map.spec;
+        g.field.at(g.nowMs() / 1000 / F.TG_S); g.stage.setField(g.field);
+        const pts = [], want = [], still = []; for (let k = 0; k < 60; k++) { const j = Math.floor(nRow * (0.12 + 0.6 * ((k * 0.618) % 1))), c = Math.floor(nPsi * ((k * 0.381) % 1)), psi = (c + 0.5) / nPsi * 2 * Math.PI, rho = L.edgeAt(map.edge.r, psi) * (1 + L.rowToS((j + 0.5) / nRow, yc, smax)), al = map.edge.cx + rho * Math.cos(psi), be = map.edge.cy + rho * Math.sin(psi), p = SPIN_PA * Math.PI / 180; pts.push([(al * Math.cos(p) - be * Math.sin(p)) * F.RG_MUAS, (al * Math.sin(p) + be * Math.cos(p)) * F.RG_MUAS]); want.push(L.sumSlots(map, j, c, (lr, ph) => g.field.glow(lr, ph)) / map.peak); still.push(L.sumSlots(map, j, c) / map.peak); }
+        const v = { pa: SPIN_PA, sigma: V.FIELD.sigma, gain: 1, spot: null }, got = g.stage.probe(pts, v), flat = g.stage.probe(pts, { ...v, sigma: 0 }), mirror = g.stage.probe(pts.map(([x, y]) => [-x, y]), v);
+        const rms = (a, b) => Math.sqrt(a.reduce((s, q, i) => s + (q - b[i]) ** 2, 0) / a.length); return { size: rms(want, want.map(() => 0)), moving: rms(got, want), still: rms(flat, still), mirror: rms(mirror, want), noPattern: rms(flat, want) };
+    });
+    console.log(`MEASURE shader against kernel: moving ${(100 * r.moving / r.size).toFixed(1)} %, still ${(100 * r.still / r.size).toFixed(1)} %; controls mirrored ${(100 * r.mirror / r.size).toFixed(1)} %, pattern left out ${(100 * r.noPattern / r.size).toFixed(1)} %`);
+    expect(r.moving).toBeLessThan(0.02 * r.size); expect(r.still).toBeLessThan(0.02 * r.size);
+    // controls: the sky mirrored east for west, and the gas pattern left out
+    expect(r.mirror).toBeGreaterThan(5 * r.moving); expect(r.noPattern).toBeGreaterThan(5 * r.moving); expect(errors).toEqual([]);
+});
+
+test('stars are drawn where the published orbits put them, east to the left', async ({ page }) => {
+    const errors = await boot(page, 'view=near'); await page.evaluate((t) => window.__sgra.seek(t), PAUSE); await page.waitForTimeout(700);
+    const r = await page.evaluate(async () => { const O = await import('/js/sgra/orbits.js'), g = window.__sgra, [W, H] = g.stage.size, t = O.yearOfMs(g.nowMs()); g.draw(); return g.over.hit.map((h) => { const p = O.skyAt(g.stars.find((s) => s.name === h.name), t); return { n: h.name, dx: h.x - (W / 2 - p.dRA * 1000 * H / g.S.span), dy: h.y - (H / 2 - p.dDec * 1000 * H / g.S.span), east: p.dRA }; }); });
+    expect(r.length).toBeGreaterThan(4); for (const q of r) expect(Math.hypot(q.dx, q.dy), q.n).toBeLessThan(0.5); expect(Math.max(...r.map((q) => Math.abs(q.east)))).toBeGreaterThan(20);
+    // S2 passed the hole on 19 May 2018, 14 mas from it
+    await page.evaluate(() => window.__sgra.seek(Date.UTC(2018, 4, 19, 12))); await page.waitForTimeout(1300); await expect(page.locator('#sg-star')).toContainText('S2'); await expect(page.locator('#sg-star')).toContainText(/7,[67]\d\d km\/s/); expect(errors).toEqual([]);
+});
+
+test('it never calls the gas live, and says when the average is drawn', async ({ page }) => {
+    const errors = await boot(page); const chip = page.locator('#sg-chip'); await expect(chip).toContainText('Simulated gas'); await expect(chip).toContainText('not an observation');
+    await page.locator('[data-rate="31557600"]').click(); await expect(chip).toContainText('on average'); await expect.poll(() => page.evaluate(() => window.__sgra.S.sigma), { timeout: 20_000 }).toBe(0);
+    await page.locator('#sg-now').click(); await expect(page.locator('#sg-state')).toHaveText('Now'); await page.locator('#sg-gas').uncheck(); await expect(chip).toContainText('on average'); await page.locator('#sg-gas').check();
+    await page.locator('#sg-flare').click(); await expect(chip).toContainText('Simulated flare', { timeout: 30_000 }); const text = await page.locator('main').innerText(); expect(text).toContain('Not measured'); expect(text).not.toMatch(/live (view|image|feed|black hole|gas)|real[- ]time/i); expect(errors).toEqual([]);
+});
+
+test('telescope view is blurred, wavelength and spin retrace the picture, tilt rescored', async ({ page }) => {
+    const errors = await boot(page); await page.evaluate((t) => window.__sgra.seek(t), PAUSE);
+    const dark = () => page.evaluate(() => { const g = window.__sgra, c = document.getElementById('sg-gl'); g.draw(); const gl = c.getContext('webgl2'), px = new Uint8Array(4 * 9), at = (x, y) => { gl.readPixels(Math.round(c.width / 2 + x * c.height / g.S.span), Math.round(c.height / 2 + y * c.height / g.S.span), 3, 3, gl.RGBA, gl.UNSIGNED_BYTE, px); return px[0] + px[1] + px[2]; }; let ring = 0; for (let k = 0; k < 24; k++) ring += at(26 * Math.cos(k * Math.PI / 12), 26 * Math.sin(k * Math.PI / 12)) / 24; const e = g.stage.map.edge; return { hole: at(-2, -4), ring, cx: e.cx }; });
+    const sharp = await dark(); expect(sharp.hole).toBeLessThan(0.12 * sharp.ring); await page.locator('[data-tel="1"]').click(); const soft = await dark(); expect(soft.hole).toBeGreaterThan(sharp.hole + 60); expect(soft.hole).toBeLessThan(0.75 * soft.ring);
+    await page.locator('[data-tel="0"]').click(); await page.locator('[data-spin="0"]').click(); await page.waitForFunction(() => window.__sgra.stage.map.opt.a === 0 && window.__sgra.S.stage === 'fine', null, { timeout: 60_000 }); expect(Math.abs((await dark()).cx)).toBeLessThan(0.01); await page.locator('[data-freq="mm3"]').click(); await page.waitForFunction(() => window.__sgra.stage.map.spec.smax > 10, null, { timeout: 60_000 });
+    await expect(page.locator('[data-row="ringD"] .sg-mark')).not.toHaveText('✕'); await page.locator('#sg-inc').fill('100'); await expect(page.locator('#sg-score-note')).toContainText('from 100°', { timeout: 40_000 }); expect(await page.locator('#sg-score .sg-mark[data-v^=outside]').count()).toBeGreaterThan(0); await page.locator('#sg-inc-reset').click(); await expect(page.locator('#sg-score-note')).toHaveText(''); expect(errors).toEqual([]);
+});
+
+test('zoom, wheel, drag and the way back to Earth’s view', async ({ page }) => {
+    const errors = await boot(page, 'view=stars'); const span = () => page.evaluate(() => window.__sgra.S.span), box = await page.locator('#sg-over').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height * 0.6;
+    const s0 = await span(); await page.mouse.move(cx, cy); await page.mouse.wheel(0, -200); await page.waitForTimeout(300); expect(await span()).toBe(s0); // not until it has been pressed
+    await page.evaluate(() => scrollTo(0, 0)); await page.mouse.down(); await page.mouse.move(cx + 90, cy + 30, { steps: 5 }); await page.mouse.up(); await expect(page.locator('#sg-turned')).toBeVisible(); await page.mouse.wheel(0, -200); await expect.poll(span).toBeLessThan(s0 * 0.9);
+    await page.locator('#sg-turned').click(); await expect(page.locator('#sg-turned')).toBeHidden({ timeout: 15_000 }); await page.locator('[data-view="ring"]').click(); await expect.poll(span, { timeout: 25_000 }).toBeLessThan(140); await expect(page.locator('[data-view="ring"]')).toHaveAttribute('aria-pressed', 'true'); expect(errors).toEqual([]);
+});
+
+test('charts, tables and the sky panel fill in; a dead data file says so', async ({ page, browser }) => {
+    const errors = await boot(page, 'view=ring', { init: () => localStorage.setItem('ppx_user_location', JSON.stringify({ lat: -23.03, lon: -67.75, city: 'San Pedro' })) }); await expect(page.locator('#sg-eht circle').first()).toBeAttached(); expect(await page.locator('#sg-eht circle').count()).toBeGreaterThan(400); await expect(page.locator('#sg-curves path')).toHaveCount(2, { timeout: 40_000 }); await expect(page.locator('#sg-stars tr')).toHaveCount(39); await expect(page.locator('#sg-sky')).toContainText('San Pedro'); await expect(page.locator('#sg-sites li')).toHaveCount(6); await expect(page.locator('#sg-ehtscore tr')).toHaveCount(6);
+    // ALMA and the visitor stand in the same place here, so both must agree on up or down
+    const alma = await page.locator('#sg-sites li').first().innerText(), sky = await page.locator('#sg-sky').innerText(); if (/below/.test(alma)) expect(sky).toContain('below the horizon'); else expect(sky).toContain(`${alma.match(/(\d+)° up/)[1]}° up`); expect(errors).toEqual([]);
+    const p2 = await browser.newPage(); await p2.route('**/eht-2017.json', (r) => r.fulfill({ status: 503, body: '' })); await p2.goto('/sagittarius.html?view=ring'); await expect(p2.locator('#sg-eht')).toContainText('did not load'); await expect(p2.locator('#sg-stars tr')).toHaveCount(39); await p2.close();
+});
+
+test('phone: nothing overflows sideways and the picture is drawn', async ({ browser }) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(), errors = await boot(page); const r = await page.evaluate(() => { const w = document.documentElement.clientWidth; return { w, over: [...document.querySelectorAll('main *')].filter((e) => !e.closest('.sg-scroll') && !e.closest('svg') && e.getBoundingClientRect().right > w + 1).map((e) => e.className || e.id || e.tagName).slice(0, 5), gl: document.getElementById('sg-gl').getBoundingClientRect().height }; }); expect(r.over).toEqual([]); expect(r.gl).toBeGreaterThan(300); expect(errors).toEqual([]); await c.close();
+});

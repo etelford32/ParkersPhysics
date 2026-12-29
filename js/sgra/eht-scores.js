@@ -35,71 +35,71 @@ export const SCORES = Object.freeze({
     {
      "a": 0,
      "here": {
-      "rms": 0.1658,
-      "flux": 3.15,
-      "clo": 79.49,
+      "rms": 0.2021,
+      "flux": 2.4,
+      "clo": 75.5,
       "pa": 267.3
      },
      "best": {
-      "rms": 0.163,
-      "flux": 3,
-      "clo": 67.64,
-      "pa": 165
+      "rms": 0.1927,
+      "flux": 2.4,
+      "clo": 77.77,
+      "pa": 180
      },
      "worst": {
-      "rms": 0.1663,
-      "flux": 3.05,
-      "clo": 68.95,
-      "pa": 300
+      "rms": 0.2037,
+      "flux": 2.4,
+      "clo": 80.75,
+      "pa": 240
      },
-     "cloBest": 49.66,
-     "cloMedian": 63.33
+     "cloBest": 49.19,
+     "cloMedian": 67.31
     },
     {
      "a": 0.5,
      "here": {
-      "rms": 0.1658,
-      "flux": 3.2,
-      "clo": 82.08,
+      "rms": 0.2119,
+      "flux": 2.4,
+      "clo": 80.37,
       "pa": 267.3
      },
      "best": {
-      "rms": 0.1646,
-      "flux": 3.05,
-      "clo": 75.48,
-      "pa": 165
+      "rms": 0.2037,
+      "flux": 2.4,
+      "clo": 51.31,
+      "pa": 345
      },
      "worst": {
-      "rms": 0.1678,
-      "flux": 3.1,
-      "clo": 72.52,
-      "pa": 300
+      "rms": 0.2127,
+      "flux": 2.4,
+      "clo": 87.2,
+      "pa": 240
      },
-     "cloBest": 45.88,
-     "cloMedian": 64.83
+     "cloBest": 45.63,
+     "cloMedian": 65.91
     },
     {
      "a": 0.94,
      "here": {
-      "rms": 0.1683,
-      "flux": 3.3,
-      "clo": 87.36,
+      "rms": 0.1896,
+      "flux": 2.4,
+      "clo": 92.84,
       "pa": 267.3
      },
      "best": {
-      "rms": 0.1638,
-      "flux": 3.05,
-      "clo": 64.7,
+      "rms": 0.1757,
+      "flux": 2.4,
+      "clo": 84.91,
       "pa": 165
      },
      "worst": {
-      "rms": 0.1697,
-      "flux": 3.3,
-      "clo": 85.8,
-      "pa": 255
+      "rms": 0.1918,
+      "flux": 2.4,
+      "clo": 48.39,
+      "pa": 75
      },
-     "cloBest": 49.02,
-     "cloMedian": 64.7
+     "cloBest": 48.3,
+     "cloMedian": 71.53
     }
    ]
   },
@@ -137,71 +137,71 @@ export const SCORES = Object.freeze({
     {
      "a": 0,
      "here": {
-      "rms": 0.2074,
-      "flux": 2.75,
-      "clo": 65.62,
+      "rms": 0.2228,
+      "flux": 2.4,
+      "clo": 64.31,
       "pa": 267.3
      },
      "best": {
-      "rms": 0.1995,
-      "flux": 2.7,
-      "clo": 58.72,
-      "pa": 120
+      "rms": 0.2136,
+      "flux": 2.4,
+      "clo": 57.98,
+      "pa": 315
      },
      "worst": {
-      "rms": 0.2176,
-      "flux": 2.7,
-      "clo": 55.08,
-      "pa": 45
+      "rms": 0.2309,
+      "flux": 2.4,
+      "clo": 66.04,
+      "pa": 225
      },
-     "cloBest": 52.15,
-     "cloMedian": 58.81
+     "cloBest": 50.51,
+     "cloMedian": 60.71
     },
     {
      "a": 0.5,
      "here": {
-      "rms": 0.2117,
-      "flux": 2.8,
-      "clo": 69.72,
+      "rms": 0.2305,
+      "flux": 2.4,
+      "clo": 69.49,
       "pa": 267.3
      },
      "best": {
-      "rms": 0.2015,
-      "flux": 2.7,
-      "clo": 61.52,
+      "rms": 0.2186,
+      "flux": 2.4,
+      "clo": 59.95,
       "pa": 315
      },
      "worst": {
-      "rms": 0.2229,
-      "flux": 2.7,
-      "clo": 68.6,
+      "rms": 0.2379,
+      "flux": 2.4,
+      "clo": 73.04,
       "pa": 225
      },
-     "cloBest": 53.42,
-     "cloMedian": 60.27
+     "cloBest": 54.44,
+     "cloMedian": 61.31
     },
     {
      "a": 0.94,
      "here": {
-      "rms": 0.211,
-      "flux": 2.85,
-      "clo": 71.3,
+      "rms": 0.2119,
+      "flux": 2.4,
+      "clo": 78.48,
       "pa": 267.3
      },
      "best": {
-      "rms": 0.1962,
-      "flux": 2.7,
-      "clo": 56.44,
-      "pa": 120
+      "rms": 0.1908,
+      "flux": 2.4,
+      "clo": 74.94,
+      "pa": 300
      },
      "worst": {
-      "rms": 0.2207,
-      "flux": 2.75,
-      "clo": 66.03,
-      "pa": 225
+      "rms": 0.2164,
+      "flux": 2.4,
+      "clo": 81.09,
+      "pa": 240
      },
-     "cloBest": 49.85,
-     "cloMedian": 58.04
+     "cloBest": 59.11,
+     "cloMedian": 67.18
     }
    ]
   }
