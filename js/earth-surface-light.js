@@ -57,6 +57,16 @@
  *     view (only the excess over the map's own nadir F0 is added). The
  *     Blue Marble's cartographic bathymetry (mid-ocean ridges no orbit ever
  *     sees) is pulled toward one deep-water colour, the hero's rule.
+ *     Two things the published law leaves to the caller (2026-12-29): the
+ *     glint's COLOUR (`glintTint`: sunlight that has come down through the air
+ *     and gone back up, so warmer than the clouds above it; the map's own
+ *     colours have that column taken out, a reflection has not) and the wind
+ *     BELOW THE GRID (`seaRipple`): the weather grid is 5°, real wind varies
+ *     inside it, and a perfectly even sea draws the Sun as a flat grey disc.
+ *     The pattern is INVENTED, its strength is a typical one, its mean is zero.
+ *   • SEA COLOUR — measured (assets/earth/sea-2k.webp, a year of VIIRS), not
+ *     the map's depth chart; the old rule stands in until that map lands.
+ *   • THE MOON — js/moonlight.js, on the ground and in the sea.
  *   • AERIAL PERSPECTIVE — the camera looks down through air too: the ground
  *     is attenuated by the view path and single-scattered sunlight is added
  *     (Rayleigh phase + Henyey–Greenstein aerosol), both by the EXCESS over a
@@ -108,6 +118,18 @@ export const SURFACE_LIGHT = Object.freeze({
     lampGamma: 1.25,
     lightsFloorCode: 16,                           // scripts/build-hero-earth-textures.py LIGHTS_FLOOR
     lightsSpanCode: 90,                            // … LIGHTS_SPAN
+    // Black Marble lamps (js/night-lights.js): tint of a town, of a city's white core, and the gain.
+    lampCore: Object.freeze([1.0, 0.82, 0.58]),
+    lampGainBM: 1.10,
+    // DISPLAY: the middle of the glint is lifted (a camera burns out on the glitter there; the average
+    // over the waves, which is all the law gives, does not). 1 at the skirt.
+    glintCore: 3.2,
+    glintWarm: 1.7,                                // …and its warmth is the two-way air's to this power
+    // The air straight above dark water, as a share of its real brightness: every view from space
+    // has it, and the land map (surface reflectance) does not, so all of it would tear them apart.
+    seaAir: 0.18,
+    // The wind the 5° grid cannot hold: rms share of the mean wind, and the pattern's sizes (km). From memory.
+    ripple: 0.15, rippleKm: Object.freeze([420, 170, 65]),
     cloudShadow: 0.34,                             // beam blocked under the model cloud field (the legacy strength)
 });
 
@@ -163,6 +185,28 @@ export function glint({ NdH, NdV, NdL, VdH, s2 }) {
     const F = fresnel(vh);
     const G = Math.min(1, 2 * nh * Math.min(nv, nl) / vh);
     return D * F * G / (4 * nv * Math.max(nl, 1e-3)) * nl * Math.PI;
+}
+
+/** The blue the air adds over dark water seen straight down: Rayleigh's 3/2 back lobe over 4, times seaAir. */
+export const seaAir = map3(c => S.seaAir * 0.375 * S.tauR[c]);
+
+/** Lift of the glint toward its middle. core = exp(−tan²θ/σ²), 1 where the wave needs no tilt. */
+export const glintLift = (core) => 1 + (S.glintCore - 1) * core * core;
+
+/** Colour of the sea's reflection of the Sun: down through the air and back up, luminance 1. */
+export const glintTint = (() => {
+    const t = map3(c => Math.exp(-2 * S.glintWarm * tauExt[c]));
+    const y = 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2];
+    return t.map(v => v / y);
+})();
+
+/**
+ * Lamp light of the Black Marble maps (√-coded, raw texel): a town glows sodium
+ * orange, a city's core is nearly white. Returns linear rgb.
+ */
+export function lampColour(texel) {
+    const L = texel * texel;
+    return map3(c => (S.lamp[c] + (S.lampCore[c] - S.lamp[c]) * L * L) * L * S.lampGainBM);
 }
 
 /**
@@ -268,6 +312,13 @@ const float EL_LAMP_GAIN  = ${f(S.lampGain)};
 const float EL_LAMP_GAMMA = ${f(S.lampGamma)};
 const float EL_LIGHTS_FLOOR = ${f(S.lightsFloorCode)};
 const float EL_LIGHTS_SPAN  = ${f(S.lightsSpanCode)};
+const vec3  EL_LAMP_CORE = ${v3(S.lampCore)};
+const float EL_LAMP_GAIN_BM = ${f(S.lampGainBM)};
+const vec3  EL_GLINT_TINT = ${v3(glintTint)};
+const vec3  EL_SEA_AIR = ${v3(seaAir)};
+const float EL_GLINT_CORE = ${f(S.glintCore)};
+const vec3  EL_RIPPLE_F = ${v3(S.rippleKm.map(k => 6371 / k))};
+const float EL_RIPPLE   = ${f(S.ripple)};
 const float EL_CLOUD_SHADOW = ${f(S.cloudShadow)};
 const float EL_PI = 3.14159265358979;
 
@@ -308,6 +359,12 @@ float elGlint(float NdH, float NdV, float NdL, float VdH, float s2) {
     return D * F * G / (4.0 * nv * max(nl, 1e-3)) * nl * EL_PI;
 }
 
+float elGlintLift(float NdH, float s2) {
+    float c2 = max(NdH * NdH, 1e-3);
+    float core = exp(-(1.0 - c2) / (c2 * s2));
+    return 1.0 + (EL_GLINT_CORE - 1.0) * core * core;
+}
+
 vec3 elPathRadiance(float muS, float muV, float cosScatter) {
     float dm = max(elAirMass(muV) - elAirMass(1.0), 0.0);
     float pR = 0.75 * (1.0 + cosScatter * cosScatter);
@@ -329,6 +386,28 @@ float elSrgbEncode(float x) {
 float elCityLights(float nightRedLinear) {
     float code = elSrgbEncode(nightRedLinear) * 255.0;
     return clamp((code - EL_LIGHTS_FLOOR) / EL_LIGHTS_SPAN, 0.0, 1.0);
+}
+
+vec3 elLampColour(float texel) {
+    float L = texel * texel;
+    return mix(EL_LAMP, EL_LAMP_CORE, L * L) * (L * EL_LAMP_GAIN_BM);
+}
+
+// Zero-mean value noise on the sphere, for the wind below the grid's 5 degrees.
+float elHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+float elNoise(vec3 p) {
+    vec3 i = floor(p), w = fract(p);
+    w = w * w * (3.0 - 2.0 * w);
+    return mix(mix(mix(elHash(i), elHash(i + vec3(1,0,0)), w.x), mix(elHash(i + vec3(0,1,0)), elHash(i + vec3(1,1,0)), w.x), w.y),
+               mix(mix(elHash(i + vec3(0,0,1)), elHash(i + vec3(1,0,1)), w.x), mix(elHash(i + vec3(0,1,1)), elHash(i + vec3(1,1,1)), w.x), w.y), w.z) - 0.5;
+}
+// Factor on the wind's share of the waves' slope variance. pxRad = one pixel on the ground (radians): a size no pixel resolves is left out.
+float elSeaRipple(vec3 n, float pxRad) {
+    vec3 seen = 1.0 - smoothstep(vec3(0.25), vec3(0.6), pxRad * EL_RIPPLE_F);
+    float a = elNoise(n * EL_RIPPLE_F.x), b = elNoise(n.zxy * EL_RIPPLE_F.x + 5.7);
+    vec3  q = n + vec3(a, b, a - b) * 0.05;             // the finer sizes are drawn out into streaks by the coarse one
+    float v = a * 1.00 * seen.x + elNoise(q.zxy * EL_RIPPLE_F.y + 7.3) * 0.70 * seen.y + elNoise(q.yzx * EL_RIPPLE_F.z + 3.1) * 0.45 * seen.z;
+    return exp(EL_RIPPLE * v * 4.11);      // 4.11: the pattern has rms 1 (gated)
 }
 
 float elDarkness(float muS) {

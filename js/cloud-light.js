@@ -62,6 +62,7 @@ export const CLOUD_LIGHT = Object.freeze({
     // City light carried by cloud above it.
     cityGain: 0.34,
     cityMipBias: 3.0,
+    cityBM: 3.0,                                        // …from the Black Marble map, whose averages are far dimmer than its lamps
     cityUnder: 0.75,                                    // how much weaker at the top of the column
     // Air in front of the cloud.
     // The flat shells' one-sample light: what the 3-D march gives a sunlit top on

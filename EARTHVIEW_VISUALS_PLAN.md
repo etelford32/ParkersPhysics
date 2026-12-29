@@ -208,6 +208,41 @@ pixel. Control: today's page, which must show the line.
 
 ### Step 4 — sea and night (1–2 weeks)
 
+**Built 2026-12-29.**
+
+On planted scenes (software renderer), and on the survey's stored pictures of 2026-12-28:
+
+| | Before | Now |
+|---|---|---|
+| Middle of the Sun's reflection on open sea (red, green, blue) | 102, 108, 126 | 162, 150, 140 |
+| Middle against edge: brighter / warmer | 2.7 / 2.3 times | 4.5 / 3.2 times |
+| Night cloud, new, quarter and full Moon (of 255) | 1 at any phase | 1, 41, 96 in 3-D; 0, 24, 68 flat |
+| Bahama Bank against the deep Atlantic | drawn from a depth chart | 39, 91, 105 against 3, 9, 31, measured |
+| Open sea from orbit; the satellite photo has 1, 34, 54 | 22, 43, 77 | 21, 40, 72 |
+
+- **4.1** The cause was two things. The low cloud that stands in front of the glint off Peru was missing until Step 1.
+  And the wave law gives the *average* over the waves, evenly and with no colour of its own. The glint is now the colour
+  of sunlight that has gone down through the air and back (warm), its middle is lifted three times (display: a camera
+  burns out on glitter), and it carries a faint swirl for the wind the 5° grid cannot hold. The swirl is invented,
+  averages to nothing, and is only drawn in the glint.
+- **4.2** The map's sea was a drawn depth chart. It is now measured: the clearest looks out of 52 weekly satellite
+  pictures. The clearest water on Earth comes out at the reflectance ocean optics expects; the Bahama Banks are
+  green-blue and the Yellow Sea brown with silt. A share (18 %) of the blue the air adds over dark water is put back;
+  how much is a display choice.
+- **4.3** Black Marble for the whole planet at 10 km and live at up to 500 m close in, fetched only over ground that is
+  dark. The switch says it is a 2016 picture. Phones keep the 10 km map.
+- **4.4** The Moon where it is, at its real phase, on clouds, land and sea. Its light falls off with phase by the real
+  law, taken to the half power as an eye adapts: a quarter Moon gives about a third of a full one.
+- **Cost:** none measurable; a frame takes as long as after Step 3 (software renderer, five views). The surface program
+  now uses all 16 texture slots a browser guarantees: the next map must share one.
+- The picture's "before" city lights are a half-size copy of the old map, which the test bench uses; the live page's old map
+  was twice as fine (about 10 km a pixel).
+- **Also:** the Aurora layer's solar-flare glow no longer draws a hard blue line along the sunrise.
+- **Still wrong:** open sea from orbit is still bluer and lighter than the satellite photo's; the calm belts of the 5°
+  wind grid cross the glint as straight dark bands (Step 6 brings finer wind).
+
+![Before and now](docs/earthview-visuals/after-step-4-2026-12-29.jpg)
+
 | | Do |
 |---|---|
 | 4.1 | **Sun on the sea** as a warm bright core with a soft skirt, broken by the wind field and by low cloud. Settle the cause first (§2, flaw 1) |

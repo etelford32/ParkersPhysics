@@ -94,6 +94,7 @@ async function measure(page, query, { storm = false } = {}) {
         const r = document.getElementById('lyr-rotate');
         if (r?.checked) { r.checked = false; r.dispatchEvent(new Event('change', { bubbles: true })); }
         window.flyToLatLon(35, 15, 3.0);
+        window.__evSeaNight(undefined, { moon: { u: [1, 0, 0], level: 0 } });      // a moonless night (js/moonlight.js)
     });
     await page.waitForFunction(() => !window.__evCamera().flying, null, { timeout: 120_000 });
     const views = {};
@@ -140,7 +141,10 @@ async function measure(page, query, { storm = false } = {}) {
             window.__evFrameStats(box);                               // settle one frame at the new pose
             const all  = window.__evFrameStats({ ...box, lit: 0 });   // meanMax over every pixel
             const seen = window.__evFrameStats({ ...box, lit: 8 });     // any ground visible at all
+            // Lamps on the SAME map as legacy has (js/earth-sea-night.js brings a far finer one, whose cores are fewer pixels).
+            window.__evSeaNight(false);
             const core = window.__evFrameStats({ ...box, lit: 150 });
+            window.__evSeaNight(true);
             const sw = window.__evLastSw?.() ?? {};
             return { meanMax: all.meanMax, fracSeen: seen.lit / seen.n, lampCores: core.lit, n: all.n,
                      planted: { dst: sw.dst_index, bz: sw.solar_wind?.bz, xray: sw.derived?.xray_intensity } };

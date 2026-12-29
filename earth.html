@@ -3673,7 +3673,7 @@ import './js/telemetry.js';
 <span class="lyr-src" id="lyr-aurora-src" title="Where the oval is drawn from">oval: —</span><div class="lyr-aurora-detail" id="lyr-aurora-detail"><label class="lyr-ad-iso" title="Contours of NOAA's probability of visible aurora, drawn on the ground at the 1° grid's own resolution"><input type="checkbox" id="lyr-aurora-iso" checked> Contours</label><span class="lyr-ad-key" aria-label="contour key"><i style="--c:#9fd8ff"></i>10 %<i style="--c:#ffd166"></i>30 %<i style="--c:#ff5c8a"></i>50 %</span><div class="lyr-ad-stats" id="lyr-aurora-stats"></div></div>
 </div>
 <div class="evm-row" data-g="lights">
-<div class="lyr" data-l="lyr-lights" title="City lights as seen from orbit: emitted light, switched on after civil twilight (Sun 6° below the horizon)."><input type="checkbox" id="lyr-lights" checked><label for="lyr-lights">City lights</label></div>
+<div class="lyr" data-l="lyr-lights" title="City lights as seen from orbit: emitted light, switched on after civil twilight (Sun 6° below the horizon). The map is NASA's Black Marble, a 2016 picture, sharp to 500 m when you zoom in. After dark the clouds, land and sea are lit by the Moon where it really is, at its real phase (how bright is a display choice)."><input type="checkbox" id="lyr-lights" checked><label for="lyr-lights">City lights</label></div>
 </div>
 <div class="evm-row" data-g="near">
 <button type="button" class="evm-switch" role="switch" aria-checked="false"><i></i><span>Near space</span></button>
@@ -4738,6 +4738,7 @@ import { ovalSummary, isolines as ovationIsolines, probabilityAt as ovationProba
 import { WeatherPatchFeed }      from './js/weather-patch.js';
 import { EarthDetailInset, stitchGlobalBase, GIBS_LAYERS } from './js/earth-detail-inset.js';
 import { EarthFineInset } from './js/earth-fine-inset.js';
+import { EarthSeaNight } from './js/earth-sea-night.js';
 import { describeLooks } from './js/hls-composite.js';
 import { describeMatch } from './js/tier-match.js';
 import { describeS2 } from './js/s2-mosaic.js';
@@ -5303,6 +5304,7 @@ const SUN_EQ = sunDirectionEquatorial(julianDay(new Date()));
 const earthU = createEarthUniforms(SUN_EQ.clone());
 earthU.u_kp.value = 1;  // set non-zero default so aurora is ready
 const cloudU = createCloudUniforms(SUN_EQ.clone());
+cloudU.u_moon = earthU.u_moon;     // one Moon (js/earth-sea-night.js writes it)
 // ONE regional cloud window (Tier B, js/cloud-regional.js) for the decal, the
 // march and the ground shadow: the entries are SHARED objects, set before any
 // material compiles (three caches the uniform objects per program).
@@ -5731,6 +5733,8 @@ var _cloudAccKey = [0, 0, 0, 0, 0, 0];   // last frame's Sun / spin / exaggerati
     // reads the surface's own night map and Lights switch — one entry each.
     cloudVolumeU.u_night        = earthU.u_night;
     cloudVolumeU.u_city_lights  = earthU.u_city_lights;
+    cloudVolumeU.u_lamps_bm     = earthU.u_lamps_bm;
+    cloudVolumeU.u_moon         = earthU.u_moon;
     cloudVolumeMesh = createVolumeMesh(cloudVolumeU);
     if (!GEO_SEAMLESS_ON) { delete cloudVolumeMesh.material.defines.GEO_SEAMLESS; cloudVolumeMesh.material.needsUpdate = true; }
     cloudVolumeMesh.visible = false;
@@ -6886,8 +6890,17 @@ function _applyRelief16(r) {
 }
 window.__evRelief = () => ({ ..._relief, texel: earthU.u_topo_texel.value.toArray() });
 
+// The measured sea colour, the 2016 city lights (500 m close in) and the real Moon:
+// js/earth-sea-night.js. ?seanight=legacy is the depth-chart sea, the old lights and no Moon
+// (the A/B, and the control of tests/earth-sea-night.spec.js); __evSeaNight(false) likewise.
+const earthSeaNight = new EarthSeaNight({ THREE, earthU, anisotropy: EARTH_TEX_ANISO });
+window.__evSeaNight = (on, o) => earthSeaNight.set(on, o);
+window.__evSpin = () => earthMesh.rotation.y;                      // radians the globe is turned by
+window.__evPrograms = () => renderer.info.programs.map((p) => p.program);   // for the sampler count
+
 loadEarthTextures(earthU, cloudU, { anisotropy: EARTH_TEX_ANISO }).then(() => {
     document.getElementById('loading').classList.add('done');
+    earthSeaNight.load();
     _reliefLoad.then(_applyRelief16).catch(e => { _relief.state = 'failed'; _relief.error = String(e?.message || e); });
     _scheduleBaseUpgrade();
 });
@@ -17417,6 +17430,7 @@ function _animateFrame() {
     auroraU.u_sun_dir.value.copy(_sunDirScratch);
     atmU.u_sun_dir.value.copy(_sunDirScratch);
     stratU.u_sun_dir.value.copy(_sunDirScratch);
+    earthSeaNight.tick(simTimeMs, _sunDirScratch, earthMesh.rotation.y);
     // Object-space sun for the ground cloud-shadow offset (EARTH_FRAG
     // computes the offset in the frame normalToUV lives in). Same inverse
     // GMST spin the temp volume uses; one axis-angle per frame.

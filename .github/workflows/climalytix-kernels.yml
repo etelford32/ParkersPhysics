@@ -135,6 +135,13 @@ on:
       - 'js/cloud-tone.js'
       - 'js/earth-star-field.js'
       - 'js/earth-stars.js'
+      - 'js/earth-sea-night.js'
+      - 'js/night-lights.js'
+      - 'js/moonlight.js'
+      - 'js/earth-surface-light.js'
+      - 'assets/earth/earthview-maps.json'
+      - 'assets/earth/sea-2k.webp'
+      - 'assets/earth/lights-bm.webp'
       - 'data/skyview/sky-catalog.json'
       - 'js/cloud-motion.js'
       - 'js/gmgsi.js'
@@ -199,6 +206,7 @@ on:
       - 'tests/vis-cloud.mjs'
       - 'tests/cloud-tone.mjs'
       - 'tests/earth-stars.mjs'
+      - 'tests/earth-sea-night.mjs'
       - 'tests/cloud-motion.mjs'
       - 'tests/fixtures/cloud-motion/**'
       - 'tests/fixtures/vis-clouds/**'
@@ -312,6 +320,7 @@ jobs:
           node tests/vis-cloud.mjs
           node tests/cloud-tone.mjs
           node tests/earth-stars.mjs
+          node tests/earth-sea-night.mjs
           node tests/cloud-motion.mjs
           node tests/cloud-mosaic-core.mjs
           node tests/cloud-regional.mjs

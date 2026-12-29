@@ -140,6 +140,7 @@ import {
 import { CLOUD_BASE_GLSL, OBS_TOP_FADE_KM, MARCH_CAP } from './weather-derived.js';
 import { FLOW, R_EARTH_M, AGE_FULL_SCALE_S, windGainAt, flowPhase } from './cloud-time.js';
 import { CLOUD_LIGHT, CLOUD_LIGHT_GLSL } from './cloud-light.js';
+import { MOON_GLSL } from './moonlight.js';
 import { EARTH_SKY, EARTH_SKY_GLSL_STRETCHED } from './earth-sky.js';
 
 /** The least top height of a cloud the satellite measured, km (a display floor: fog can be lower). */
@@ -345,6 +346,7 @@ uniform int   u_light_steps;        // light march steps
 uniform float u_look;               // 1 = the 2026-12 look, 0 = legacy (A/B, negative control)
 uniform sampler2D u_night;          // the surface's city-light map (linear red)
 uniform float u_city_lights;        // the Lights layer's switch
+uniform float u_lamps_bm;           // u_night is the Black Marble map (raw, root-coded)
 uniform float u_px_angle;           // radians per TARGET pixel (the half-res buffer's)
 uniform float u_tone;               // 1 = thickness sets opacity and brightness (js/cloud-tone.js), 0 = every cloud white (A/B)
 uniform float u_sat_texel_km;       // one pixel of the satellite frame at the equator, km
@@ -1034,7 +1036,13 @@ ${CLOUD_LIGHT_GLSL}
 // Cheaper than the intersection test it replaces: the shadow of an
 // origin-centred sphere is a cylinder, so "am I in it" is one dot product
 // (are we anti-sunward at all) plus one perpendicular distance.
-float planetShadow(vec3 p) { return clPlanetShadow(p, u_sun_dir, u_r_surface); }
+${MOON_GLSL}
+// THE LIGHT THE CLOUD STANDS IN: the Sun, or deep in the night the real Moon
+// (js/moonlight.js). One march serves both, so a storm has a lit and a shaded side
+// under the Moon too; the two never overlap (the Sun has left every drawn cloud by
+// the time clDarkness passes one half).
+vec3 g_light = vec3(1.0, 0.0, 0.0);
+float planetShadow(vec3 p) { return clPlanetShadow(p, g_light, u_r_surface); }
 
 // How squarely the Sun strikes the cloud's surface here: the observed top's
 // slope toward the Sun, in the DRAWN geometry (written by lightTransmittance,
@@ -1055,12 +1063,12 @@ float lightTransmittance(vec3 p, Column col) {
     // The cloud above a point counts by its depth, not its slant path: light
     // scatters down through a deck, and the facet already carries the Sun's height
     // (counted twice, a storm under a low Sun went dark blue).
-    vec3  toSun = u_sun_dir;
+    vec3  toSun = g_light;
     float slant = 1.0, stretch = 1.0;
-    float mu0 = dot(normalize(p), u_sun_dir);
+    float mu0 = dot(normalize(p), g_light);
     if (u_tone > 0.5 && mu0 > 0.0) {
         stretch = sqrt(max(u_exag, 1.0));
-        toSun = normalize(u_sun_dir + normalize(p) * mu0 * (stretch - 1.0));
+        toSun = normalize(g_light + normalize(p) * mu0 * (stretch - 1.0));
         slant = dot(toSun, normalize(p));
     }
     vec2 hitTop = raySphere(p, toSun, u_r_top);
@@ -1156,7 +1164,9 @@ void main() {
     float transmittance = 1.0;
     float t = tEnter + dt * jitter;
 
+    g_light = u_sun_dir;
     float cosT  = dot(rd, u_sun_dir);
+    float moonK = 0.0;                  // > 0: this stretch of the ray is lit by the Moon
     float sigK  = sigmaScale();
 
     // Light transmittance is evaluated on ALTERNATE steps and reused: it is
@@ -1205,6 +1215,10 @@ void main() {
             float hKm   = altitudeKm(r);
             float up    = clamp(hKm / VOL_TOP_KM, 0.0, 1.0);
             if (!ltValid || mod(float(i), 2.0) < 0.5) {
+                float dark = clDarkness(sunEl);
+                moonK = u_look > 0.5 && u_moon.w > 0.0 ? smoothstep(0.5, 1.0, dark) : 0.0;
+                g_light = moonK > 0.0 ? u_moon.xyz : u_sun_dir;
+                cosT    = dot(rd, g_light);
                 lt = lightTransmittance(p, col);
                 ltValid = true;
                 // A cloud is a bright MATT surface: what it sends back goes with
@@ -1222,11 +1236,16 @@ void main() {
                     float tanKm = altitudeKm(length(p - u_sun_dir * along));
                     sunColC  = clSunColour(hKm, sunEl, tanKm);
                     ambientC = clSkyAmbient(sunEl, up) * skyK;
-                    float dark = clDarkness(sunEl);
+                    if (moonK > 0.0) {
+                        sunColC = moonOn(1.0, moonK);
+                        // …and a little of it from the moonlit cloud and air around.
+                        ambientC += sunColC * (0.16 * up * max(dot(p / r, u_moon.xyz), 0.0));
+                    }
                     if (u_city_lights > 0.5 && dark > 0.0) {
                         // The lamps under the column, spread by a mip bias:
                         // cloud diffuses a city into a glow.
-                        float lamp = clLampFraction(texture2D(u_night, normalToUV(nObj), ${CLOUD_LIGHT.cityMipBias.toFixed(1)}).r);
+                        float lampT = texture2D(u_night, normalToUV(nObj), ${CLOUD_LIGHT.cityMipBias.toFixed(1)}).r;
+                        float lamp = u_lamps_bm > 0.5 ? min(lampT * lampT * ${CLOUD_LIGHT.cityBM.toFixed(1)}, 1.0) : clLampFraction(lampT);
                         ambientC += clCityGlow(lamp, dark, up);
                     }
                 }
@@ -1376,6 +1395,8 @@ export function createVolumeUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_look:         { value: 1 },
         u_night:        { value: null },
         u_city_lights:  { value: 0 },
+        u_lamps_bm:     { value: 0 },
+        u_moon:         { value: new THREE.Vector4(1, 0, 0, 0) },   // js/moonlight.js
         u_px_angle:     { value: 0.003 },
         u_es_r:         { value: EARTH_SKY.R },
         u_air_march:    { value: 1 },

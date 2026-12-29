@@ -36,6 +36,7 @@ import { CLOUD_SHADOW } from './cloud-shadow.js';
 import { EARTH_SKY, EARTH_SKY_GLSL_STRETCHED } from './earth-sky.js';
 import { CLOUD_BASE_GLSL, CLOUD_UNDERSIDE_GLSL, DECK_SHELL_GLSL } from './weather-derived.js';
 import { CLOUD_LIGHT_GLSL } from './cloud-light.js';
+import { MOON_GLSL } from './moonlight.js';
 import { CLOUD_TONE_GLSL } from './cloud-tone.js';
 import { SAT_MOTION_GLSL, SAT_ADVECT_ALT_KM } from './cloud-motion.js';
 import { windGainAt } from './cloud-time.js';
@@ -418,6 +419,15 @@ ${EARTH_LIGHT_GLSL}
 // u_ovation_on the surface glow is the MEASURED-MODEL oval, not the Kp ring.
 uniform sampler2D u_ovation;
 uniform float u_ovation_on;
+${MOON_GLSL}
+// u_specular's g, b, a carry the measured colour of the sea (square root of reflectance) once u_sea_on.
+uniform float u_sea_on;
+// Black Marble lamps (js/night-lights.js): u_night raw and √-coded while u_lamps_bm; u_night_win is its
+// 500 m window. The window takes the terrain program's 16th and last sampler (the WebGL2 minimum).
+uniform float u_lamps_bm;
+uniform sampler2D u_night_win;
+uniform highp vec4 u_night_bounds;
+uniform float u_night_win_on;
 ${OVATION_DISPLAY_GLSL_EARTH}
 #endif
 
@@ -621,13 +631,15 @@ void main() {
     // (normalToUVMip) or the antimeridian draws one column of the
     // coarsest mip — a vertical line down the Pacific.
     vec2  vUvT   = normalToUVMip(N_sphere);
-    float water  = texture2D(u_specular, vUvT).r;
+    vec4  seaT   = texture2D(u_specular, vUvT);
+    float water  = seaT.r;
+    vec3  deep   = mix(EL_DEEP_OCEAN, seaT.gba * seaT.gba + EL_SEA_AIR, u_sea_on);
 #ifdef EARTH_TERRAIN_DEM
     // WorldCover's 10 m water where it knows the ground; the globe's mask everywhere else.
     if (u_wc_on > 0.5) water = wcAlphaWater(wcA, water);
 #endif
     vec3 albedo = texture2D(u_day, vUvT).rgb;
-    albedo = mix(albedo, EL_DEEP_OCEAN, EL_SEAFLOOR_FADE * water);
+    albedo = mix(albedo, deep, mix(EL_SEAFLOOR_FADE, 1.0, u_sea_on) * water);
     albedo = detailBlendDay(albedo, vUv);
 #ifdef EARTH_TERRAIN_DEM
     if (u_bathy_on > 0.5 && vBathy > 0.0) {
@@ -683,16 +695,38 @@ void main() {
     // flat, so both use the sphere normal.
     vec3  Hh   = normalize(L + V);
     float wind = sampleWeatherField(vUv).a * EL_MAX_WIND;
-    float spec = elGlint(dot(N_base, Hh), muV, max(muS, 0.0), dot(V, Hh), elCoxMunkVariance(wind));
-    base += beam * spec * water * block;
+    float s2   = elCoxMunkVariance(wind);
+    // Only near the glint: elsewhere the pattern would cost and show nothing.
+    if (u_sea_on * water > 0.02 && muS > 0.0 && dot(N_base, Hh) > 0.82) s2 = 0.003 + (s2 - 0.003) * elSeaRipple(N_sphere, length(fwidth(N_sphere)));
+    float spec = elGlint(dot(N_base, Hh), muV, max(muS, 0.0), dot(V, Hh), s2)
+               * mix(1.0, elGlintLift(dot(N_base, Hh), s2), u_sea_on);
+    base += beam * mix(vec3(1.0), EL_GLINT_TINT, u_sea_on) * spec * water * block;
     base += sky * water * (elFresnel(muV) - EL_F0);
 
     // Night: starlight + airglow on the ground, and the lamps — EMITTERS,
     // after the lighting, on after civil twilight.
     float dark  = elDarkness(muS);
-    float lamps = pow(elCityLights(texture2D(u_night, vUvT).r), EL_LAMP_GAMMA)
-                * EL_LAMP_GAIN * dark * u_city_lights;
-    base += EL_LAMP * lamps + albedo * EL_NIGHT_FLOOR * dark;
+    float nightT = texture2D(u_night, vUvT).r;
+    vec3  lamps;
+    if (u_lamps_bm > 0.5) {
+        if (u_night_win_on * dark > 0.0) {
+            vec2 uvN = insetUV(vUv, u_night_bounds);
+            float wN = insetWeight(uvN) * u_night_win_on;
+            if (wN > 0.001) nightT = mix(nightT, texture2D(u_night_win, uvN).r, wN);
+        }
+        lamps = elLampColour(nightT);
+    } else lamps = EL_LAMP * (pow(elCityLights(nightT), EL_LAMP_GAMMA) * EL_LAMP_GAIN);
+    base += lamps * (dark * u_city_lights) + albedo * EL_NIGHT_FLOOR * dark;
+
+    // The real Moon, on the ground (its relief shows) and in the sea.
+    if (u_moon.w * dark > 0.0) {
+        float muM = dot(N_base, u_moon.xyz);
+        if (muM > 0.0) {
+            vec3 Hm = normalize(u_moon.xyz + V);
+            base += albedo * moonOn(dot(N, u_moon.xyz), dark)
+                  + moonOn(1.0, dark) * (elGlint(dot(N_base, Hm), muV, muM, dot(V, Hm), s2) * elGlintLift(dot(N_base, Hm), s2) * water);
+        }
+    }
 
     // Aerial perspective: the view path dims the ground and adds the
     // sunlit air in front of it (haze to the limb, red twilight band).
@@ -751,8 +785,8 @@ void main() {
     // storm to keep that from coming back. The legacy branch below is shared
     // with five other pages and keeps its old, ungated glows.
     if (u_aurora_on > 0.5) {
-        if (u_xray > 0.25 && dayMixS > 0.4) {
-            float flash = (u_xray - 0.25) / 0.75 * dayMixS;
+        if (u_xray > 0.25 && dayMixS > 0.0) {
+            float flash = (u_xray - 0.25) / 0.75 * dayMixS * smoothstep(0.0, 0.8, dayMixS);   // eased in: cut off at 0.4 it drew a hard blue line along the sunrise
             base += vec3(0.3, 0.5, 1.0) * flash * 0.30 * 0.75;
         }
         if (u_dst_norm > 0.08) {
@@ -1048,6 +1082,7 @@ ${SAT_DETAIL_GLSL}
 // it (the other pages, ?cloudtone=legacy) the hand-picked palettes stand.
 precision highp float;
 ${CLOUD_LIGHT_GLSL}
+${MOON_GLSL}
 ${CLOUD_TONE_GLSL}
 ${SAT_MOTION_GLSL}
 uniform float u_exag;                // vertical exaggeration of the drawn stack
@@ -1273,6 +1308,7 @@ float stormStructure(vec2 uv) {
 //   thinCol / coreCol / shadeCol   deck palette
 //   dayMixD  OUT: this deck's day/night blend (the precip veil reuses low's)
 #ifdef CLOUD_TONE
+float g_moonMu = 0.0;                // the Moon's angle to this deck's (relief) top
 float g_seen = 0.0, g_obs = 0.0;     // the observed thickness, and how much of the deck it is
 vec3 toneDeck(float a, float hKm, float mu, float facet, float selfShD, float veilD, out float dayMixD) {
     dayMixD = smoothstep(-0.18, 0.20, mu);
@@ -1282,6 +1318,8 @@ vec3 toneDeck(float a, float hKm, float mu, float facet, float selfShD, float ve
     float gain  = mix(ctGain(ctFromAlpha(a)), ctGain(g_seen), g_obs);
     highp vec3 sun = clSunColour(hKm, mu, tanKm);
     vec3  c = clTopLight(hKm, mu, tanKm, facet, shade) * gain;
+    // The real Moon after dark (js/moonlight.js), as the march has it.
+    c += moonOn(clamp((g_moonMu + 0.12) / 1.12, 0.0, 1.0), clDarkness(mu)) * (0.90 * veilD * gain);
     // The air in front of it, as the march has it: nothing straight down, haze toward the limb.
     vec3  V = normalize(cameraPosition - vWorldPos);
     float muV = abs(dot(V, normalize(vWorldNormal))), cosT = -dot(V, u_sun_dir);
@@ -1795,6 +1833,7 @@ void main() {
 #ifdef CLOUD_TONE
     // Heights: the observed top where there is one, the deck's own otherwise.
     float hObs = max(satCthKm, 0.3), wObs = satCthKm > 0.0 ? g_obs : 0.0;
+    g_moonMu = dot(Nb, u_moon.xyz);
     vec3 colLow  = toneDeck(alphaLow,  mix(1.6, min(hObs, 4.0), wObs), NdotLf, mix(NdotLf, NdotLb, relLow),  selfSh * relLow,  veilLow, dayMixLow);
     vec3 colMid  = toneDeck(alphaMid,  mix(4.5, clamp(hObs, 2.0, 9.0), wObs), NdotLf, mix(NdotLf, NdotLb, relMid), selfSh * relMid, veilMid, dayMixMid);
     vec3 colHigh = toneDeck(alphaHigh, mix(9.5, max(hObs, 5.0), wObs), NdotLf, mix(NdotLf, NdotLb, relHigh), selfSh * relHigh, 1.0, dayMixHigh);
@@ -2436,6 +2475,13 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_kp:           { value: 0 },
         u_xray:         { value: 0 },
         u_city_lights:  { value: 1 },
+        // Measured sea colour, Black Marble lamps and the Moon (js/earth-sea-night.js): physical path only.
+        u_sea_on:       { value: 0 },
+        u_lamps_bm:     { value: 0 },
+        u_night_win:    { value: _blackTex() },
+        u_night_bounds: { value: new THREE.Vector4(0, 0, 1, 1) },
+        u_night_win_on: { value: 0 },
+        u_moon:         { value: new THREE.Vector4(1, 0, 0, 0) },
         u_aurora_on:    { value: 1 },
         u_weather_on:   { value: 0 },
         u_aurora_power: { value: 0 },
@@ -2517,6 +2563,7 @@ export function createCloudUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         // in-shader constants — and overridden per altitude by the split
         // shells via their own uniform entry.
         u_shell_lift:    { value: 0 },
+        u_moon:          { value: new THREE.Vector4(1, 0, 0, 0) },   // CLOUD_TONE pages; js/moonlight.js
         // DECAL_BEND shells only (see CLOUD_VERT): bend on/off and the
         // troposphere exaggeration the shell radius is drawn at.
         u_decal_under:  { value: 0 },

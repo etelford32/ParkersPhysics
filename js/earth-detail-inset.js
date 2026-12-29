@@ -333,7 +333,9 @@ export class EarthDetailInset {
         activateSpanDeg = 45,
         maxTilesAcross = 5,
         eventPrefix = 'earth-detail',
+        wanted = null,
     } = {}) {
+        this._wanted   = wanted;      // (footprint) => false: this window is not worth fetching now
         this._layer    = layer;
         this._events   = { update: `${eventPrefix}-inset`, clear: `${eventPrefix}-clear` };
         this._opts     = { activateSpanDeg, maxTilesAcross, maxLevel: layer.maxLevel };
@@ -357,7 +359,7 @@ export class EarthDetailInset {
 
     async _onFootprint(ev) {
         if (this._stopped) return;
-        const plan = planInset(ev.detail, this._opts);
+        const plan = this._wanted && !this._wanted(ev.detail) ? null : planInset(ev.detail, this._opts);
         if (!plan) {
             this._abort?.abort();
             this._wantKey = null;

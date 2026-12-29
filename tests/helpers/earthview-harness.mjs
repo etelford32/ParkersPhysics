@@ -107,6 +107,8 @@ export async function boot(page, query, { clouds = true, lights = false, gibs = 
         set('lyr-clouds', clouds);
         set('lyr-lights', lights);
     }, { quiet: QUIET, clouds, lights });
+    // A moonless night: what a gate measures must not depend on tonight's Moon (js/moonlight.js lights the ground by it).
+    await page.evaluate(() => window.__evSeaNight?.(undefined, { moon: { u: [1, 0, 0], level: 0 } }));
     if (quietSw) await plantSpaceWeather(page, { dst: 0, bz: 0, xray: 0 });
     return errors;
 }
