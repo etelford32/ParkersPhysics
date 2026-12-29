@@ -21,10 +21,9 @@ function mosaic() {
     const px = new Array(W * H * 4);
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
         const lat = 90 - (j + 0.5) / 2, lon = -180 + (i + 0.5) / 2, k = LON.findIndex((l) => Math.abs(lon - l) < 3 && Math.abs(lat) < 3);
-        // A fifth patch: one even sheet whose top goes from a little colder than the air at the ground to a little
-        // warmer (no weather grid is loaded here, so the ground reads −60 °C: byte 211).
-        const ramp = Math.abs(lon + 139) < 3 && Math.abs(lat) < 3;
-        px.splice((j * W + i) * 4, 4, ...(ramp ? [Math.round(255 * toneCode(0.5)), 0, Math.round(211 + 6 * (lon + 139)), 255] : k < 0 ? [0, 0, 0, 255] : [Math.round(255 * toneCode(PATCH[k])), 0, 70, 255]));
+        // A fifth patch: one even sheet whose top runs from as warm as this warm sea to 20 K colder.
+        const ramp = Math.abs(lon + 150) < 3 && Math.abs(lat - 12) < 3;
+        px.splice((j * W + i) * 4, 4, ...(ramp ? [Math.round(255 * toneCode(0.5)), 0, Math.round(24 + 7 * (lon + 150)), 255] : k < 0 ? [0, 0, 0, 255] : [Math.round(255 * toneCode(PATCH[k])), 0, 70, 255]));
     }
     return px;
 }
@@ -93,9 +92,13 @@ for (const [kind, query] of [['flat', '?verdict=0&volumetric=0'], ['3-D', '?verd
         expect(now[2], 'an ordinary deck is not').toBeLessThan(215);
 
         // One sheet, one brightness, though its top crosses the temperature of the ground. Read as '0 km' there, the
-        // height jumped to 2 km beside neighbours squashed flat: with that rule back this measured 0.27.
+        // height jumped to 2 km beside neighbours squashed flat: with that rule back this measured 0.52.
         const [, , , w0, h0] = at(0, 0), sheet = [];
-        for (let l = -141; l <= -137; l += 0.25) { let q = 0; for (const y of [-8, -4, 0, 4, 8]) { const p = at(column(l, w0, h0), h0 / 2 + y); q += Math.min(p[0], p[1], p[2]) / 5; } sheet.push(q); }
+        for (let l = -2; l <= 2; l += 0.25) {
+            let q = 0; const a = (l * Math.PI) / 180, b = (12 * Math.PI) / 180, k = h0 / 2 / Math.tan((15 * Math.PI) / 180) / (2.4 - Math.cos(b) * Math.cos(a));
+            for (const y of [-8, -4, 0, 4, 8]) { const p = at(w0 / 2 + k * Math.cos(b) * Math.sin(a), h0 / 2 - k * Math.sin(b) + y); q += Math.min(p[0], p[1], p[2]) / 5; }
+            sheet.push(q);
+        }
         const mid = [...sheet].sort((a, b) => a - b)[sheet.length >> 1];
         console.log(`MEASURE ${kind} sheet ${sheet.map((v) => v.toFixed(0)).join(' ')} darkest/middle ${(Math.min(...sheet) / mid).toFixed(2)}`);
         expect(Math.min(...sheet) / mid, 'no dark line across an even sheet').toBeGreaterThan(0.8);

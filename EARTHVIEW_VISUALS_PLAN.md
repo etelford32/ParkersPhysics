@@ -171,9 +171,9 @@ Detail: `CLOUD_WIND_DEPTH_PLAN.md` §6.5–7.
 
 | | Before | Now |
 |---|---|---|
-| Brown share of the rim | 43–96 % | 0 % |
+| Brown share of the rim | 43–99 % | 0 % |
 | Outline's wander from a smooth curve, 250–400 km up | 2–6 pixels | 0.3 |
-| The same from 800–3,000 km | 0.7–1.1 pixels | 0.3 |
+| The same from 800–3,000 km | 0.4–1.2 pixels | 0.3 |
 | The same from 12,000 km and more (a quartic no longer fits a whole circle, so this is a ceiling) | 0.7–0.9 | 0.7 |
 
 ![Before and now, from 400 km and as the page opens](docs/earthview-visuals/after-step-3-2026-12-29.jpg)
