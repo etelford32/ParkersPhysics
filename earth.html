@@ -7730,7 +7730,7 @@ function _paintAuroraForecast() {
         chips.push(
             `<span title="+${h}h: N≈${n} GW · S≈${f.south_gw != null ? Math.round(f.south_gw) : '—'} GW"
                    style="padding:2px 6px;border-radius:4px;background:${bg};color:${fg};font-variant-numeric:tabular-nums;">
-                +${h}h ${n}<small style="opacity:.65;">GW</small>
+                +${h}h ${n}<small style="color:var(--c-text-muted);">GW</small>
              </span>`
         );
     }
