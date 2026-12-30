@@ -82,7 +82,7 @@ output gives 27 and 12.
 
 **Bardeen et al. 2017**, *On transient climate change at the Cretaceous−Paleogene boundary due to atmospheric soot injections*, PNAS 114, doi 10.1073/pnas.1708980114, was read on 2026-12-30 (PMC5594694; two days earlier the site had
 served a check page). It gives: 15,000 Tg of fine soot (and 750, 1,500, 5,000 and 35,000 Tg), −16 °C, 28 on land, 11 in the ocean, sunlight under 1 % for nearly two years; soot put in near the tropopause and lifted to as much as 90 km; more than 200 °C of
-warming at 45–60 km; ozone down to 20 % and an ultraviolet index about three times normal from the sixth year. Its two evidence rows are now `true`; the fine dust's mass (2 × 10¹⁸ g) is `'quoted'` from Morgan et al. 2022.
+warming at 45–60 km; ozone down to 20 % and an ultraviolet index about three times normal from the sixth year. Its two evidence rows are now `true`; the fine dust's mass (2 × 10¹⁸ g) is `true`, read in Toon, Bardeen & Garcia 2016 (ACP 16, 13185, doi 10.5194/acp-16-13185-2016), which calls it an upper limit with a lower limit of zero; the same paper puts the dust and most of the sulfur in at about 70 km and lets them sink below 50.
 
 ## Read from the source: the crater's opening and collapse (2026-12-27)
 

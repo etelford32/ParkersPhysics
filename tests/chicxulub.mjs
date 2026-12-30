@@ -859,7 +859,7 @@ section('17. the atmosphere (atmosphere.js)');
     ok(Math.abs(wrong - AT.ejectaAboveSpeed(tl.transientRadiusKm, AT.speedToReach(AT.SPACE_M))) > 0.05, 'control: a mass law ∝ x (not x³) misses the count');
     ok(near(AT.speedToReach(AT.SPACE_M) ** 2 * 0.5 / (2 * M.G0), AT.SPACE_M, 1e-6), 'the 45° speed to reach 100 km is the vacuum apex identity');
     // 4. the dust
-    ok(O.VOLATILES.fineDustTg.verified === 'quoted' && O.VOLATILES.fineDustTg.readIn === 'morgan2022' && /abstract/i.test(O.VOLATILES.fineDustTg.note) && AT.DUST.massKg === O.VOLATILES.fineDustTg.value * 1e9, 'the dust mass is the one a review quotes for both teams\' runs, and the abstract with the same mass is called an abstract');
+    ok(O.VOLATILES.fineDustTg.verified === true && O.VOLATILES.fineDustTg.readIn === 'toon2016' && /upper limit/.test(O.VOLATILES.fineDustTg.says) && /abstract/i.test(O.VOLATILES.fineDustTg.note) && AT.DUST.massKg === O.VOLATILES.fineDustTg.value * 1e9, 'the dust mass is the upper limit of the paper that set it, said as one, and the abstract with the same mass is called an abstract');
     const r1 = 0.5e-6;
     ok(rel(AT.fallTime(r1, 40e3, 15e3), AT.fallTimeNumeric(r1, 40e3, 15e3)) < 1e-5, 'fall time by quadrature = an RK4 fall');
     const cont = AT.fallTime(r1, 40e3, 15e3, { slip: false }), stokes = 25e3 * 9 * AT.AIR.viscosity / (2 * AT.DUST.density * M.G0 * r1 * r1);

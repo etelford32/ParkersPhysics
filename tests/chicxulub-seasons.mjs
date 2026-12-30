@@ -80,7 +80,8 @@ section('4. the same places, three times');
 
 section('5. up out of it (ascent.js hazeAt)');
 {
-    ok(A.HAZE.soot.verified === true && O.PAPERS[A.HAZE.soot.readIn] && !A.HAZE.sulfur.verified && !A.HAZE.dust.verified, 'the height of the soot is read in a paper; the other two are marked as assumed');
+    ok(A.HAZE.soot.verified === true && O.PAPERS[A.HAZE.soot.readIn] && ['sulfur', 'dust'].every((k) => A.HAZE[k].verified === false && O.PAPERS[A.HAZE[k].start.readIn]), 'the height of the soot is read in a paper; of the other two only where they began is, and how they sank is marked as assumed');
+    ok(['sulfur', 'dust'].every((k) => A.HAZE[k].topKm[0][1] === A.HAZE[k].start.soonBelowKm && A.HAZE[k].start.km > A.HAZE[k].start.soonBelowKm && A.HAZE[k].baseKm === A.HAZE.soot.baseKm), 'put in at 70 km, drawn from below 50 down, on the same floor as the soot: the top of the weather');
     ok(A.HAZE.soot.topKm[0][1] === 90 && A.HAZE.soot.topKm[1][1] === 48 && A.HAZE.soot.baseKm === 15, 'lifted to 90 km, below 48 km by the third year, from about 15 km');
     for (const k of KEYS) {
         const w = AF.WINTERS[k], hz = [0.05, 0.4, 0.9, 1.3, 3, 5].map((y) => A.hazeAt(w, y)).filter(Boolean);

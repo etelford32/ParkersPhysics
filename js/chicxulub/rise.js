@@ -143,7 +143,7 @@ export function createRise({ stage, ground, canvas, now, hold, onChange, onStart
         if (h > 0.5) out.push(['Air below you', h > 45 ? 'more than 99 %' : `${Math.round(100 * A.airBelow(h))} % of it`]);
         if (h > 60) out.push(['In sight', `${share(A.planetInSight(h))} of the planet`]);
         if (S.haze) out.push(['Sunlight up here', `${h >= S.haze.topKm ? 'all of it' : (() => { const q = A.hazeLight(S.haze, h); return q < 0.001 ? 'less than 0.1 %' : `${q < 0.095 ? (100 * q).toFixed(1) : Math.round(100 * q)} % of it`; })()}`]);
-        if (S.haze) out.push(['The haze', `from ${W.round2(S.haze.baseKm)} to ${W.round2(S.haze.topKm)} km up${S.haze.key === 'soot' ? '' : ' (assumed)'}`]);
+        if (S.haze) out.push(['The haze', `from ${W.round2(S.haze.baseKm)} to ${W.round2(S.haze.topKm)} km up${S.haze.key === 'soot' ? '' : ' (how fast it sank is assumed)'}`]);
         if (t > 0 && f.dark > 0.005) out.push(['Rock in flight', `hides the Sun from ${share(f.dark)} of the day side`]);
         if (t > 0 && f.hot > 0.002) out.push(['Burning sky', `over ${share(f.hot)} of the planet`]);
         return out;

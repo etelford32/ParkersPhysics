@@ -23,8 +23,10 @@
  *  7. THE HAZE OF THE YEARS AFTER (`HAZE`, `hazeAt`): from day two the way up leads through what hides the Sun, out into full light. The published
  *     runs this page is told by give only what reaches the ground. How high the SOOT stood is read in Bardeen et al. 2017 (the same team's
  *     paper on their soot runs): put in near the tropopause, about 15 km up, heated by the Sun and lifted to as much as 90 km; the air at 45–60 km
- *     more than 200 °C warmer; three years on the warmest air is below 1 hPa (48 km), and it goes on sinking. The heights of the sulfur's and
- *     the dust's layers are ASSUMED. The light at a height inside the layer is a straight line in its logarithm between the ground's and the Sun's.
+ *     more than 200 °C warmer; three years on the warmest air is below 1 hPa (48 km), and it goes on sinking. Where the
+ *     SULFUR and the DUST began is read in Toon et al. 2016, the same team's paper on what to put into such runs: most of the sulfur and all of the
+ *     dust come back with the hot debris near 70 km (`start`), and may soon have sunk below 50 km, because the air above holds less mass than
+ *     the debris had; the rest is mixed above the tropopause. So the tops start at 50. How fast they came down after that is ASSUMED. The light at a height inside the layer is a straight line in its logarithm between the ground's and the Sun's.
  *
  * DISPLAY, not physics (`CLIMB`, `verified: false`): how long the climb takes, the lens, the tilt, where the hand-over is. And
  * there is nothing between a landscape of a few km and a map with one height every 111 km: what is drawn there is invented
@@ -292,8 +294,8 @@ export function milestones(wit, t, { at, top }) {
 // ── the haze of the years after ─────────────────────────────────────────────
 export const HAZE = Object.freeze({
     soot: Object.freeze({ baseKm: 15, topKm: Object.freeze([[0, 90], [3, 48], [4.5, 45], [7, 25]]), dense: 1, hotKm: 52, hotUntilYr: 3, verified: true, readIn: 'bardeen2017' }),
-    sulfur: Object.freeze({ baseKm: 16, topKm: Object.freeze([[0, 32], [6, 24]]), dense: 4, verified: false }),
-    dust: Object.freeze({ baseKm: 12, topKm: Object.freeze([[0, 45], [2, 25]]), dense: 1.4, verified: false }),
+    sulfur: Object.freeze({ baseKm: 15, topKm: Object.freeze([[0, 50], [6, 24]]), dense: 4, verified: false, start: Object.freeze({ km: 70, halfKm: 6.6, soonBelowKm: 50, readIn: 'toon2016' }) }),
+    dust: Object.freeze({ baseKm: 15, topKm: Object.freeze([[0, 50], [2, 25]]), dense: 1.4, verified: false, start: Object.freeze({ km: 70, halfKm: 6.6, soonBelowKm: 50, readIn: 'toon2016' }) }),
     maxTau: 9, goneAt: 0.985,
     clearKm: Object.freeze([2500, 9000]),        // display: from this far out the haze is taken away, so that the ground can be seen
 });
@@ -319,9 +321,9 @@ export function milestonesAfter(wit, { top, haze, month, snow = 0, dead = 0 }) {
     if (haze) {
         add('air', 11000, 'airliners', 'Still under it', `Airliners fly at about this height, with ${Math.round(100 * airBelow(11))} % of the air below them. Here they would fly in the dark as well: ${lightWords(haze.light)} of the sunlight comes this far down.`.replace('in the dark as well', haze.light < 0.02 ? 'in the dark as well' : 'under a dull sky as well'), 'published run');
         add('haze', haze.baseKm * 1000, `into the ${haze.key === 'sulfur' ? 'haze' : what}`, `Into the ${what}`, haze.key === 'soot' ? `The fires' soot was put into the air at about this height, and the Sun lifted it: soot soaks up sunlight, grows warm, and carries the air up with it. From here on, every kilometre up is brighter.`
-            : haze.key === 'sulfur' ? 'Fine drops of sulfuric acid hang here, above the clouds, where no rain washes them out. They throw the sunlight back to space. How high they stood is assumed.' : 'Rock dust, ground finer than flour, hangs here above the weather. How high it stood is assumed.', haze.key === 'soot' ? 'published: Bardeen et al. 2017' : 'assumed height');
+            : haze.key === 'sulfur' ? 'Fine drops of sulfuric acid hang here, above the clouds, where no rain washes them out. They throw the sunlight back to space. Most of the sulfur came back to Earth with the hot debris, was stopped about 70 km up, and probably soon sank below 50 km.' : 'Dust far finer than flour, condensed from vaporised rock, hangs here above the weather. It came back to Earth with the hot debris, was stopped about 70 km up, and probably soon sank below 50 km.', haze.key === 'soot' ? 'published: Bardeen et al. 2017' : 'published start: Toon et al. 2016; how it sank is assumed');
         if (haze.hotKm && haze.hotKm < haze.topKm - 4) add('hot', haze.hotKm * 1000, 'hot air', 'The air here is 200 °C warmer than it was', 'The sunlight that never reached the ground ended here, in the soot. While the land below froze, the air between 45 and 60 km up was more than 200 °C warmer than before the impact.', 'published: Bardeen et al. 2017');
-        add('out', haze.topKm * 1000, 'sunlight', 'Out into the sunlight', `Above you is a black sky and the Sun at full strength, as on any day before. Below you the top of the ${what} goes on to the horizon, and all round the planet.`, haze.key === 'soot' ? 'published: lifted to 90 km at most, then sinking; the look is drawn' : 'assumed height; the look is drawn');
+        add('out', haze.topKm * 1000, 'sunlight', 'Out into the sunlight', `Above you is a black sky and the Sun at full strength, as on any day before. Below you the top of the ${what} goes on to the horizon, and all round the planet.`, haze.key === 'soot' ? 'published: lifted to 90 km at most, then sinking; the look is drawn' : 'published: below 50 km at the start (Toon et al. 2016); how fast it sank is assumed; the look is drawn');
     } else add('air', 11000, 'airliners', `${Math.round(100 * airBelow(11))} % of the air is below you`, `Airliners fly at about this height. The horizon is ${km(horizonKm(11))} km away and starts to show its curve. The sky is clear again.`, 'computed');
     if (!haze || Math.abs(haze.topKm - 100) > 4) add('space', 100000, 'space', 'The edge of space', `By convention space begins here, 100 km up. ${(100 * planetInSight(100)).toFixed(1)} % of the planet is in sight.`, null);
     if (haze) add('left', HAZE.clearKm[0] * 1000, 'ground shown', `The ${what} is taken away`, `From here up the page leaves the ${what} out. With it there would be nothing to see but a pale ball; without it you see where the ground is frozen at this moment, drawn as if the Sun still reached it.`, 'display');

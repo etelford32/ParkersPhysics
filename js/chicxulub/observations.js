@@ -46,6 +46,7 @@ export const PAPERS = Object.freeze({
     tabor2019: row({ cite: 'Tabor et al. 2019, the soot run\'s output (PANGAEA)', url: 'https://doi.org/10.1594/PANGAEA.909529' }),
     morgan2022: row({ cite: 'Morgan et al. 2022, Nat. Rev. Earth Environ. 3, 338 (accepted copy)', url: 'https://doi.org/10.1038/s43017-022-00283-y' }),
     rodiouchkina2025: row({ cite: 'Rodiouchkina et al. 2025, Nat. Commun. 16', url: 'https://doi.org/10.1038/s41467-024-55145-6' }),
+    toon2016: row({ cite: 'Toon, Bardeen & Garcia 2016, Atmos. Chem. Phys. 16', url: 'https://doi.org/10.5194/acp-16-13185-2016' }),
     wilf2023: row({ cite: 'Wilf et al. 2023, Cambridge Prisms: Extinction 1', url: 'https://doi.org/10.1017/ext.2023.13' }),
 });
 
@@ -298,9 +299,9 @@ export const VOLATILES = Object.freeze({
     sootLowTg: row({ lo: 500, hi: 2600, kind: 'inferred', source: 'Kaiho et al. 2016 Scientific Reports (black carbon in the stratosphere, from molecules in the boundary clay)',
         verified: true, readIn: 'kaiho2016', says: 'three cases: 500, 1500 and 2600 Tg of black carbon',
         note: 'Six to thirty times less than the figure above. How much soot reached the stratosphere is not settled.' }),
-    fineDustTg: row({ value: 2e6, kind: 'inferred', source: 'The fine dust given to the climate models of Tabor et al. 2020 and Senel et al. 2021',
-        verified: 'quoted', readIn: 'morgan2022', says: 'the same total dust mass, 2 × 10¹⁸ g, gave two different winters: in one model the grains coagulated and fell out after a few months',
-        note: 'The 2023 paper on the micrometre-sized silicate dust (Senel et al., Nature Geoscience) was not read; its group\'s EGU 2024 ABSTRACT has the same mass.' }),
+    fineDustTg: row({ value: 2e6, kind: 'inferred', source: 'Toon, Bardeen & Garcia 2016 ACP: the most rock vapour that can have condensed to fine dust; climate models have used it since',
+        verified: true, readIn: 'toon2016', says: '2 × 10¹⁸ g is an upper limit; the lower limit is zero',
+        note: 'Two teams gave their models this mass and got two different winters: in one the grains clumped and fell out after a few months (Morgan et al. 2022). The 2023 paper on the micrometre-sized silicate dust (Senel et al., Nature Geoscience) was not read; its group\'s EGU 2024 ABSTRACT has the same mass.' }),
 });
 
 export const CLIMATE_TARGETS = Object.freeze([
