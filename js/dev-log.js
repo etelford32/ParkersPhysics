@@ -143,6 +143,28 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-real-planet', date: '2026-12-30', pr: null,
+      title: 'EarthView: the clouds, sea, night and weather a satellite would see', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'EarthView now draws the low cloud it had been missing, in true greys, with a clean blue horizon, real stars, moonlit nights and a sharper ground when you zoom in. The weather layers are redrawn on top.',
+      highlights: [
+          'Low cloud was missing: off Peru the page drew 2 % cloud where NASA’s mask had 64 %. By day it now adds visible-light pictures, and at night over the sea it compares infrared with the real sea temperature.',
+          'Africa, Europe and the Indian Ocean use NOAA’s hourly picture. The tooltip gives each region’s source and age.',
+          'City lights go down to single towns, clouds and sea are lit by the Moon at its real place and phase, and the stars are the real ones.',
+          'Pressure lines carry their numbers, wind streaks stay evenly spread at every zoom, and forecast rain and satellite rain share one scale. They draw from our own forecast at about 28 km detail once a run is stored in the new form, and from the coarser one until then.',
+          'The aurora has height. NOAA’s map sets where it is and how strong; its folds, the ripple on the sea and the finest cloud lumps are invented.',
+      ],
+      links: [{ href: 'earth.html' }] },
+    { id: 'earthview-one-menu', date: '2026-12-28', pr: 1138,
+      title: 'EarthView: opens on a planet, with one menu', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'EarthView now opens on a quiet, slowly turning Earth with everything folded away. The forecast card and the layers panel are one menu, and clouds are drawn in 3-D on ordinary computers.',
+      highlights: [
+          'One menu with Forecast and Map tabs and one search box for places and layers. Ninety-four switches became 16 controls, and no layer was dropped.',
+          'Clouds were wrong over much of the world: every infrared request asked NASA for a layer name that does not exist. They now show what the satellites saw.',
+          'The 3-D clouds never switched on for a 60 Hz screen. They do now, and step back if the computer cannot keep up. Phones keep the flat clouds.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'chicxulub-climb', date: '2026-12-28', pr: null,
       title: 'Chicxulub: rise from the ground to orbit in one move', kind: 'layer',
       section: 'earth-orbit', icon: 'volcano',

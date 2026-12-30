@@ -11,12 +11,32 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Mon, 28 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 30 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>EarthView: the clouds, sea, night and weather a satellite would see</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-real-planet</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-real-planet</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;EarthView now draws the low cloud it had been missing, in true greys, with a clean blue horizon, real stars, moonlit nights and a sharper ground when you zoom in. The weather layers are redrawn on top.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Low cloud was missing: off Peru the page drew 2 % cloud where NASA’s mask had 64 %. By day it now adds visible-light pictures, and at night over the sea it compares infrared with the real sea temperature.&lt;/li&gt;&lt;li&gt;Africa, Europe and the Indian Ocean use NOAA’s hourly picture. The tooltip gives each region’s source and age.&lt;/li&gt;&lt;li&gt;City lights go down to single towns, clouds and sea are lit by the Moon at its real place and phase, and the stars are the real ones.&lt;/li&gt;&lt;li&gt;Pressure lines carry their numbers, wind streaks stay evenly spread at every zoom, and forecast rain and satellite rain share one scale. They draw from our own forecast at about 28 km detail once a run is stored in the new form, and from the coarser one until then.&lt;/li&gt;&lt;li&gt;The aurora has height. NOAA’s map sets where it is and how strong; its folds, the ripple on the sea and the finest cloud lumps are invented.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>EarthView: opens on a planet, with one menu</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-one-menu</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-one-menu</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;EarthView now opens on a quiet, slowly turning Earth with everything folded away. The forecast card and the layers panel are one menu, and clouds are drawn in 3-D on ordinary computers.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;One menu with Forecast and Map tabs and one search box for places and layers. Ninety-four switches became 16 controls, and no layer was dropped.&lt;/li&gt;&lt;li&gt;Clouds were wrong over much of the world: every infrared request asked NASA for a layer name that does not exist. They now show what the satellites saw.&lt;/li&gt;&lt;li&gt;The 3-D clouds never switched on for a 60 Hz screen. They do now, and step back if the computer cannot keep up. Phones keep the flat clouds.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Chicxulub: rise from the ground to orbit in one move</title>
@@ -496,26 +516,6 @@
       <category>Correctness fix</category>
       <category>Earth</category>
       <description>&lt;p&gt;Zooming in on EarthView could turn sunlit ground black. EarthView now takes its close-up imagery from VIIRS on NOAA-20, asks for yesterday&amp;#39;s complete day, and shows the base map wherever a picture is still missing.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The old close-up imagery came from a satellite whose daily pictures stop on 2 November 2026, and it was asked for the current day, which is never fully imaged; the missing areas arrived as black pixels drawn at full strength.&lt;/li&gt;&lt;li&gt;Close up, the ground was also covered in dark blocky streaks. They came from a shaded-relief picture being used as if it were a height map; it is switched off, and EarthView&amp;#39;s own elevation data carries the relief.&lt;/li&gt;&lt;li&gt;The location readout now says which day the close-up imagery is from and how much of your view it covers.&lt;/li&gt;&lt;li&gt;The camera now comes down to about 25 km above the ground. A leftover limit had been stopping it at about 45 km.&lt;/li&gt;&lt;li&gt;Dragging the globe while zoomed all the way in no longer throws you out to 2,200 km. The end of a drag was being read as a click on the nearest city.&lt;/li&gt;&lt;li&gt;Rivers are now drawn at a modelled width in real metres (about 19 m for a river draining 1,000 km²) instead of a fixed number of pixels, so zoomed out they no longer cover the map in thick blue lines.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Physics you can check: a new homepage line and a public validation record</title>
-      <link>https://parkersphysics.com/recent-development.html#physics-you-can-check</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#physics-you-can-check</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Research</category>
-      <description>&lt;p&gt;Parkers Physics now says what it can actually prove. A new page collects what the simulations are checked against, the numbers, and a link to the test that pins each one, including the places where we are still behind.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Orbits measured against JPL&amp;#39;s DE440 ephemeris (the Moon 0.1 m off after 30 days), satellite positions against Vallado&amp;#39;s published SGP4 test set (worst row 0.2 mm), and plate reconstructions against pyGPlates.&lt;/li&gt;&lt;li&gt;A separate section lists where we are behind: the forecast at geostationary orbit loses to persistence, and the ring-current forecast falls behind past 6 hours. Coefficients written from memory are flagged as unchecked.&lt;/li&gt;&lt;li&gt;Nothing on the page is typed by hand. A script runs the 23 tests behind it, reads each number from the test&amp;#39;s own output or the data file it checks, and refuses to build if a number cannot be found. A failing test shows as failing and its number is withheld.&lt;/li&gt;&lt;li&gt;Three charts drawn from the same data: the Moon&amp;#39;s error falling as each force is added, rain skill against days ahead beside a control that uses no forecast, and the ring-current forecast&amp;#39;s skill with its 95 % intervals.&lt;/li&gt;&lt;li&gt;Where a verdict follows from the numbers it is computed. If a simpler model stops beating ours on CME arrivals, that row leaves &amp;quot;behind&amp;quot; by itself.&lt;/li&gt;&lt;li&gt;The homepage headline is now &amp;quot;Physics you can check.&amp;quot; It runs as a test against the previous line, so we can see whether the new one costs clicks.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/validation.html&quot;&gt;Open Validation record&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open Homepage&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the continents of 66 million years ago on the planet</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-continents-66ma</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-continents-66ma</guid>
-      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Zoom out on the Chicxulub stage and the planet now shows where the plate model puts the continents at the moment of impact, with today&amp;#39;s coastlines carried back on their plates. India sits far south of Asia, and the Deccan Traps marker lands on it. The shapes are continental crust, much of it under shallow sea then.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Rotating the plates keeps the continents&amp;#39; total area exactly, and a test checks it.&lt;/li&gt;&lt;li&gt;Switch the continents off with the new Show continents button.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>
