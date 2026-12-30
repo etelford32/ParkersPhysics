@@ -2,7 +2,7 @@
 
 *Written 2026-12-28, from a survey of the live page over that day's satellite data.*
 
-**Built so far:** Steps 0.1, 0.2 and 1 to 5 (2026-12-28 and 29). 0.3 still needs a real graphics card. Results in §3; §1 and §2
+**Built so far:** Steps 0.1, 0.2 and 1 to 7 (2026-12-28 to 30). 0.3 still needs a real graphics card. Results in §3; §1 and §2
 describe the page as it was before them.
 
 This file says **what looks wrong now, why, and in what order to fix it**. The engineering detail of
@@ -335,7 +335,25 @@ Terrain and ground imagery are in `EARTHVIEW_TERRAIN_ZOOM_PLAN.md`.
 | 6.4 | **Rain** as its own colour layer: the forecast, with NASA's half-hourly satellite rain beside it. That was 6 hours old today, so it is a check on the past, not "now" |
 | 6.5 | **Aurora** drawn as curtains with height, using the homepage's version (dial-in plan §8) |
 
-### Step 7 — a frame that suits the picture (about a week, can run beside any step)
+### Step 7 — a frame that suits the picture — BUILT 2026-12-30
+
+- **Readable over anything (7.1).** The cells still have no plate. They now turn down what is behind them to a fifth
+  (`--ev-dim`), so black sky stays exactly black and only bright cloud is darkened. Judged harder than planned: the globe is
+  painted pure white and every run of text is scored against its real pixels, in both site themes and on a phone, on a planted
+  bad space-weather day (`tests/earth-readable.spec.js`). Before: 28 of about 530 labels were under 4.5 : 1, the worst 1.7,
+  and with the turning-down off more than half fail. Now none. The test also found the feed warning in white on orange (2.4),
+  and the privacy notice's "Reject" and "Accept" white on white in EarthView's light theme.
+- **One menu (7.2).** Storm Watch, Space Weather and Weather Analysis are its tabs Storms, Space and Data. A tab gets a dot
+  while a hurricane-strength storm is out there or Kp is 5 or more.
+- **Phones (7.3).** Under the site bar the screen is the planet. The strip above it went (the Space tab has the numbers), the
+  toolbar's five buttons are the menu's five tabs, and a sheet leaves the top third free with the planet moved up into it.
+- **Opening shot (7.4).** The camera stands 64° round from the point under the Sun (it was 40°), on the evening or morning
+  side, whichever is nearer the reader. About 70 % of the disc is lit.
+- **Also:** the stage ended 32 px below the fold on every desktop and now ends on it, and a second copy of the space-weather
+  numbers that this would have uncovered is not shown.
+- **Not checked:** a real phone, and what the blur and shade cost on a real graphics card.
+
+![The new frame](docs/earthview-visuals/after-step-7-2026-12-30.jpg)
 
 | | Do |
 |---|---|
@@ -344,7 +362,7 @@ Terrain and ground imagery are in `EARTHVIEW_TERRAIN_ZOOM_PLAN.md`.
 | 7.3 | **Phones**: planet first. Today the site bar, the space-weather strip and the clock stand above it |
 | 7.4 | **Opening shot**: arrive with the day–night line in view instead of a full flat disc |
 
-**Done when:** every label has a contrast of at least 4.5 over the brightest cloud in the survey views.
+**Done when:** every label has a contrast of at least 4.5 over the brightest cloud in the survey views. *Met, over pure white.*
 
 ## 4. Order
 
@@ -379,7 +397,8 @@ About two to three months of steady work in all, on the guesses above. Each step
 1. **Realism or drama?** Recommended: true tones from space, the stronger 3-D relief as you get close.
 2. **Freshness or completeness?** NOAA's composite is up to about 100 minutes old over Africa and
    Europe. Recommended: use it, and print the age.
-3. **Opening shot**: full sunlit disc, as now, or the day–night line (7.4)?
+3. **Opening shot**: full sunlit disc, or the day–night line (7.4)? Built with the line; one number in
+   `js/earth-opening.js` changes it.
 
 ## 8. How the survey was made
 

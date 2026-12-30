@@ -77,4 +77,12 @@ for (const k of ['pl-blue', 'pl-blue-deep', 'pl-blue-bright', 'pl-btn']) {
     assert.ok(h >= 200 && h <= 225, `--${k} hue ${h.toFixed(0)}° is not blue`);
     n++;
 }
+// The cookie notice repeats the palette as fallbacks, for a light page that does not load
+// theme-light.css (EarthView: its Reject and Accept were white on white). They must be the palette.
+{
+    const cc = readFileSync(new URL('../js/cookie-consent.js', import.meta.url), 'utf8');
+    const used = [...cc.matchAll(/var\(--(pl-[a-z0-9-]+)(?:,\s*([^)]+))?\)/g)];
+    assert.ok(used.length > 20);
+    for (const [all, k, v] of used) { assert.equal(v, tok[k], all); n++; }
+}
 console.log(`theme-palette: ${n} contrast/hue checks passed`);

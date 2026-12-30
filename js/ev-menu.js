@@ -1,6 +1,7 @@
 /**
- * ev-menu.js — EarthView's one menu: the forecast for a place and the layers
- * on the globe (owner layout, 2026-12-27).
+ * ev-menu.js — EarthView's one menu: the forecast for a place, the layers on
+ * the globe, storms, space weather and the data behind it (owner layout,
+ * 2026-12-27; the last three were panels of their own until 2026-12-30).
  *
  * It computes nothing and owns no layer. Which switch lives where is
  * js/ev-menu-model.js; every checkbox in earth.html keeps the id and listeners
@@ -27,6 +28,7 @@ const TAB_KEY = 'ev-menu-tab';
  * @param {(id:string) => void} o.goRegion
  */
 export function mountEvMenu({ panel, forecast = true, cities = [], regions = [], savedPlaces = () => [], goPlace, goRegion }) {
+    const api = {};
     const box = Object.fromEntries(ALL_IDS.map((id) => [id, $(id)]));
     const isOn = (id) => !!box[id]?.checked;
     const nameOf = (id) => (panel.querySelector(`label[for="${id}"]`) ?? box[id]?.closest('label'))?.textContent.trim() ?? id;
@@ -53,23 +55,28 @@ export function mountEvMenu({ panel, forecast = true, cities = [], regions = [],
     publishEdge();
 
     // ── Tabs ────────────────────────────────────────────────────────────────
-    const tabs = [...panel.querySelectorAll('#evm-tabs [data-tab]')];
+    const tabs = [...panel.querySelectorAll('#evm-tabs [data-tab]')], body = panel.querySelector('.panel-body');
     let tab = 'forecast';
+    const names = tabs.map((t) => t.dataset.tab);
     const showTab = (name, remember = true) => {
-        tab = name === 'map' ? 'map' : 'forecast';
+        const was = tab;
+        tab = names.includes(name) ? name : 'forecast';
+        panel.dataset.tab = tab;
         for (const t of tabs) {
             const on = t.dataset.tab === tab;
             t.setAttribute('aria-selected', String(on));
             t.tabIndex = on ? 0 : -1;
             $(t.getAttribute('aria-controls')).hidden = !on;
         }
+        if (tab !== was) body.scrollTop = 0;
         if (remember) try { localStorage.setItem(TAB_KEY, tab); } catch { /* this visit only */ }
+        api.onTab?.(tab);
     };
     for (const t of tabs) t.addEventListener('click', () => showTab(t.dataset.tab));
     $('evm-tabs').addEventListener('keydown', (e) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault();
-        showTab(tab === 'map' ? 'forecast' : 'map');
+        showTab(names[(names.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : names.length - 1)) % names.length]);
         tabs.find((t) => t.dataset.tab === tab).focus();
     });
     let stored = null;
@@ -169,6 +176,9 @@ export function mountEvMenu({ panel, forecast = true, cities = [], regions = [],
                      where: f ? 'Colour' : g ? (g.main === id ? 'Map' : `in ${g.name}`) : $('evm-tools').contains(box[id]) ? 'Forecast' : 'Settings' };
         }),
         ...GROUPS.filter((g) => g.members).map((g) => ({ kind: 'group', id: g.id, name: g.name, where: 'Map' })),
+        { kind: 'tab', id: 'storms', name: 'Storm Watch', where: 'Tab', text: 'hurricanes typhoons cyclones extremes' },
+        { kind: 'tab', id: 'space', name: 'Space weather', where: 'Tab', text: 'Kp solar wind Bz geomagnetic magnetosphere' },
+        { kind: 'tab', id: 'data', name: 'Weather data and analysis', where: 'Tab', text: 'sources scales isobars skill feeds age' },
         ...[...panel.querySelectorAll('.lyr-section[data-lyr-section]')].map((s) => ({ kind: 'tool', el: s, name: s.querySelector('.lyr-section-hdr span').textContent, where: 'Forecast' })),
     ];
     const items = () => [
@@ -204,6 +214,8 @@ export function mountEvMenu({ panel, forecast = true, cities = [], regions = [],
             if (m) drawer(m, true);
             paint();
             reveal(at);
+        } else if (h.kind === 'tab') {
+            showTab(h.id);
         } else if (h.kind === 'tool') {
             showTab('forecast');
             reveal(h.el);
@@ -252,15 +264,24 @@ export function mountEvMenu({ panel, forecast = true, cities = [], regions = [],
     dark();
 
     paint();
-    return {
-        showTab, refresh: paint, get tab() { return tab; },
+    Object.defineProperty(api, 'tab', { get: () => tab, enumerable: true });
+    return Object.assign(api, {
+        showTab, refresh: paint,
+        /** Set by the page: called with the tab's name whenever it changes. */
+        onTab: null,
+        /** A dot on a tab (and on the phone toolbar's button for it): null takes it off. */
+        setDot(name, level, why = '') {
+            for (const el of document.querySelectorAll(`#evm-tabs [data-tab="${name}"], #mobile-toolbar [data-tab="${name}"]`)) {
+                if (level) { el.dataset.dot = level; el.title = why; } else { delete el.dataset.dot; el.removeAttribute('title'); }
+            }
+        },
         /** The one line the folded menu shows: "46° · Flood warning". */
         setStatus(text, level = 'ok') {
             for (const el of document.querySelectorAll('.evm-status')) { el.textContent = text; el.dataset.level = level; }
         },
         state: () => ({ tab, look: activeLook(isOn), fill: FILLS.find((f) => isOn(f.id))?.id ?? null, on: ALL_IDS.filter(isOn) }),
         looks: Object.keys(LOOKS),
-    };
+    });
 }
 
 /** The opening of a row's description, whole sentences, for the space under the colour. */

@@ -107,7 +107,7 @@ test.describe('EarthView all-glaciers layer (RGI 7.0)', () => {
         const sea = await page.evaluate(() => {
             const r = document.getElementById('c').getBoundingClientRect();
             for (let y = r.top + r.height * 0.75; y < r.bottom - 20; y += 30) for (let x = r.left + 40; x < r.right - 40; x += 40) {
-                if (document.elementFromPoint(x, y)?.tagName !== 'CANVAS') continue;
+                if (document.elementFromPoint(x, y)?.id !== 'c') continue;   // the attitude ball is a canvas too
                 return { x, y };
             }
             return null;

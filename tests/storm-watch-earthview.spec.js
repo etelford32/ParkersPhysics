@@ -64,6 +64,8 @@ test('desktop: every storm gets a card, ranked', async ({ page }) => {
     await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
     await expect(page.locator(`${PANEL} .sw-card`)).toHaveCount(STORMS.length, { timeout: 90_000 });
     await expect(page.locator('#storm-watch-panel-count')).toContainText(`${STORMS.length} active`);
+    // 140 kt out there: the tab says so before anyone opens it.
+    await expect(page.locator('#evm-tab-storms')).toHaveAttribute('data-dot', 'danger');
     const names = await page.locator(`${PANEL} .sw-name`).allTextContents();
     expect(names[0]).toContain('storm a');                     // 140 kt first
     expect(names[names.length - 1]).toContain('storm h');      // 35 kt last
@@ -79,11 +81,11 @@ test('phone: the panel and the dock work before the module finishes', async ({ p
         const mo = new MutationObserver(() => {
             const el = document.getElementById('storm-watch-panel');
             if (!el || window.__swEarly) return;
-            const btn = document.querySelector('.mtb-btn[data-panel="storm-watch-panel"]');
+            const btn = document.querySelector('#mobile-toolbar [data-tab="storms"]');
             btn?.click();
             window.__swEarly = {
                 flyReady: typeof window.flyToLatLon === 'function',
-                opened: el.classList.contains('panel-open'),
+                opened: document.getElementById('layer-panel').classList.contains('panel-open') && !document.getElementById('evm-pane-storms').hidden,
             };
             btn?.click();                                          // toggle back
             mo.disconnect();
@@ -108,26 +110,26 @@ test('phone: the sheet ends at the toolbar, every card reachable, ✕ in its own
     await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
     await expect(page.locator(`${PANEL} .sw-card`)).toHaveCount(STORMS.length, { timeout: 90_000 });
     await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
-    await page.evaluate(() => document.querySelector('.mtb-btn[data-panel="storm-watch-panel"]').click());
-    await expect(page.locator(PANEL)).toHaveClass(/panel-open/);
+    await page.evaluate(() => document.querySelector('#mobile-toolbar [data-tab="storms"]').click());
+    await expect(page.locator('#layer-panel')).toHaveClass(/panel-open/);
+    await expect(page.locator(PANEL)).toBeVisible();
     // Wait for the slide to come to REST. It is a CSS transform transition
     // and on a software rasteriser still booting WebGL its frames arrive
     // seconds apart — a fixed sleep measured the box mid-slide, 456 px low.
     // The resting edge is the claim: on the toolbar's top edge.
     await expect.poll(() => page.evaluate(() => {
-        const r = document.getElementById('storm-watch-panel').getBoundingClientRect();
+        const r = document.getElementById('layer-panel').getBoundingClientRect();
         const t = document.getElementById('mobile-toolbar').getBoundingClientRect();
         return Math.round(Math.abs(r.bottom - t.top));
     }), { timeout: 60_000 }).toBeLessThanOrEqual(1);
 
     const g = await page.evaluate(() => {
-        const el = document.getElementById('storm-watch-panel');
+        const el = document.getElementById('layer-panel');
         const r = el.getBoundingClientRect();
         const t = document.getElementById('mobile-toolbar').getBoundingClientRect();
         const x = el.querySelector('.panel-close').getBoundingClientRect();
-        const m = el.querySelector('[data-minimize-btn]').getBoundingClientRect();
+        const m = el.querySelector('.evm-status').getBoundingClientRect();
         el.querySelector('.panel-body').scrollTop = 1e6;
-        el.scrollTop = 1e6;
         const last = [...el.querySelectorAll('.sw-card')].pop().getBoundingClientRect();
         return { bottom: r.bottom, top: r.top, tbTop: t.top, x, m, lastBottom: last.bottom };
     });
@@ -135,11 +137,11 @@ test('phone: the sheet ends at the toolbar, every card reachable, ✕ in its own
     expect(Math.abs(g.bottom - g.tbTop)).toBeLessThanOrEqual(1);
     // Scrolled to the end, the last storm is above the toolbar.
     expect(g.lastBottom).toBeLessThanOrEqual(g.tbTop);
-    // ✕ and ▾ do not overlap.
+    // ✕ stands clear of the header's own line.
     const overlap = Math.min(g.x.right, g.m.right) - Math.max(g.x.left, g.m.left);
     expect(overlap).toBeLessThanOrEqual(0);
 
     // ✕ closes it.
-    await page.locator(`${PANEL} .panel-close`).click();
-    await expect(page.locator(PANEL)).not.toHaveClass(/panel-open/);
+    await page.locator('#layer-panel .panel-close').click();
+    await expect(page.locator('#layer-panel')).not.toHaveClass(/panel-open/);
 });

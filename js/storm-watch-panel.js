@@ -90,100 +90,20 @@ function injectStyle() {
     // accent instead of amber) is a single token change, not a
     // 30-rgba-call rewrite of this string.
     style.textContent = `
-#${PANEL_ID} {
-    position: absolute; top: 130px; left: 10px; z-index: 60;
-    width: 240px; max-width: calc(100vw - 20px);
-    background: var(--c-surface-1, rgba(8,10,18,.86));
-    backdrop-filter: var(--blur-glass, blur(10px));
-    border: 1px solid var(--c-storm-border, rgba(var(--c-storm-rgb),.28));
-    border-radius: var(--r-lg, 9px);
-    padding: var(--sp-5, 10px) 11px var(--sp-4, 8px);
-    font-size: 11px; color: var(--c-text-primary, #d6dee6);
-    box-shadow: var(--shadow-panel, 0 6px 24px rgba(0,0,0,.45));
-    transition: transform .18s ease;
-}
-/* While the verdict card is active (body.ev-verdict-solo) the card owns
-   the top-left corner: 400px wide, z-index 70, and — since it grew its
-   detail graphs / pollution / weekly sections — tall enough to bury this
-   entire panel. It DID bury it: users reported the storm panel "not
-   showing up at all" because only a 60px header sliver peeked above the
-   card. Home the panel BESIDE the card instead (card is left:10 +
-   min(400px, 100vw - 20px) wide; +8px gap). A user-dragged position
-   (inline style, persisted by draggable-panel.js) still overrides this.
-   With the card off (?verdict=0 or boot failure removes the class) the
-   panel returns to the top-left corner. */
-body.ev-verdict-solo #${PANEL_ID} {
-    left: calc(18px + min(400px, 100vw - 20px));
-}
-/* Mobile bottom sheet. These rules ALSO exist in earth.html's static
-   stylesheet, but this <style> element is appended at mount time — i.e.
-   AFTER the page's — so on equal specificity THIS sheet wins the
-   cascade. The desktop block above was silently beating the page's
-   sheet rules (the panel rendered as a 240px floating column instead of
-   a full-width sheet, and translateY(110%) of a short panel left it
-   peeking above the bottom edge while "closed"). The sheet geometry
-   therefore has to live HERE, after the desktop block it overrides.
-   The dock button toggles .panel-open (earth.html mobile toolbar);
-   translateY(calc(100% + var(--ev-sheet-bottom) + 4px)) is fully
-   off-screen for ANY panel height and ANY measured gap, unlike a bare
-   percentage. */
-@media (max-width: 768px) {
-    /* !important mirrors the #layer-panel precedent in earth.html: a
-       desktop drag persists an INLINE left/top (+ right/bottom:auto) via
-       draggable-panel.js, and inline style beats any sheet rule. Without
-       these, a remembered desktop position turns the mobile sheet into a
-       stranded floating column. */
-    #${PANEL_ID},
-    body.ev-verdict-solo #${PANEL_ID} {
-        top: auto !important; left: 0 !important;
-        right: 0 !important;
-        /* --ev-sheet-bottom is MEASURED by the host page (earth.html): the
-           panel mounts on <body>, so 'bottom' counts from the INITIAL
-           containing block (the first viewport), while the dock toolbar
-           sits at the bottom of #app, which is shorter. A fixed 56px put
-           the sheet's last ~50px — and the tail of the storm list —
-           BEHIND the toolbar on a 390x844 phone (measured). 56px stays
-           the fallback for a host that publishes nothing. */
-        bottom: var(--ev-sheet-bottom, 56px) !important;
-        width: 100% !important; max-width: 100% !important;
-        max-height: 72vh;
-        overflow-y: auto;
-        z-index: 75;
-        border-radius: 18px 18px 0 0;
-        padding: 14px 16px 20px;
-        box-shadow: 0 -8px 40px rgba(0,0,0,.6);
-    }
-    /* Closed = pushed below the viewport by its own height PLUS the gap
-       it sits above the viewport bottom. That gap is --ev-sheet-bottom
-       (it was a fixed 56px, hence the old "100% + 60px"); with the gap
-       measured, a fixed 60px parked the closed sheet ON SCREEN below the
-       toolbar (top 744 of 844 at 390x844 — storm-watch-visibility.spec). */
-    #${PANEL_ID}:not(.panel-open),
-    body.ev-verdict-solo #${PANEL_ID}:not(.panel-open) {
-        transform: translateY(calc(100% + var(--ev-sheet-bottom, 56px) + 4px));
-    }
-    #${PANEL_ID}.panel-open,
-    body.ev-verdict-solo #${PANEL_ID}.panel-open {
-        transform: translateY(0);
-    }
-    /* The page's generic mobile ✕ is absolutely positioned at the panel's
-       corner — for panels with no action row. This one HAS a row (⤢ ↻ ▾ ✕),
-       so the corner ✕ sat on top of ▾ and was half-clipped. Keep it in
-       the row, as #wx-panel does. */
-    #${PANEL_ID} .panel-close { position: static; display: flex;
-        align-items: center; justify-content: center; }
-}
-#${PANEL_ID}.panel-minimized .panel-body { max-height: 0; opacity: 0; }
+/* The panel has no box of its own: it fills the element it is mounted in
+   (EarthView's menu, tab Storms), which scrolls, folds and becomes a phone's
+   bottom sheet. Until 2026-12-30 it floated on <body> and carried a second
+   copy of all of that. */
+#${PANEL_ID} { font-size: 11px; color: var(--c-text-primary, #d6dee6); }
 #${PANEL_ID} .panel-header {
     display:flex; align-items:center; justify-content:space-between;
-    cursor:pointer; user-select:none; padding-bottom: var(--sp-3, 6px);
+    cursor:default; user-select:none; padding: 0 0 var(--sp-3, 6px);
     border-bottom:1px solid var(--c-border-faint, rgba(255,255,255,.06));
     margin-bottom: var(--sp-3, 6px);
 }
 #${PANEL_ID} .panel-header h3 {
-    margin:0; font-size:11px; color: var(--c-storm, #ffb066);
-    letter-spacing:.6px;
-    text-transform:uppercase; font-weight:600;
+    margin:0; font-size:13px; color: var(--c-text-primary, #e6f0fa);
+    font-weight:700;
     display:flex; align-items:center; gap: var(--sp-3, 6px);
 }
 #${PANEL_ID} .sw-pulse {
@@ -233,12 +153,9 @@ body.ev-verdict-solo #${PANEL_ID} {
     0%, 100% { opacity:.4; transform:scale(.85); }
     50%      { opacity:1;  transform:scale(1.2); }
 }
-#${PANEL_ID} .panel-body { overflow:hidden; transition:max-height .3s ease, opacity .25s; max-height:60vh; overflow-y:auto; }
-#${PANEL_ID} .panel-body::-webkit-scrollbar { width:3px; }
-#${PANEL_ID} .panel-body::-webkit-scrollbar-thumb { background:rgba(var(--c-storm-rgb),.25); border-radius:2px; }
 #${PANEL_ID} .sw-empty {
     text-align:center; padding:14px 6px;
-    color:#778; font-size:10.5px; font-style:italic;
+    color:var(--c-text-muted, #a9bccf); font-size:10.5px; font-style:italic;
 }
 #${PANEL_ID} .sw-card {
     border-radius:6px; padding:7px 8px 6px;
@@ -283,14 +200,14 @@ body.ev-verdict-solo #${PANEL_ID} {
    NAME (#ffd9b8) and the Cat label sat at ~1.3:1 on white — the panel
    read as empty cards ("Storm Watch is broken"). Every colour a card
    prints gets a light twin here; the badge keeps its white-on-tint. */
-html.theme-light #${PANEL_ID} .sw-name { color:#5a2a00; }
-html.theme-light #${PANEL_ID} .sw-cat  { color:#a6420a; }
-html.theme-light #${PANEL_ID} .sw-line { color:#3d4756; }
-html.theme-light #${PANEL_ID} .sw-row2 { color:#4d5868; }
-html.theme-light #${PANEL_ID} .sw-mv-arrow { color:#b5540f; }
-html.theme-light #${PANEL_ID} .sw-empty { color:#3d4756; }
-html.theme-light #${PANEL_ID} .sw-foot  { color:#4d5868; }
-html.theme-light #${PANEL_ID} .sw-bar   { background:rgba(20,40,70,.12); }
+html.theme-light:not(.evm-dark) #${PANEL_ID} .sw-name { color:#5a2a00; }
+html.theme-light:not(.evm-dark) #${PANEL_ID} .sw-cat  { color:#a6420a; }
+html.theme-light:not(.evm-dark) #${PANEL_ID} .sw-line { color:#3d4756; }
+html.theme-light:not(.evm-dark) #${PANEL_ID} .sw-row2 { color:#4d5868; }
+html.theme-light:not(.evm-dark) #${PANEL_ID} .sw-mv-arrow { color:#b5540f; }
+html.theme-light:not(.evm-dark) #${PANEL_ID} .sw-empty { color:#3d4756; }
+html.theme-light:not(.evm-dark) #${PANEL_ID} .sw-foot  { color:#4d5868; }
+html.theme-light:not(.evm-dark) #${PANEL_ID} .sw-bar   { background:rgba(20,40,70,.12); }
 #${PANEL_ID} .sw-cat {
     font-size:9px; color:#ffa060; font-weight:600;
     flex-shrink:0;
@@ -308,7 +225,7 @@ html.theme-light #${PANEL_ID} .sw-bar   { background:rgba(20,40,70,.12); }
 }
 #${PANEL_ID} .sw-row2 {
     display:flex; align-items:center; justify-content:space-between;
-    font-size:9.5px; color:#8895a3; gap:6px;
+    font-size:9.5px; color:var(--c-text-muted, #a9bccf); gap:6px;
 }
 #${PANEL_ID} .sw-row2 .sw-meta { display:flex; gap:4px; align-items:center; }
 #${PANEL_ID} .sw-mv-arrow {
@@ -337,7 +254,7 @@ html.theme-light #${PANEL_ID} .sw-bar   { background:rgba(20,40,70,.12); }
     font-variant-numeric: tabular-nums;
 }
 #${PANEL_ID} .sw-scrub-time {
-    font-size:9.5px; color:#a89788;
+    font-size:9.5px; color:#cbb8a6;
     font-variant-numeric: tabular-nums;
     white-space:nowrap;
 }
@@ -352,7 +269,7 @@ html.theme-light #${PANEL_ID} .sw-bar   { background:rgba(20,40,70,.12); }
 }
 #${PANEL_ID} .sw-scrub-row2 {
     display:flex; align-items:center; gap:6px;
-    font-size:8.5px; color:#7a6757;
+    font-size:9px; color:var(--c-text-muted, #a9bccf);
 }
 #${PANEL_ID} .sw-scrub-row2 input[type=range] {
     flex:1; -webkit-appearance:none; appearance:none;
@@ -433,18 +350,6 @@ html.theme-light #${PANEL_ID} .sw-bar   { background:rgba(20,40,70,.12); }
 #${PANEL_ID}.scrubbing .sw-card .sw-scrub-line {
     display:block;
 }
-/* ≤640px: a SHORTER body inside the bottom sheet, nothing else.
-   This block used to also carry width:230px / top:auto / bottom:70px /
-   left:10px — a leftover from before the sheet existed. Every one of
-   those declarations was already dead: the ≤768px block above sets the
-   same properties with !important (it has to, to beat a persisted
-   desktop drag's inline style), and 640 is inside 768. They survived as
-   a booby trap that read like live positioning, so the next reader would
-   look here first when the sheet misbehaved. Only the live declaration
-   remains — the sheet's geometry is the ≤768px block, full stop. */
-@media (max-width: 640px) {
-    #${PANEL_ID} .panel-body { max-height: 38vh; }
-}
 `;
     document.head.appendChild(style);
 }
@@ -453,17 +358,15 @@ function buildPanelDOM() {
     const panel = document.createElement('div');
     panel.id = PANEL_ID;
     panel.innerHTML = `
-        <div class="panel-header" data-minimize="${PANEL_ID}">
-            <h3><span class="sw-pulse" id="${PANEL_ID}-pulse"></span>🌀 Storm Watch <span id="${PANEL_ID}-count" style="opacity:.6;font-weight:400;margin-left:4px;"></span></h3>
+        <div class="panel-header">
+            <h3><span class="sw-pulse" id="${PANEL_ID}-pulse"></span>Storm Watch <span id="${PANEL_ID}-count" style="opacity:.6;font-weight:400;margin-left:4px;"></span></h3>
             <div class="panel-actions">
                 <a class="panel-btn sw-fullpage" href="storm-watch.html" target="_blank" rel="noopener"
                    title="Open Storm Watch as a full page — map, forecast tracks, basin coverage">⤢</a>
                 <button class="panel-btn sw-retry" id="${PANEL_ID}-retry" title="Refresh storm feeds">↻</button>
-                <button class="panel-btn" data-minimize-btn="${PANEL_ID}" title="Minimise">▾</button>
-                <button class="panel-btn panel-close" data-close="${PANEL_ID}" title="Close">✕</button>
             </div>
         </div>
-        <div class="panel-body">
+        <div class="sw-body">
             <!-- Forecast-time scrubber. Drives every visible card's "at
                  +Nh" position readout AND (via storm-scrub-change) the
                  globe overlay's per-track scrubber dots. Sits ABOVE the

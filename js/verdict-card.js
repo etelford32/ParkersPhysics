@@ -161,7 +161,7 @@ const CSS = `
   letter-spacing:.05em;text-transform:uppercase;line-height:1.1;color:#2eff9e;
   text-shadow:0 0 14px rgba(46,255,158,.55)}
 .ev-verdict-word.warn{color:#ffd23f;text-shadow:0 0 14px rgba(255,210,63,.5)}
-.ev-verdict-word.danger{color:#ff3050;text-shadow:0 0 14px rgba(255,48,80,.5)}
+.ev-verdict-word.danger{color:#ff8fa0;text-shadow:0 0 14px rgba(255,48,80,.5)}
 .ev-verdict-sub{font-size:.78rem;color:#8ba3c7;margin-top:2px}
 .ev-verdict-sentence{margin:12px 0 4px;font-size:.98rem;line-height:1.55;color:#f0f6ff}
 .ev-verdict-sentence strong{color:#8ff0ff;font-weight:600;text-shadow:0 0 8px rgba(143,240,255,.4)}
@@ -179,7 +179,7 @@ const CSS = `
 .ev-verdict-fval{font-family:var(--font-mono,'JetBrains Mono',monospace);font-size:.62rem;font-weight:600;color:#f0f6ff}
 .ev-verdict-factor.help .ev-verdict-fval{color:#2eff9e}
 .ev-verdict-factor.watch .ev-verdict-fval{color:#ffb340}
-.ev-verdict-factor.block .ev-verdict-fval{color:#ff3050}
+.ev-verdict-factor.block .ev-verdict-fval{color:#ff8fa0}
 .ev-verdict-fcat{font-family:var(--font-mono,'JetBrains Mono',monospace);font-size:.5rem;color:#5f7597;margin-top:1px}
 .ev-verdict-factor.sel{border-color:rgba(143,240,255,.6);background:rgba(31,143,255,.14);
   box-shadow:0 0 12px rgba(31,143,255,.25)}
@@ -418,9 +418,10 @@ html.theme-light:not(.evm-dark) .ev-embedded :is(small,.ev-verdict-time,.ev-verd
    card (#2eff9e / #ffd23f / #ff3050 / #4ddbff / #8ff0ff) are under 2:1 on
    white, so each keeps its HUE but drops to a ≥4.5:1 shade; the glows that
    made them read on navy become hairline shadows. */
-html.theme-light:not(.evm-dark) .ev-verdict-card{
+html.theme-light:not(.evm-dark) .ev-verdict-card{color:#1f3047}
+html.theme-light:not(.evm-dark) .ev-verdict-card:not(.ev-embedded){
   background:linear-gradient(180deg,rgba(252,254,255,.96),rgba(234,241,250,.97));
-  border-color:rgba(0,110,170,.24);color:#1f3047;
+  border-color:rgba(0,110,170,.24);
   box-shadow:0 10px 32px rgba(20,40,80,.16),inset 0 1px 0 rgba(255,255,255,.7)}
 html.theme-light:not(.evm-dark) .ev-verdict-logo{border-color:rgba(0,110,170,.28);box-shadow:0 2px 8px rgba(20,40,80,.18)}
 html.theme-light:not(.evm-dark) .ev-verdict-loc{color:#0d1b2e}
@@ -715,10 +716,11 @@ export class VerdictCard {
             card.querySelector('[data-ev="pill"]').remove();
             card.querySelector('[data-ev="collapse"]').remove();
             // The body is rebuilt on every refresh; what the reader opened stays open.
-            this._body.addEventListener('toggle', (e) => {
-                const id = e.target.dataset?.evFold;
-                if (id) this._folds[e.target.open ? 'add' : 'delete'](id);
-            }, true);
+            // Read at the press: `toggle` comes a task later, and a refresh in between shut it again.
+            this._body.addEventListener('click', (e) => {
+                const d = e.target.closest('summary')?.parentElement, id = d?.dataset.evFold;
+                if (id) this._folds[d.open ? 'delete' : 'add'](id);
+            });
         }
 
         // Drag: same machinery as every other panel (pointer events → touch

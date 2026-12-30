@@ -1,9 +1,9 @@
 /**
- * ev-left-dock.js — EarthView's left column: Layers, the EarthView card,
- * Storm Watch, Space Weather and Weather Analysis, stacked under the theme
- * switch (owner layout, 2026-12-27).
+ * ev-left-dock.js — EarthView's left column under the theme switch: the one menu
+ * and, on a visit without the forecast card (?verdict=0), the old read-out and
+ * location panel with it (owner layout, 2026-12-27).
  *
- * The panels are separate absolutely-placed elements (one mounts on <body>),
+ * The panels are separate absolutely-placed elements,
  * each fold, resize and appear on their own, and each can be dragged away. So
  * the column is MEASURED: every panel still at home is placed under the one
  * above it, and the open ones share the height left over, scrolling inside
@@ -15,7 +15,7 @@
  * lives in earth.html (`.ev-docked`). Phones keep their bottom sheets.
  */
 
-export const DOCK = Object.freeze({ top: 38, gap: 8, bottom: 44, minOpen: 170 });
+export const DOCK = Object.freeze({ top: 38, gap: 8, bottom: 12, minOpen: 170 });
 
 /**
  * PURE. Place a column.
@@ -61,9 +61,7 @@ export function mountLeftDock({ app, items }) {
         });
         last = dockLayout(rows, app.clientHeight, DOCK, docked.map(({ el }) => el.offsetHeight));
         docked.forEach(({ el }, k) => {
-            // A panel outside #app is placed in document space.
-            const off = app.contains(el) ? 0 : app.getBoundingClientRect().top + window.scrollY;
-            el.style.setProperty('--dock-top', `${Math.round(last[k].top + off)}px`);
+            el.style.setProperty('--dock-top', `${Math.round(last[k].top)}px`);
         });
     };
     const refresh = () => { raf ||= requestAnimationFrame(place); };
@@ -84,11 +82,6 @@ export function mountLeftDock({ app, items }) {
         }
         refresh();
     };
-    // The EarthView card and Storm Watch mount themselves later.
-    const late = new MutationObserver(() => { if (items.some((it) => { const el = document.getElementById(it.id); return el && !seen.has(el); })) adopt(); });
-    late.observe(document.body, { childList: true });
-    const host = document.getElementById('verdict-host');
-    if (host) late.observe(host, { childList: true });
     phone.addEventListener('change', refresh);
     adopt();
     place();

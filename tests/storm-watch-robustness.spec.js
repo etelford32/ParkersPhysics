@@ -23,6 +23,7 @@
  * feeds are reachable exactly when we don't need them to fail.
  */
 import { test, expect } from '@playwright/test';
+import { rememberOpen } from './helpers/earth-panels.mjs';
 
 const PANEL   = '#storm-watch-panel';
 const LIST    = '#storm-watch-panel-list';
@@ -55,6 +56,7 @@ async function mockStorms(page, body, { status = 200 } = {}) {
 }
 
 async function openPanel(page) {
+    await rememberOpen(page, { tab: 'storms' });
     await page.goto('/earth.html', { waitUntil: 'load' });
     await page.waitForSelector(PANEL, { timeout: 60_000 });
     // The first storm-update lands shortly after boot; wait for the panel
@@ -179,6 +181,7 @@ test.describe('storm watch feed honesty', () => {
             await new Promise(r => setTimeout(r, 60_000));   // never answers in time
             return route.abort();
         });
+        await rememberOpen(page, { tab: 'storms' });
         await page.goto('/earth.html', { waitUntil: 'load' });
         await page.waitForSelector(PANEL, { timeout: 60_000 });
 

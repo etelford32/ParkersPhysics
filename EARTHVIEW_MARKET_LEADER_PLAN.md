@@ -61,11 +61,11 @@ the ground. Those regions read clearer than they are. That is Phase 2.1.
 
 ## 2. Phase 0 — the first ten seconds (SHIPPED 2026-12-27)
 
-- Layers and the other panels stand at the **left**, folded, on **transparent** cells; the EarthView
-  pill is right below them. Opening one pushes the rest down; none runs off the stage.
+- The menu stands at the **left**, folded, on a **transparent** cell.
 - **One menu** (later the same day): the EarthView card and the Layers panel are one panel with a
   Forecast and a Map tab. 94 switches in 14 sections became 16 controls; no layer was dropped. One
-  search box finds places and layers. Next: fold Storm Watch, Space Weather and Weather Analysis in.
+  search box finds places and layers. Storm Watch, Space Weather and Weather Analysis followed on
+  2026-12-30 as its tabs Storms, Space and Data.
 - The timeline is folded at the **upper right**: date and time only. A click opens the full bar.
 - The planet turns at **1/100** of its old rate.
 - It opens on the lit side of a planet: observed cloud, land, sea, air glow, city lights. Two

@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>EarthView: one menu, readable over any cloud, planet first on phones</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-frame</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-frame</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Storm Watch, Space Weather and Weather Analysis are now tabs of EarthView’s one menu. The page opens with the day–night line across the planet, and on a phone the planet fills the screen.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Five tabs: Forecast, Map, Storms, Space and Data. A dot marks Storms or Space while something is going on there.&lt;/li&gt;&lt;li&gt;The menu, the clock and the camera dial stay see-through but darken bright cloud behind them, so every label can be read. We check that over a pure white globe.&lt;/li&gt;&lt;li&gt;The opening view shows day and night together, from whichever side is nearer to you.&lt;/li&gt;&lt;li&gt;On a phone the bottom bar opens the same five tabs, and the planet stays in sight above them.&lt;/li&gt;&lt;li&gt;Fixed: two buttons on the privacy notice were white on white in EarthView’s light theme.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: the dark years month by month, in three winters</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-three-winters</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-three-winters</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;Close in, EarthView now draws Landsat and Sentinel-2 imagery at up to 30 m per pixel, about eight times sharper than before. It is built from the last few weeks of passes, keeping for each spot a look where the ground was clear.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;For every pixel the middle look by brightness is kept whole, so clouds (the brightest) and their shadows (the darkest) drop out while at least half the passes saw clear ground.&lt;/li&gt;&lt;li&gt;Where fewer than three passes saw the ground, the coarser daily imagery shows instead; nothing is filled in from a single look.&lt;/li&gt;&lt;li&gt;The detail line says what you are looking at, for example &amp;quot;median of 7 looks · 2026-12-11 – 2026-12-19 · Landsat + Sentinel-2&amp;quot;.&lt;/li&gt;&lt;li&gt;Fixed on the way: when yesterday&amp;#39;s daily image existed but had not covered your area, EarthView now shows the day before instead of the base map.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView: a Map view that looks straight down, and a Fly view over the ground</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-map-fly-cameras</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-map-fly-cameras</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Close to the ground the globe camera swung in wide arcs, because it turns about a point deep under the surface. EarthView now has two ground cameras: Map looks straight down with north up, and Fly stands on the horizon.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In the Map, drag to move the ground with the pointer and scroll to zoom toward where you point. In Fly, W A S D move, Q and E go down and up, and a drag looks around.&lt;/li&gt;&lt;li&gt;Scroll in at the closest globe view and push once more: you land in the Map over the place under the pointer. Push out twice at the top of the Map to return to the globe. Esc also returns.&lt;/li&gt;&lt;li&gt;The Map and Fly views ride the turning Earth, so they stay over their place while the clock runs.&lt;/li&gt;&lt;li&gt;The Orbit / Map / Fly switch is in the layer panel under &amp;quot;Go to a region&amp;quot;, with a N↑ button to turn north up.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -1335,12 +1335,12 @@ export function renderIonoHTML(iono) {
 
     const row = (label, value, barPct, color, note = '') =>
         `<div style="display:flex;align-items:center;gap:5px;margin-bottom:3px;">`
-      + `<span style="min-width:26px;color:#778">${label}</span>`
-      + `<span style="flex:1;background:#111;border-radius:2px;overflow:hidden;">`
+      + `<span style="min-width:26px;color:var(--c-text-muted)">${label}</span>`
+      + `<span style="flex:1;background:rgba(127,150,175,.25);border-radius:2px;overflow:hidden;">`
       + bar(barPct, color)
       + `</span>`
-      + `<span style="min-width:56px;text-align:right;color:#aac;">${value}</span>`
-      + (note ? `<span style="color:#556;font-size:8px;">${note}</span>` : '')
+      + `<span style="min-width:56px;text-align:right;color:var(--c-text-secondary);">${value}</span>`
+      + (note ? `<span style="color:var(--c-text-muted);font-size:8px;">${note}</span>` : '')
       + `</div>`;
 
     const absNorm = Math.min(100, (iono.dLayerAbs / 30) * 100);
@@ -1351,12 +1351,12 @@ export function renderIonoHTML(iono) {
     const dColor  = iono.blackout ? '#ff4422' : iono.dLayerAbs > 3 ? '#ffaa22' : '#44aa66';
     const f2Color = iono.f2Active ? '#44ccff' : '#3366aa';
 
-    return `<div style="font-size:9px;color:#aac;padding:2px 0;">`
+    return `<div style="font-size:9px;color:var(--c-text-secondary);padding:2px 0;">`
          + row('D',  iono.blackout ? 'Blackout!' : `${iono.dLayerAbs.toFixed(1)} dB`, absNorm, dColor,
                iono.blackout ? '⚠' : '')
          + row('E',  `${iono.foE.toFixed(1)} MHz`, foENorm, '#66aaff')
          + row('F2', `${iono.foF2.toFixed(1)} MHz`, foF2Norm, f2Color)
          + row('TEC',`${Math.round(iono.tec)} TECU`, tecNorm, '#88ccaa')
-         + `<div style="color:#556;margin-top:3px;">hmF2 ≈ ${Math.round(iono.hmF2)} km</div>`
+         + `<div style="color:var(--c-text-muted);margin-top:3px;">hmF2 ≈ ${Math.round(iono.hmF2)} km</div>`
          + `</div>`;
 }

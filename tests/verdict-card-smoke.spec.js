@@ -200,7 +200,7 @@ test.describe('EarthView verdict card', () => {
         await expect(menu.locator('.evm-status')).toHaveText(new RegExp(`^\\d+° · ${word.trim()}$`));
         expect(await page.evaluate(() => localStorage.getItem('earth-panel-min-layer-panel'))).toBe('1');
 
-        await menu.locator('h3').click();
+        await menu.locator('> .panel-header h3').click();
         await expect(menu).not.toHaveClass(/panel-minimized/, { timeout: 15_000 });
         await expect(card.locator('.ev-verdict-word')).toBeVisible({ timeout: 15_000 });
     });
@@ -210,7 +210,7 @@ test.describe('EarthView verdict card', () => {
         await bootWithCard(page);
         const menu = page.locator('#layer-panel');
         await expect(page.locator('#ev-verdict-card .ev-verdict-word')).toBeVisible({ timeout: 60_000 });
-        const box = await menu.locator('h3').boundingBox(), from = await menu.boundingBox();
+        const box = await menu.locator('> .panel-header h3').boundingBox(), from = await menu.boundingBox();
         await page.mouse.move(box.x + 20, box.y + 8);
         await page.mouse.down();
         await page.mouse.move(box.x + 160, box.y + 108, { steps: 8 });
