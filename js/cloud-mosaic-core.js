@@ -35,7 +35,7 @@
  * channel IS cloud fraction (linear, no sRGB) and alpha IS confidence.
  *
  * Exports:
- *   productKind(layerId)                  → 'ir' | 'viirs' | 'geocolor' | 'cot' | 'truecolor'
+ *   productKind(layerId)                  → 'ir' | 'ahi' | 'viirs' | 'geocolor' | 'cot' | 'truecolor'
  *                                           (infrared decodes in js/ir-brightness.js)
  *   cloudinessFromPixel(r,g,b,a,kind,out) → writes [cloudiness, confidence] into out
  *   discWeight(cosLat, dLonDeg)           → feathered geostationary view weight
@@ -50,7 +50,8 @@
  */
 
 import { encodeAgeCode } from './cloud-time.js';
-import { decodeRow, mendRow, clearSkyAt, clearSkyGrid, cloudinessFromContrast, irPaletteOf } from './ir-brightness.js';
+import { decodeRow, mendRow, clearSkyAt, clearSkyGrid, cloudinessFromContrast, cloudinessOverSea, seaClearK, seaTempK, openSea, gridAt, slantK, cosViewOf, irPaletteOf } from './ir-brightness.js';
+import { compositeKelvin, COMPOSITE } from './gmgsi.js';
 
 // ── Product classification ───────────────────────────────────────────────────
 // Layer IDs are the only reliable signal for how to decode a snapshot's
@@ -60,7 +61,7 @@ export function productKind(layerId) {
     const id = String(layerId || '');
     if (/GeoColor/i.test(id))                     return 'geocolor';
     const ir = irPaletteOf(id);
-    if (ir) return ir === 'viirs' ? 'viirs' : 'ir';
+    if (ir) return ir === 'abi' ? 'ir' : ir;
     if (/Cloud_Optical_Thickness/i.test(id))      return 'cot';
     return 'truecolor';
 }
@@ -89,6 +90,8 @@ export const PRODUCT_PARAMS = {
 };
 
 const clamp01 = (x) => x < 0 ? 0 : x > 1 ? 1 : x;
+/** 0–1 → a channel byte, the way finalize() writes it. */
+export const encodeUnit = (x) => Math.round(clamp01(x) * 255);
 
 /**
  * Decode one RGBA pixel (0–255 channels) of a GIBS product into
@@ -192,8 +195,8 @@ export function discWeight(cosLat, dLonDeg) {
 // disc pixel (a straight weighted mean would have pulled every disc value
 // toward yesterday's MODIS by ~30%).
 const IR_FILL_CONF = 0.92;          // a VIIRS look is a measurement, up to ~half a day old
-const isInfrared = (kind) => kind === 'ir' || kind === 'viirs';
-const PRIMARY_SATURATION = 0.6;   // primary weight at which fill is fully masked
+const isInfrared = (kind) => kind === 'ir' || kind === 'viirs' || kind === 'ahi';
+export const PRIMARY_SATURATION = 0.6;   // primary weight at which fill is fully masked
 
 /** The whole-globe grid every mosaic used before regional detail existed. */
 export const GLOBAL_BOUNDS = Object.freeze({ lonMin: -180, latMin: -90, lonSpan: 360, latSpan: 180 });
@@ -231,6 +234,7 @@ export class MosaicAccumulator {
         // so the shaders can advect each disc by its own lead
         // (js/cloud-time.js, "EVERY DISC HAS ITS OWN TIME").
         this._acw = new Float32Array(n);
+        this._faw = new Float32Array(n);     // the same for the fill tier: Σ(ageMin·w)
         // Row/col geometry caches shared by every addRegionRows call.
         const latMax = bounds.latMin + bounds.latSpan;
         this._cosLat = new Float32Array(height);
@@ -298,7 +302,7 @@ export class MosaicAccumulator {
     // mean of a storm and where it was half a day earlier is two half-storms.
     _addInfraredRows(rgba, kind, subLonDeg, primary, rowStart, rowEnd, age, lookW) {
         const { width } = this;
-        const palette = kind === 'viirs' ? 'viirs' : 'abi';
+        const palette = kind === 'ir' ? 'abi' : kind;
         const disc = subLonDeg !== null && subLonDeg !== undefined;
         const row = () => new Float32Array(width), mended = row();
         let up = null, cur = null, down = null;
@@ -312,7 +316,7 @@ export class MosaicAccumulator {
             else { const spare = up ?? row(); up = cur; cur = down; down = read(j + 1, spare); }
             mendRow(up, cur, down, mended);
             for (let i = 0; i < width; i++, idx++) {
-                const k = mended[i];
+                let k = mended[i];
                 if (k === 0) continue;
                 if (primary) {
                     let weight = rgba[idx * 4 + 3] / 255;
@@ -320,6 +324,7 @@ export class MosaicAccumulator {
                         const dLon = ((this._lon[i] - subLonDeg + 540) % 360) - 180;
                         weight *= discWeight(cosLat, dLon);
                         if (weight <= 0) continue;
+                        k = slantK(k, cosViewOf(cosLat * Math.cos((dLon * Math.PI) / 180)));
                     }
                     this._pkw[idx] += k * weight;
                     this._pirw[idx] += weight;
@@ -330,6 +335,25 @@ export class MosaicAccumulator {
                     this._firw[idx] += w;
                 }
             }
+        }
+    }
+
+    /**
+     * NOAA's hourly world composite (js/gmgsi.js): R = infrared code, B = how
+     * sure. It is hours fresher than the polar passes and covers Africa, Europe
+     * and the Indian Ocean, so where it saw anything it outweighs them; they
+     * keep the poles and its holes.
+     */
+    addCompositeRows(rgb, rowStart, rowEnd, ageMin = 0) {
+        const near = (this._compositeCos ??= Float32Array.from(this._lon, (lon) =>
+            Math.max(...COMPOSITE.satLons.map((s) => Math.cos(((lon - s) * Math.PI) / 180)))));
+        for (let idx = rowStart * this.width, o = idx * 4; idx < rowEnd * this.width; idx++, o += 4) {
+            const k = compositeKelvin(rgb[o]), sure = rgb[o + 2] / 255;
+            if (k === 0 || sure === 0) continue;
+            const w = COMPOSITE.overPasses * sure ** 3, j = (idx / this.width) | 0;
+            this._fkw[idx] += slantK(k, cosViewOf(this._cosLat[j] * near[idx - j * this.width])) * w;
+            this._firw[idx] += w;
+            this._faw[idx] += Math.max(0, ageMin) * w;
         }
     }
 
@@ -380,8 +404,9 @@ export class MosaicAccumulator {
      *                            with no sRGB decode; see makeTexture)
      *   G = disc age code       (primary-weighted mean minutes behind the
      *                            newest disc, encodeAgeCode; 0 for the
-     *                            newest disc and for fill-only pixels —
-     *                            the shaders add it to the frame lead)
+     *                            newest disc and for polar passes, whose
+     *                            hour varies along the row — the shaders
+     *                            add it to the frame lead)
      *   B = IR top-coldness·255 (cloud-top-height proxy — 0 where no IR
      *                            product saw the pixel OR the top is warm;
      *                            decode via cloudTopHeightKm / the ramp in
@@ -397,7 +422,7 @@ export class MosaicAccumulator {
      *                 names the exact lon span the user sees as fake cloud)
      *   gapCenterLon  centre longitude of that arc
      */
-    finalize(existing, { clearSky = null, surfaceK = null, whenMs = Date.now() } = {}) {
+    finalize(existing, { clearSky = null, surfaceK = null, seaTemp = null, whenMs = Date.now() } = {}) {
         const { width, height } = this;
         const ref = clearSky ?? this.clearSky({ surfaceK, whenMs });
         const latMax = this.bounds.latMin + this.bounds.latSpan;
@@ -418,24 +443,29 @@ export class MosaicAccumulator {
             const colourOnly = irw < this._pw[idx];
             const pw = colourOnly ? this._pw[idx] : irw;
             const fw = fk > 0 ? IR_FILL_CONF : this._fw[idx];
-            let c = 0, conf = 0, bt = 0;
+            let c = 0, conf = 0, bt = 0, age = 0;
             if (pw > 0 || fw > 0) {
                 const t  = pw >= PRIMARY_SATURATION ? 1 : pw / PRIMARY_SATURATION;
-                let refK = 0;
+                let refK = 0, seaRefK = 0, sea = 0;
                 if (irw > 0 || fk > 0) {
-                    const j = (idx / width) | 0;
-                    refK = clearSkyAt(ref, latMax - ((j + 0.5) * this.bounds.latSpan) / height, this._lon[idx - j * width]);
+                    const j = (idx / width) | 0, lat = latMax - ((j + 0.5) * this.bounds.latSpan) / height, lon = this._lon[idx - j * width];
+                    refK = clearSkyAt(ref, lat, lon);
+                    const sst = seaTemp ? gridAt(seaTemp, lat, lon) : 0;
+                    sea = openSea(sst);
+                    if (sea > 0) seaRefK = seaClearK(seaTempK(sst), refK);
                 }
+                const cloudOf = (k) => (sea > 0 ? sea * cloudinessOverSea(seaRefK, k) : 0) + (sea < 1 ? (1 - sea) * cloudinessFromContrast(refK, k) : 0);
                 const pk = !colourOnly && irw > 0 ? this._pkw[idx] / irw : 0;
-                const cp = pk > 0 ? cloudinessFromContrast(refK, pk) : pw > 0 ? this._pcw[idx] / pw : 0;
-                const cf = fk > 0 ? cloudinessFromContrast(refK, fk) : fw > 0 ? this._fcw[idx] / fw : 0;
+                const cp = pk > 0 ? cloudOf(pk) : pw > 0 ? this._pcw[idx] / pw : 0;
+                const cf = fk > 0 ? cloudOf(fk) : fw > 0 ? this._fcw[idx] / fw : 0;
                 c    = t * cp + (1 - t) * (fw > 0 ? cf : cp);
                 conf = Math.min(1, pw + fw * (1 - t));
                 const k = pk > 0 ? (fk > 0 ? t * pk + (1 - t) * fk : pk) : (t < 1 ? fk : 0);
                 if (k > 0) bt = clamp01((IR_BT_WARM_K - k) / (IR_BT_WARM_K - IR_BT_COLD_K));
+                age = (pw > 0 ? (t * this._acw[idx]) / pw : 0) + (fk > 0 ? ((1 - t) * this._faw[idx]) / this._firw[idx] : 0);
             }
             data[o] = Math.round(c * 255);
-            data[o + 1] = pw > 0 ? encodeAgeCode(this._acw[idx] / pw) : 0;
+            data[o + 1] = age > 0 ? encodeAgeCode(age) : 0;
             data[o + 2] = Math.round(bt * 255);
             data[o + 3] = Math.round(conf * 255);
 
@@ -505,6 +535,10 @@ export const REGIONAL_DETAIL = Object.freeze({
     margin:          (1 / FOOTPRINT_OVERSCAN) / (1 - 2 * FEATHER_FRAC - SNAP_FRAC),
     maxPx:           2048,   // per axis — one tile-sized upload, ~16 MB of RGBA readback at worst
     minPx:           64,
+    // The daylight picture is 1 km, twice as fine as the infrared, and is fetched
+    // and kept that way (visibleScale).
+    visibleFiner:    2,
+    visibleMaxPx:    2048,   // 4096 where the page draws the wide mosaic (js/satellite-feed.js)
 });
 
 const _wrap180 = (lon) => ((((lon + 180) % 360) + 360) % 360) - 180;
@@ -560,6 +594,11 @@ export function planRegionalDetail(fp, opts = {}) {
         width, height, degPerPx, segments,
         key: `${latMin},${lonMin},${r(latSpan)},${r(lonSpan)},${width}x${height}`,
     };
+}
+
+/** The window's daylight picture: how many of its pixels to one infrared pixel, ≥ 1. */
+export function visibleScale(plan, maxPx = REGIONAL_DETAIL.visibleMaxPx) {
+    return Math.max(1, Math.min(REGIONAL_DETAIL.visibleFiner, maxPx / Math.max(plan.width, plan.height)));
 }
 
 /**

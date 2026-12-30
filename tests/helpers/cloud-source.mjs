@@ -172,7 +172,8 @@ export function discRect(width, height, frac = 0.36) {
 
 // ── Synthetic stubs (the sandbox path) ──────────────────────────────────────
 // Banded IR (alternating overcast / clear stripes) so the mosaic carries
-// structure; MODIS COT transparent (observed-clear).
+// structure; MODIS COT transparent (observed-clear). Visible light, ground
+// brightness and sea temperature are transparent = not published.
 /** The colour NASA paints a temperature with, in the table `kind` uses (js/ir-palette-data.js). */
 export function irPixel(kelvin, kind = 'ir') {
     const t = kind === 'viirs' ? VIIRS_IR : ABI_IR;
@@ -186,7 +187,7 @@ export const SYNTHETIC_IR    = bands('ir');
 export const SYNTHETIC_VIIRS = bands('viirs');
 export const SYNTHETIC_COT   = encodePng(64, 32, () => [0, 0, 0, 0]);
 /** What GIBS would answer for a layer id. */
-export const syntheticFrame = (layers) => /Cloud_Optical_Thickness/.test(layers) ? SYNTHETIC_COT : /BandI5/.test(layers) ? SYNTHETIC_VIIRS : SYNTHETIC_IR;
+export const syntheticFrame = (layers) => /Cloud_Optical_Thickness|Red_Visible|Albedo|Sea_Surface/.test(layers) ? SYNTHETIC_COT : /BandI5/.test(layers) ? SYNTHETIC_VIIRS : SYNTHETIC_IR;
 
 // ── Source resolution ───────────────────────────────────────────────────────
 export function resolveCloudSource() {
@@ -229,6 +230,7 @@ export async function installCloudRoutes(page, source) {
         });
         return log;
     }
+    await page.route('**/api/imagery/gmgsi*', r => r.fulfill({ status: 503, body: '' }));   // else the server fetches real NOAA pictures
     await page.route('**wvs.earthdata.nasa.gov/**', async route => {
         const url    = new URL(route.request().url());
         const layers = url.searchParams.get('LAYERS') ?? '';

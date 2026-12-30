@@ -3,8 +3,9 @@
  * shared clock.
  *
  * Polling wrapper around js/cloud-imagery.js. The mosaic compositor stitches
- * four geostationary satellites (GOES-East, GOES-West, Himawari, Meteosat)
- * with VIIRS infrared passes as polar/gap fill. Every product is
+ * three geostationary satellites (GOES-East, GOES-West, Himawari; infrared,
+ * plus visible light by day) with NOAA's hourly composite over Africa, Europe
+ * and the Indian Ocean and VIIRS infrared passes at the poles. Every product is
  * normalized to cloudiness+confidence BEFORE compositing and disc edges are
  * feathered (see cloud-imagery.js header for the seam post-mortem), so the
  * texture handed to the shader has one physical meaning everywhere.
@@ -70,18 +71,19 @@
  */
 
 import * as THREE from 'three';
-import { fetchCloudImagery } from './cloud-imagery.js';
+import { fetchCloudImagery, fetchCloudMotion } from './cloud-imagery.js';
 import { telemetry } from './telemetry.js';
-import { resolveMosaicTime, describeMosaicMode, describeDiscAges } from './cloud-time.js';
+import { resolveMosaicTime, describeMosaicMode, describeDiscAges, describeSources } from './cloud-time.js';
 
 // Refresh cadence — GOES, Himawari and Meteosat all publish ~10-min frames,
 // so polling more often wastes bytes; less often risks stale clouds during
 // fast-evolving weather. Matches the legacy 10-min GOES poll.
 const REFRESH_MS = 10 * 60_000;
-// Snapshot resolution. 2048×1024 ≈ 0.18°/px equirectangular — resolves
-// hurricane bands and cold fronts without exceeding the GIBS server-side
-// reprojection limits.
-const SAT_W = 2048;
+// Mosaic width. 2048 ≈ 0.18° a pixel, all the infrared is worth; a computer
+// with room for it gets 4096, which only the 1 km visible pictures fill.
+const SAT_W = 2048, SAT_W_LARGE = 4096;
+/** Data saver or a slow line: infrared only, no visible pictures. */
+const lean = () => { const c = globalThis.navigator?.connection; return !!c && (c.saveData || /(^|-)2g/.test(c.effectiveType ?? '')); };
 // Decoded frames held for instant re-scrub. Each is a 2048×1024 RGBA8
 // DataTexture ≈ 8 MB on the GPU, so this is a deliberate small number; the
 // current frame and the one it is cross-fading from are never evicted.
@@ -126,7 +128,10 @@ const LIVE_KEY = 'live';
 const SURFACE_WAIT_MS = 6000;
 
 export class SatelliteFeed {
-    constructor() {
+    /** @param {{large?:boolean}} [o] large = 4096-wide mosaic (the page knows its graphics card and screen) */
+    constructor({ large = false } = {}) {
+        this._size = () => (lean() ? { width: SAT_W, visible: false } : { width: large ? SAT_W_LARGE : SAT_W });
+        this._cacheMax = large ? 3 : FRAME_CACHE;      // a large frame is ~45 MB on the card
         this._timer        = null;
         this._compositeTex = null;
         this._lastHit      = null;   // metadata from the most recent ACTIVATED frame
@@ -136,6 +141,7 @@ export class SatelliteFeed {
         // order is recency (delete + re-set on touch), like the resolver LRU.
         this._frames   = new Map();
         this._inflight = new Map();  // key → Promise
+        this._motions  = new Map();  // composite hour → measured cloud motion (js/cloud-motion.js)
         this._failedAt = new Map();  // key → wall ms of the last miss
         this._liveKey  = null;       // frame key of the newest live hit
 
@@ -278,7 +284,7 @@ export class SatelliteFeed {
 
     async _fetchFrame(frameMs, key) {
         if (this._inflight.has(key)) return this._inflight.get(key);
-        const p = this._fetchInto(key, { width: SAT_W, timestampMs: frameMs });
+        const p = this._fetchInto(key, { ...this._size(), timestampMs: frameMs });
         this._inflight.set(key, p);
         try { await p; } finally { this._inflight.delete(key); }
     }
@@ -286,7 +292,7 @@ export class SatelliteFeed {
     /** The live poll — freshest frame, full fallback ladder. */
     async _refresh() {
         if (this._inflight.has(LIVE_KEY)) return this._inflight.get(LIVE_KEY);
-        const p = this._fetchInto(LIVE_KEY, { width: SAT_W });
+        const p = this._fetchInto(LIVE_KEY, this._size());
         this._inflight.set(LIVE_KEY, p);
         try { await p; } finally { this._inflight.delete(LIVE_KEY); }
     }
@@ -390,7 +396,7 @@ export class SatelliteFeed {
         // mid-fade at best.
         const keep = new Set([this._current.key, this._prevKey, this._liveKey]);
         for (const [k, f] of this._frames) {
-            if (this._frames.size <= FRAME_CACHE) break;
+            if (this._frames.size <= this._cacheMax) break;
             if (keep.has(k)) continue;
             f.texture.dispose();
             this._frames.delete(k);
@@ -409,6 +415,23 @@ export class SatelliteFeed {
         this._current.key  = key;
         this._dispatch(f);
         this._evict();
+        this._measureMotion(f);
+    }
+
+    /**
+     * How the clouds in this frame are moving, from its hour of NOAA's composite
+     * and the hour before. One more picture, so it comes after the clouds are on
+     * screen ('satellite-motion') and data saver goes without.
+     */
+    async _measureMotion(f) {
+        const hour = f.hit.composite?.hour;
+        if (!hour || this._motions.has(hour) || lean()) return;
+        this._motions.set(hour, null);
+        const m = await fetchCloudMotion(hour).catch(() => null);
+        if (!m) { this._motions.delete(hour); return; }
+        this._motions.set(hour, m);
+        while (this._motions.size > 6) this._motions.delete(this._motions.keys().next().value);
+        if (this._lastHit === f.hit) window.dispatchEvent(new CustomEvent('satellite-motion', { detail: m }));
     }
 
     // ── Events ──────────────────────────────────────────────────────────────
@@ -479,11 +502,16 @@ export class SatelliteFeed {
                 regionTimes:  hit.regionTimes ?? null,
                 oldestTimeMs: hit.oldestTimestampMs ?? null,
                 discAges:     describeDiscAges(hit.regionTimes),
+                // Which places are seen in visible light, which in infrared, and when.
+                sources:      describeSources(hit),
                 layers:       hit.layers,
                 // Per-source identity of this frame (layer + time + age) —
                 // what the regional cloud window re-fetches (js/cloud-regional.js).
                 discs:        hit.discs ?? null,
                 fills:        hit.fills ?? null,
+                composite:    hit.composite ?? null,
+                motion:       this._motions.get(hit.composite?.hour) ?? null,
+                surfaceK:     this._surfaceK ?? null,
                 clearSky:     hit.clearSky ?? null,
                 whenMs:       hit.whenMs ?? null,
                 live:         hit.live ?? true,

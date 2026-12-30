@@ -18,6 +18,10 @@ name: weather-time-kernels
 #   isobar-contour.mjs          the isobar pipeline moved for the scrub worker:
 #                               bit-identical to the pre-move layer (baked
 #                               SHA-256s), with a negative control
+#   globe-field.mjs             our GFS run on the globe: Python's bytes read back,
+#                               the route, the loader (rain belongs to the middle
+#                               of its three hours)
+#   earth-weather-lines.mjs     pressure lines, rain scale, wind density, aurora
 #   weather-forecast-smoke.mjs  the history rings the cube indexes
 #   weather-decode-identity.mjs the decode the resolver parity relies on
 #
@@ -32,6 +36,20 @@ on:
       - 'js/time-loop.js'
       - 'js/isobar-contour.js'
       - 'js/isobar-engine.js'
+      - 'js/pressure-lines.js'
+      - 'js/rain-scale.js'
+      - 'js/ir-palette-data.js'
+      - 'js/earth-rain-model.js'
+      - 'js/wind-gpu.js'
+      - 'js/aurora-volume.js'
+      - 'js/globe-field*.js'
+      - 'js/earth-globe-fields.js'
+      - 'js/seafloor/bathy.js'
+      - 'api/climalytix/globe.js'
+      - 'api/_lib/climalytix-r2.js'
+      - 'tests/globe-field.mjs'
+      - 'tests/earth-weather-lines.mjs'
+      - 'tests/fixtures/climalytix/globe/**'
       - 'js/weather-scrub-worker.js'
       - 'js/weather-scrub-bridge.js'
       - 'js/verdict-engine.js'
@@ -78,6 +96,10 @@ jobs:
         run: node tests/weather-events.mjs
       - name: isobar contour (bit-identical to the pre-move layer)
         run: node tests/isobar-contour.mjs
+      - name: our 0.25 degree run on the globe (reader, route, loader)
+        run: node tests/globe-field.mjs
+      - name: pressure lines, rain scale, wind density, aurora heights
+        run: node tests/earth-weather-lines.mjs
       - name: history rings
         run: node tests/weather-forecast-smoke.mjs
       - name: decode identity

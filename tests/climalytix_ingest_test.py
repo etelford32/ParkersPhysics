@@ -313,6 +313,56 @@ def _():
     assert gap['values'][0][3] is None and gap['values'][0][2] is not None, 'a gap corner is a gap'
 
 
+GLOBE = TILE.parent / 'globe'
+
+
+@ok('globe layout: the committed files are what globe.py writes today, from the real message, and decode back exactly')
+def _():
+    import eccodes as ec
+    import globe as GL
+    _, h = load_message()
+    field, meta = G.from_handle(h, ec)
+    field = field - 273.15
+    spec = GL.BY_SOURCE['tempC']
+    files = dict(GL.files(field, spec, 'fixture', 6))
+    assert sorted(files) == ['fixture/g/0p25/tempC-f006.bin.gz', 'fixture/g/0p50/tempC-f006.bin.gz']
+    q, _ = T.quantise(field, spec['scale'], spec['offset'])
+    for k, blob in files.items():
+        want = q if '0p25' in k else q[::2, ::2]
+        assert np.array_equal(GL.decode(blob, *want.shape), want), k
+    # NODATA and full-range steps survive the wrapping differences.
+    wild = np.array([[-32768, 32767, -32768], [5, -32768, 32767]], dtype='<i2')
+    assert np.array_equal(GL.decode(GL.encode(wild), 2, 3), wild)
+    deq = T.dequantise(q, spec['scale'], spec['offset'])
+    pts = [p | {'tempC': round(T.bilinear(deq, meta, p['lat'], p['lon'] % 360.0), 9)} for p in POINTS]
+    # (the names are the 0.25 degree run's; this fixture's grid is the message's own 1 degree)
+    index = GL.manifest(meta, 'fixture', [6], [], sum(map(len, files.values())))
+    if '--write' in sys.argv:
+        GLOBE.mkdir(parents=True, exist_ok=True)
+        for k, b in files.items():
+            (GLOBE / k.split('/g/')[1].replace('/', '-')).write_bytes(b)
+        (GLOBE / 'expected.json').write_text(json.dumps({'globe': index, 'points': pts}, indent=1, sort_keys=True) + '\n')
+        print('    (globe fixture written)')
+    for k, b in files.items():
+        got = (GLOBE / k.split('/g/')[1].replace('/', '-')).read_bytes()
+        assert gzip.decompress(got) == gzip.decompress(b), f'{k} drifted'
+    got = json.loads((GLOBE / 'expected.json').read_text())
+    assert got['points'] == json.loads(json.dumps(pts))
+    assert {k: v for k, v in got['globe'].items() if k != 'bytes'} == {k: v for k, v in json.loads(json.dumps(index)).items() if k != 'bytes'}
+
+
+@ok('globe layout: every message of its own is in the real forecast files')
+def _():
+    import globe as GL
+    for lead in (3, 6):
+        e = I.parse_idx(idx_text(lead))
+        for v in GL.EXTRA:
+            assert I.find_instant(e, *v['grib'], lead), (lead, v['id'])
+    ids = [v['id'] for v in GL.GLOBE_VARS]
+    assert len(set(ids)) == len(ids) == 15
+    assert all(v['from'] in {x['id'] for x in T.GFS_VARS} for v in GL.GLOBE_VARS if 'from' in v)
+
+
 @ok('tiles: every halo stencil — including the seam column — lives in one tile')
 def _():
     nj, ni, n = 181, 360, 20
@@ -495,6 +545,27 @@ def _():
             assert np.allclose(series('liK'), [3.0 - 0.5 * L for L in leads], atol=0.005), series('liK')
             assert all(man['clipped'][k] == 0 for k in ('capeJkg', 'cinJkg', 'liK'))
 
+            # The whole-globe files of the same run: every variable at every lead, the 3 h rain
+            # de-accumulated like the tiles', and what is absent is listed, not written as zero.
+            import globe as GL
+            g = man['globe']
+            assert g['leadsH'] == list(leads) and g['res']['0p25'] == {'ni': NI, 'nj': NJ, 'deg': 45.0}
+            absent = {tuple(x) for x in g['missing']}
+            assert ('precipMm', 0) in absent and all(L == 0 for _, L in absent), absent
+
+            def whole(vid, L, res='0p25'):
+                b = Path_g(root, res, vid, L)
+                r = g['res'][res]
+                v = next(x for x in g['vars'] if x['id'] == vid)
+                return T.dequantise(GL.decode(b.read_bytes(), r['nj'], r['ni']), v['scale'], v['offset'])
+
+            def Path_g(rt, res, vid, L):
+                return rt / 'g' / res / f'{vid}-f{L:03d}.bin.gz'
+            for L in leads[1:]:
+                assert np.allclose(whole('precipMm', L), 6, atol=0.03) and np.allclose(whole('tempC', L), 200 + L - 273.15, atol=0.11)
+                assert np.allclose(whole('u250', L), 200 + L, atol=0.26) and whole('mslHpa', L, '0p50').shape == (3, 4)
+            assert not Path_g(root, '0p25', 'precipMm', 0).exists(), 'a missing field has no file'
+
             # ── publish guards (2026-11-16: seven green scheduled runs that
             # wrote every tile to the runner's temp dir and published nothing) ──
             import contextlib
@@ -517,6 +588,16 @@ def _():
             del os.environ['R2_BUCKET']
             assert code == 4 and '(1 of 4 received)' in err and 'EMPTY in this job: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (' in err, err
             args.require_r2 = False
+
+            # A run published before the globe layout existed is published again, not skipped.
+            args.skip_if_current = True
+            code, out_, _ = quiet(args)
+            assert code == 0 and '"status": "skipped"' in out_, out_
+            old = {k: v for k, v in man.items() if k != 'globe'}
+            (root / 'manifest.json.gz').write_bytes(gzip.compress(json.dumps(old).encode()))
+            code, out_, _ = quiet(args)
+            assert code == 0 and '"status": "published"' in out_, out_
+            args.skip_if_current = False
 
             # 2. the run is already `latest`: skipped, and NOTHING upstream is read
             def no_network(*a, **k):

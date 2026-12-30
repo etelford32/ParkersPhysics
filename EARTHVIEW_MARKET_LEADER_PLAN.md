@@ -12,6 +12,7 @@ this one points at them and does not repeat them:
 | Piece | Its plan |
 |---|---|
 | Data, level of detail, panel UX | `EARTHVIEW_LOD_UX_PLAN.md` |
+| How the planet looks: what is wrong now and the order to fix it | `EARTHVIEW_VISUALS_PLAN.md` |
 | Colour, compositing, frame budget | `EARTHVIEW_VISUAL_DIALIN_PLAN.md` |
 | Cloud volume and altitude | `CLOUD_WIND_DEPTH_PLAN.md` |
 | Time, scrubbing, in-between physics | `EARTHVIEW_WEATHER_TIME_ENGINE_PLAN.md` |
@@ -88,7 +89,7 @@ everyone else shows. A row we lose is printed as a loss.
 | S4 | 10 m wind, days 1–3 | station reports | not scored | as S3 |
 | S5 | Cloud, 0–6 h | the satellite frame that arrives later | not scored | beat "the clouds stay where they are" at 1, 3, 6 h |
 | S6 | Tropical-cyclone track, 24–120 h | NHC best track | kinematic only, labelled as not a forecast | show the official forecast; publish our error beside it |
-| S7 | Age of the newest satellite pixel | its own time stamp | ~20–30 min | ≤ 20 min median over the discs |
+| S7 | Age of the newest satellite pixel | its own time stamp | 24–54 min (one look, 2026-12-28) | ≤ 20 min median over the discs |
 | S8 | First real planet on screen | phone and laptop | not measured on a GPU | ≤ 3 s on a mid laptop, ≤ 5 s on a phone |
 | S9 | Frame rate while moving | same | not measured on a GPU | 60 laptop, 30 phone |
 
@@ -155,7 +156,7 @@ The ladder in `CLIMALYTIX_PLAN.md` §18, in this order because each step pays fo
 
 | Step | Why here | Size |
 |---|---|---|
-| 1.1 global 0.25° fields | every layer improves at once; data is already ours | 1–2 weeks |
+| 1.1 global 0.25° fields (**built 2026-12-29**, `EARTHVIEW_VISUALS_PLAN.md` Step 6) | every layer improves at once; data is already ours | 1–2 weeks |
 | 3.1 score raw models at stations | every accuracy claim needs it | days |
 | 2.2 + 2.1 finer mosaic, low cloud | the planet people see first | 1–2 weeks |
 | 3.2 station correction | first forecast that is better than the source | 1–2 weeks |

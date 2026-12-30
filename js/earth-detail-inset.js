@@ -38,6 +38,8 @@
  * the previous inset (or the global texture) showing.
  */
 
+import { CLEAR, periodStarts, clearest } from './clear-ground.js';
+
 const GIBS_BASE  = 'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best';
 const TILE_PX    = 512;
 
@@ -58,6 +60,12 @@ export const GIBS_LAYERS = Object.freeze({
         // maskNoData) so the base map shows through. Measured on production
         // 2026-12-20 20:38 UTC: sunlit Oklahoma drew black (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1).
         daily: true, noDataMask: true,
+    }),
+    // The ground without clouds: the clearest look of the last few 8-day composites
+    // (js/clear-ground.js). `time` is chosen per window from the periods published.
+    clearGround: Object.freeze({
+        id: 'VIIRS_NOAA20_L3_SurfaceReflectance_BandsM5-M4-M3_8Day',
+        matrixSet: '500m', maxLevel: 7, ext: 'jpg', periods: true,
     }),
     // Static Blue Marble Next Generation — used by stitchGlobalBase() to
     // upgrade the 4K CDN base texture to an 8K composite.
@@ -333,7 +341,9 @@ export class EarthDetailInset {
         activateSpanDeg = 45,
         maxTilesAcross = 5,
         eventPrefix = 'earth-detail',
+        wanted = null,
     } = {}) {
+        this._wanted   = wanted;      // (footprint) => false: this window is not worth fetching now
         this._layer    = layer;
         this._events   = { update: `${eventPrefix}-inset`, clear: `${eventPrefix}-clear` };
         this._opts     = { activateSpanDeg, maxTilesAcross, maxLevel: layer.maxLevel };
@@ -342,6 +352,7 @@ export class EarthDetailInset {
         this._liveKey  = null;    // key of the inset currently on screen
         this._wantKey  = null;    // key of the in-flight fetch
         this._stopped  = false;
+        this._periods  = null;    // { asked, starts }: the 8-day periods NASA has published
 
         this._onFootprint = this._onFootprint.bind(this);
         document.addEventListener('focus-footprint-change', this._onFootprint);
@@ -357,7 +368,7 @@ export class EarthDetailInset {
 
     async _onFootprint(ev) {
         if (this._stopped) return;
-        const plan = planInset(ev.detail, this._opts);
+        const plan = this._wanted && !this._wanted(ev.detail) ? null : planInset(ev.detail, this._opts);
         if (!plan) {
             this._abort?.abort();
             this._wantKey = null;
@@ -377,6 +388,7 @@ export class EarthDetailInset {
         // A day whose tiles exist but are (almost) all unimaged is a miss too:
         // measured 2026-12-21, the Front Range tile of 2026-12-20 was 0 % imaged while
         // 12-19 was whole — keep stepping back, and keep the best-covered day found.
+        if (this._layer.periods) return this._clearGround(plan, ac);
         let canvas = null, daysBack = 1, best = null, bestDays = 1;
         const lastDay = this._layer.daily ? DAILY_FALLBACK_DAYS : 1;
         for (let d = 1; d <= lastDay; d++) {
@@ -404,6 +416,72 @@ export class EarthDetailInset {
                 coverage: canvas.coverage ?? 1,
             },
         }));
+    }
+
+    /** The published periods, newest first: found once with one tile, asked again after six hours. */
+    async _publishedPeriods(plan, signal) {
+        const now = Date.now();
+        if (this._periods && now - this._periods.asked < 6 * 3_600_000) return this._periods.starts;
+        const col = (((plan.colStart + (plan.nCols >> 1)) % tilesAcross(plan.z)) + tilesAcross(plan.z)) % tilesAcross(plan.z);
+        const there = await Promise.all(periodStarts(now).map(async (time) => {
+            try { (await this._tile({ ...this._layer, time }, plan.z, plan.rowMin + (plan.nRows >> 1), col, signal)).close?.(); return time; }
+            catch (e) { if (e?.name === 'AbortError') throw e; return null; }
+        }));
+        const starts = there.filter(Boolean).slice(0, CLEAR.looks);
+        if (starts.length) this._periods = { asked: now, starts };
+        return starts;
+    }
+
+    _tile(layer, z, row, col, signal) { return fetchTileBitmap(buildTileUrl(layer, z, row, col), signal); }
+
+    /** Clearest-look window, a tile at a time so the page keeps moving. A finished tile is kept for the next pan. */
+    async _clearGround(plan, ac) {
+        const done = () => ac.signal.aborted || this._stopped;
+        try {
+            const starts = await this._publishedPeriods(plan, ac.signal);
+            if (done() || !starts.length) return;
+            const canvas = document.createElement('canvas');
+            canvas.width = plan.canvasW; canvas.height = plan.canvasH;
+            const ctx = canvas.getContext('2d');
+            const across = tilesAcross(plan.z), jobs = [];
+            for (let r = 0; r < plan.nRows; r++) for (let c = 0; c < plan.nCols; c++) jobs.push({ r, c, row: plan.rowMin + r, col: (((plan.colStart + c) % across) + across) % across });
+            const scratch = document.createElement('canvas');
+            scratch.width = scratch.height = TILE_PX;
+            const sctx = scratch.getContext('2d', { willReadFrequently: true });
+            this._made ??= new TileLRU(60);
+            let covered = 0, next = 0, failed = 0;
+            const work = async () => {
+                while (next < jobs.length && !done()) {
+                    const { r, c, row, col } = jobs[next++], key = `${plan.z}/${row}/${col}@${starts[0]}`;
+                    let made = this._made.get(key);
+                    if (!made) {
+                        const looks = (await Promise.all(starts.map((time) => this._tile({ ...this._layer, time }, plan.z, row, col, ac.signal)
+                            .catch((e) => { if (e?.name === 'AbortError') throw e; return null; })))).filter(Boolean);
+                        if (done()) return;
+                        if (!looks.length) { failed++; continue; }
+                        const px = looks.map((b) => { sctx.drawImage(b, 0, 0); b.close?.(); return sctx.getImageData(0, 0, TILE_PX, TILE_PX).data; });
+                        const { data, coverage } = clearest(px);
+                        made = { data: new ImageData(data, TILE_PX, TILE_PX), coverage };
+                        this._made.set(key, made);
+                        await new Promise((res) => setTimeout(res, 0));
+                    }
+                    ctx.putImageData(made.data, c * TILE_PX, r * TILE_PX);
+                    covered += made.coverage;
+                }
+            };
+            await Promise.all([work(), work(), work()]);
+            if (done() || failed === jobs.length) return;
+            this._liveKey = plan.key;
+            this._wantKey = null;
+            document.dispatchEvent(new CustomEvent(this._events.update, { detail: {
+                canvas, bounds: plan.bounds, level: plan.z, key: plan.key, layerId: this._layer.id,
+                periods: starts, coverage: covered / jobs.length,
+            } }));
+        } catch (e) {
+            if (e?.name !== 'AbortError') console.info('[DetailInset] clear ground failed:', e?.message);
+        } finally {
+            if (this._wantKey === plan.key) this._wantKey = null;      // nothing drawn: a later move may ask again
+        }
     }
 
     _clear() {

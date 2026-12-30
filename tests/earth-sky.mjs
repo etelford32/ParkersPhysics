@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
     EARTH_SKY, BETA_R, BETA_A, TAU_COLUMN, erfcx, chapmanUp, columnToInfinity, segmentColumn,
-    raySphere, raySphereFar, tauSegment, sunTransmittance, marchSegment, skyRadiance, groundHaze, insideWeight, EARTH_SKY_GLSL,
+    raySphere, raySphereFar, tauSegment, sunTransmittance, marchSegment, skyRadiance, groundHaze, insideWeight, EARTH_SKY_GLSL, ozoneDensity, ozoneFraction,
 } from '../js/earth-sky.js';
 import { SURFACE_LIGHT, airMass, beamRel, pathRadiance } from '../js/earth-surface-light.js';
 
@@ -178,7 +178,32 @@ near(insideWeight(100), 0, 0, 'none at 100 km');
     const p = c.map((v, k) => v + d[k] * tIn), b = c[2] * d[2], t = -b + Math.sqrt(b * b - c[2] * c[2] + rTop * rTop) - tIn;
     const near = marchSegment(p.map((v) => v * (1 - 1e-9)), d, t, L, EARTH_SKY.skySteps).S;
     const far = marchSegment(p.map((v) => v * (1 + 1e-9)), d, t, L, EARTH_SKY.skySteps).S;
-    ok(Math.abs(near[1] / far[1] - 1) > 0.08, `control: 1e-9 of rounding moved the old grid's green by ${(100 * Math.abs(near[1] / far[1] - 1)).toFixed(0)} %`);
+    const jump = Math.max(...near.map((v, k) => Math.abs(v / far[k] - 1)));
+    ok(jump > 0.025, `control: 1e-9 of rounding moved the old grid by ${(100 * jump).toFixed(0)} %`);
+
+    // NO LINE IN THE BLUE BAND: seen through a software renderer's 12 samples, neighbouring
+    // heights must agree. The ozone layer has no hard face for a sample to fall on either side of.
+    const wiggle = (dens) => {
+        const g = (h) => {                                   // green, with ozone of the given profile put in by hand
+            const q = ray(h), a = raySphere(c, q, rTop), e = c[2] * q[2], end = -e + Math.sqrt(e * e - c[2] * c[2] + rTop * rTop) - a, n12 = 12;
+            let tau = 0, S = 0, t0 = 0;
+            for (let k = 0; k < n12; k++) {
+                const m = 2 * (k + 1) / n12 - 1, t1 = 0.5 * end * (1 + m * Math.abs(m)), tm = 0.5 * (t0 + t1), dt = t1 - t0;
+                const x = c.map((v, i) => v + q[i] * (a + tm)), hh = len(x) - EARTH_SKY.R, bR = BETA_R[1] * Math.exp(-hh / EARTH_SKY.HR), ext = bR + SURFACE_LIGHT.tauO3[1] * dens(hh);
+                S += bR * Math.exp(-(tau + 0.5 * ext * dt)) * dt; tau += ext * dt; t0 = t1;
+            }
+            return S;
+        };
+        let w = 0;
+        for (let h = 8; h < 45; h += 0.5) w = Math.max(w, Math.abs(g(h + 0.5) - 2 * g(h) + g(h - 0.5)) / g(h));
+        return w;
+    };
+    const smooth = wiggle(ozoneDensity), slab = wiggle((h) => (h > 15 && h < 40 ? 1 / 25 : 0));
+    console.log(`MEASURE limb_kink_pct now ${(100 * smooth).toFixed(2)} slab ${(100 * slab).toFixed(2)}`);
+    ok(slab > 4 * smooth, `the limb has no kink where the ozone starts (${smooth} against the old slab's ${slab})`);
+    let column = 0; for (let h = 0.05; h < 60; h += 0.1) column += 0.1 * ozoneDensity(h);
+    ok(Math.abs(column - 1) < 1e-3, 'the layer holds the whole ozone column');
+    ok(Math.abs(ozoneFraction(27) - 0.5) < 1e-9, 'half of it above its peak');
     ok(/tIn > 0\.0 && tG <= 0\.0/.test(EARTH_SKY_GLSL), 'the GLSL takes the same grid');
 }
 

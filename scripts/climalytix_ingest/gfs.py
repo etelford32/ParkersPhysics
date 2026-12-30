@@ -12,7 +12,8 @@ the nine messages in tiles.GFS_VARS by HTTP Range (idx.py), decodes them with
 ECMWF's eccodes, puts each into the canonical orientation (grid.py), converts
 to the stored unit, de-accumulates precipitation, quantises into one
 cube[nj, ni, var, time], then writes point tiles → manifest → latest pointer
-(store.py's commit order) and prunes runs past --keep.
+(store.py's commit order) and prunes runs past --keep. The same decoded fields
+are also written once more as whole-globe files for EarthView (globe.py).
 
 A lead that cannot be read is a GAP recorded in the manifest's `missing`,
 never a zero and never a repeated frame. More than --max-missing-frac of the
@@ -30,7 +31,8 @@ Four guards, all in this file:
                      3 GB of tiles.
   --skip-if-current  the chosen run is already `latest` and its manifest is
                      readable ⇒ exit 0 without re-uploading. This is what makes
-                     a second daily schedule a cheap catch-up.
+                     a second daily schedule a cheap catch-up. (A run whose
+                     manifest predates the globe layout is published again.)
   read-back          after the pointer is written, the pointer, the manifest
                      and the first and last tile are read back from the store
                      and checked (exit 5 on a mismatch).
@@ -56,6 +58,7 @@ import urllib.request
 
 import numpy as np
 
+import globe as GL
 import grid as G
 import idx as I
 import store as S
@@ -136,6 +139,10 @@ def fetch_lead(run, grid_id, lead, step):
             out['plans'][v['id']] = plan
             if plan:
                 wanted.append(('win', (v['id'], plan['take']), plan['entry']))
+    for v in GL.EXTRA:                     # the globe layout's own messages (globe.py)
+        e = I.find_instant(entries, *v['grib'], lead)
+        if e:
+            wanted.append(('inst', v['id'], e))
     for start, end, members in I.merge_ranges([w[2] for w in wanted]):
         blob = http_get(url, I.range_header(start, end))
         if blob is None:
@@ -185,7 +192,8 @@ def run_ingest(args):
         return 4
     if getattr(args, 'skip_if_current', False):
         cur = read_pointer(store, pointer_key)
-        if cur and cur.get('runMs') == run_ms and store.get(cur.get('manifest', '')) is not None:
+        # A run published before the globe layout existed is not "already done".
+        if cur and cur.get('runMs') == run_ms and 'globe' in (read_manifest(store, cur.get('manifest', '')) or {}):
             print(f'  {run_iso} is already published as latest — nothing to do')
             print(json.dumps({'status': 'skipped', 'run': run_iso, 'store': store.kind}))
             return 0
@@ -197,16 +205,28 @@ def run_ingest(args):
     var_index = {v['id']: k for k, v in enumerate(T.GFS_VARS)}
     win_vars = [v for v in T.GFS_VARS if v['kind'] != 'inst']
     t0 = time.time()
+    globe_missing, globe_bytes, globe_jobs = [], 0, []
 
-    with cf.ThreadPoolExecutor(max_workers=args.workers) as pool:
+    def put_globe(spec, field, L):
+        # Files before the manifest, like the tiles: without a manifest nobody reads them.
+        n = 0
+        for k, b in GL.files(field, spec, prefix, L):
+            store.put(k, b)
+            n += len(b)
+        return n
+
+    with cf.ThreadPoolExecutor(max_workers=args.workers) as pool, \
+            cf.ThreadPoolExecutor(max_workers=args.workers) as globe_pool:
         futures = [pool.submit(fetch_lead, run, args.grid, L, args.step) for L in leads]
         for ti, fut in enumerate(futures):        # decode in LEAD ORDER (de-accumulation needs it)
             got = fut.result()
             L = got['lead']
             if got['err']:
                 missing += [{'var': v['id'], 'leadH': L, 'reason': got['err']} for v in T.GFS_VARS]
+                globe_missing += [[v['id'], L] for v in GL.GLOBE_VARS]
                 prev_take = {}
                 continue
+            drawn = set()
             for v in T.GFS_VARS:
                 k = var_index[v['id']]
                 field = None
@@ -246,10 +266,24 @@ def run_ingest(args):
                 elif (m['ni'], m['nj'], m['lat0'], m['lon0'], m['dlat'], m['dlon']) != \
                         (meta['ni'], meta['nj'], meta['lat0'], meta['lon0'], meta['dlat'], meta['dlon']):
                     raise RuntimeError(f'grid changed at {v["id"]} lead {L}: {m} vs {meta}')
-                q, c = T.quantise(T.convert(field, v['convert']), v['scale'], v['offset'])
+                field = T.convert(field, v['convert'])
+                q, c = T.quantise(field, v['scale'], v['offset'])
                 clipped[v['id']] += c
                 cube[:, :, k, ti] = q
+                if v['id'] in GL.BY_SOURCE:
+                    globe_jobs.append(globe_pool.submit(put_globe, GL.BY_SOURCE[v['id']], field, L))
+                    drawn.add(GL.BY_SOURCE[v['id']]['id'])
+            for v in GL.EXTRA:
+                raw = got['inst'].get(v['id'])
+                if raw is not None:
+                    globe_jobs.append(globe_pool.submit(put_globe, v, decode(raw, ec)[0], L))
+                    drawn.add(v['id'])
+            globe_missing += [[v['id'], L] for v in GL.GLOBE_VARS if v['id'] not in drawn]
+            while len(globe_jobs) > 64:            # bound the fields held in memory; raises a failed upload
+                globe_bytes += globe_jobs.pop(0).result()
             print(f'  f{L:03d} decoded ({time.time() - t0:.0f}s)', flush=True)
+        globe_bytes += sum(j.result() for j in globe_jobs)
+    print(f'  globe files: {globe_bytes / 1e6:.0f} MB, {len(globe_missing)} var-leads absent')
 
     if cube is None:
         print('nothing decoded — refusing to publish', file=sys.stderr)
@@ -288,6 +322,7 @@ def run_ingest(args):
         clipped=clipped, generator=GENERATOR,
         created_iso=dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), notes=notes,
     )
+    man['globe'] = GL.manifest(meta, prefix, leads, globe_missing, globe_bytes)
     man['intervalH'] = {v['id']: args.step for v in win_vars}
     man['upstream'] = f'{BUCKET_URL}/gfs.{run.strftime("%Y%m%d")}/{run.strftime("%H")}/atmos (NOAA ODP, public domain)'
     store.put(f'{prefix}/manifest.json.gz', S.gz(T.dumps(man)), 'application/gzip')
@@ -328,6 +363,11 @@ def read_pointer(store, key):
         return json.loads(gzip.decompress(raw)) if raw else None
     except (OSError, ValueError):
         return None
+
+
+def read_manifest(store, key):
+    """A run's manifest as a dict, or None."""
+    return read_pointer(store, key) if key else None
 
 
 def read_back(store, pointer_key, pointer, tile_keys, *tile_sizes):

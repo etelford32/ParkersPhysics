@@ -53,6 +53,8 @@ async function nightDiscStats(page, query) {
         window.setWindTrailBoost(4);
     });
     await page.waitForTimeout(3000);
+    // The camera jumped: every trail is re-born and grows back over 1.25 s of drawn time (at most 0.3 s a frame).
+    await page.evaluate(async () => { for (let i = 0; i < 12; i++) await new Promise((r) => requestAnimationFrame(r)); });
     const out = await page.evaluate(() => {
         const comp = window.__evTrailCompositor({ step: 3 });
         // The disc: the centre 55 % of the shorter side (globe radius ≈ 0.41 H at 3 R).

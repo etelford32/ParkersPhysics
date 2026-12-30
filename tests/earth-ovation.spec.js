@@ -24,7 +24,7 @@
  * Run with --workers=1 on the sandbox.
  */
 import { test, expect } from '@playwright/test';
-import { boot, frames, setSun } from './helpers/earthview-harness.mjs';
+import { boot, canvasShot, frames, setSun } from './helpers/earthview-harness.mjs';
 import { encodeBand } from '../js/ovation-grid.js';
 
 /** NOAA-shaped grid: lonEast 0..359, lat −90..90, prob % from `fn`. */
@@ -134,7 +134,7 @@ test.describe('EarthView aurora is NOAA\'s map', () => {
                 // The light goes where the probability is.
                 expect(E.light.east).toBeGreaterThan(0);
                 expect(W.light.west).toBeGreaterThan(0);
-                expect(dbl).toBeGreaterThan(100);
+                expect(dbl).toBeGreaterThan(20);        // 115 until the clouds and air of 2026-12-27, 40 since; the control reads 1
             } else {
                 expect(E.st.on).toBe(0);
                 expect(label).toMatch(/Kp model.*feed down/);
@@ -162,21 +162,18 @@ test.describe('EarthView aurora is NOAA\'s map', () => {
             });
             await page.evaluate(() => window.__evOvation().refresh());
             await page.evaluate(() => window.__evTestPose({ pos: [0, 3.6, 0.9], look: [0, 0, 0], up: [0, 0, -1] }));
-            await frames(page, 3);
             const st = await page.evaluate(() => window.__evOvation());
             const detailHidden = await page.locator('#lyr-aurora-detail').evaluate((el) => el.hidden);
             const stats = await page.locator('#lyr-aurora-stats').textContent();
 
             // Contour pixels: the frame with contours on minus contours off.
-            const contourPx = await page.evaluate(() => {
-                const iso = document.getElementById('lyr-aurora-iso');
-                const set = (on) => { iso.checked = on; iso.dispatchEvent(new Event('change', { bubbles: true })); };
-                set(false); const off = window.__evFrameGrid(3);
-                set(true);  const on = window.__evFrameGrid(3);
-                let n = 0;
-                on.forEach((v, k) => { if (Math.abs(v[2] - off[k][2]) > 24) n++; });
-                return n;
-            });
+            // By COLOUR, on the canvas itself: the lines are as bright as the oval they cross. The 30 and 50 % lines are
+            // yellow and red, which nothing else at the pole is; the curtains flicker between the two shots, green and violet.
+            const isoSet = (on) => page.evaluate((on) => { const iso = document.getElementById('lyr-aurora-iso'); iso.checked = on; iso.dispatchEvent(new Event('change', { bubbles: true })); }, on);
+            await isoSet(false); const without = (await canvasShot(page)).img;
+            await isoSet(true); const withIso = (await canvasShot(page)).img;
+            const red = ({ data }) => { let n = 0; for (let o = 0; o < data.length; o += 4) if (data[o] > 200 && data[o] - data[o + 2] > 60) n++; return n; };
+            const contourPx = red(withIso) - red(without);
 
             // Hover: find a screen point over the planted ring and one over the
             // empty mirror ring, move the real mouse there, read #ct-readouts.
@@ -218,7 +215,7 @@ test.describe('EarthView aurora is NOAA\'s map', () => {
                 expect(st.contours.visible).toBe(true);
                 expect(st.contours.segments[10]).toBeGreaterThan(100);
                 expect(st.contours.segments[50]).toBeGreaterThan(100);
-                expect(contourPx).toBeGreaterThan(20);   // 1 px lines on a 3 px sample grid; measured 45
+                expect(contourPx).toBeGreaterThan(200);   // redder than the oval under them
                 expect(detailHidden).toBe(false);
                 expect(st.summary.N.peak.p).toBe(60);
                 expect(Math.abs(st.summary.N.edge10.median - (73 + 10 / 60))).toBeLessThan(1e-9);
@@ -231,7 +228,7 @@ test.describe('EarthView aurora is NOAA\'s map', () => {
                 expect(hOut).toMatch(/< 1 % aurora probability/);
             } else {
                 expect(st.contours.visible).toBe(false);
-                expect(contourPx).toBe(0);
+                expect(contourPx).toBeLessThan(40);
                 expect(detailHidden).toBe(true);
                 expect(hIn).toMatch(/Kp model — no probability/);
                 expect(hIn).not.toMatch(/%/);

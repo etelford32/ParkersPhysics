@@ -264,10 +264,10 @@ void main() {
 /** The cloud march's observed-column entries the shafts read (by reference). */
 export const SAT_KEYS = ['u_satellite', 'u_sat_prev', 'u_satellite_on', 'u_sat_weight', 'u_sat_lead',
     'u_sat_prev_lead', 'u_sat_blend', 'u_flow_gain', 'u_obs_base',
-    'u_sat_detail', 'u_sat_detail_bounds', 'u_sat_detail_on'];
+    'u_sat_detail', 'u_sat_detail_bounds', 'u_sat_detail_on', 'u_sat_motion', 'u_sat_motion_on'];
 function satDefault(k) {
     if (k === 'u_sat_detail_bounds') return new THREE.Vector4(0, 0, 1, 1);
-    if (k === 'u_satellite' || k === 'u_sat_prev' || k === 'u_sat_detail') return null;
+    if (k === 'u_satellite' || k === 'u_sat_prev' || k === 'u_sat_detail' || k === 'u_sat_motion') return null;
     return k === 'u_flow_gain' || k === 'u_obs_base' ? 1 : 0;
 }
 

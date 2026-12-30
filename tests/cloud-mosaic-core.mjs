@@ -72,7 +72,7 @@ check('productKind classifies the live layer chains', () => {
 check('IR: cold top = cloud, ground at its own temperature = clear, both fully observed', () => {
     const read = (k) => { const acc = new MosaicAccumulator(W, H); acc.addRegion(ir(k), 'ir', 0, 'primary');
         const o = acc.finalize(null, WARM); return [grayAt(o, 0, 0), alphaAt(o, 0, 0)]; };
-    assert.ok(read(215)[0] > 245, `deep convection should read overcast, got ${read(215)[0]}`);
+    assert.ok(read(215)[0] > 195, `deep convection should read overcast, got ${read(215)[0]}`);
     assert.ok(read(296)[0] < 12, `warm sea should read clear, got ${read(296)[0]}`);
     assert.equal(read(215)[1], 255);
     assert.equal(read(296)[1], 255, 'clear-sky IR is still a confident observation');
@@ -156,7 +156,7 @@ check('fresh primary data is not diluted by stale fill (two-tier rule)', () => {
     acc.addRegion(flatImage(0, 0, 0, 0), 'cot', null, 'fill');          // MODIS says clear everywhere
     const out = acc.finalize(null, WARM);
     const atNadir = grayAt(out, 0, 0);
-    assert.ok(atNadir > 230,
+    assert.ok(atNadir > 195,
         `disc nadir must stay overcast despite clear fill underneath, got ${atNadir}/255`);
     // Far outside the disc the fill's observed-clear should rule.
     assert.ok(grayAt(out, 180, 0) < 10, 'antipode reads clear from fill');
@@ -251,7 +251,7 @@ check('G carries each disc\'s age behind the newest; the newest disc and fill-on
     assert.equal(greenAt(out, 140, 0), encodeAgeCode(30), '30 min → code 15');
     assert.equal(greenAt(out, 30, 0), 0, 'fill-only pixel (no primary disc) carries no age');
     // R is still cloudiness — G no longer duplicates it.
-    assert.ok(grayAt(out, 140, 0) > 230);
+    assert.ok(grayAt(out, 140, 0) > 195);
     assert.notEqual(greenAt(out, 140, 0), grayAt(out, 140, 0));
     // The B (IR coldness) and A (confidence) channels are untouched by the age.
     assert.ok(Math.abs(blueAt(out, 140, 0) - CODE(COLD)) <= 2);

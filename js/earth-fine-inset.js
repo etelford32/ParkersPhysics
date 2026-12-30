@@ -66,6 +66,13 @@ export function blockPx(z, metres) { return Math.max(2, Math.round(metres / leve
 /** The footprint at which the window switches on: two level-10 tiles (61 m/px). */
 export const ACTIVATE_SPAN_DEG = 0.3;
 export const MAX_TILES_ACROSS  = 2;
+/**
+ * …and, where there is room for the download (~5 MB a window; not on phones or data
+ * saver), already from 0.9° across (camera ~100 km up) at 120 to 240 m a pixel, over
+ * the 500 m ground: the cloud thins from there down (js/cloud-near.js) and what it
+ * uncovers has to be worth seeing.
+ */
+export const WIDE = Object.freeze({ activateSpanDeg: 0.9, maxTilesAcross: 3, maxLevel: 9, looks: 5 });
 /** The footprint at which the 10 m tier takes over: three level-12 tiles (15 m/px). */
 export const S2_ACTIVATE_SPAN_DEG = 0.14;
 export const S2_MAX_TILES_ACROSS  = 3;
@@ -147,7 +154,8 @@ export function placeOn(a, b) {
 
 export class EarthFineInset {
     constructor({ activateSpanDeg = ACTIVATE_SPAN_DEG, maxTilesAcross = MAX_TILES_ACROSS, now = () => Date.now(),
-        s2 = true, s2Route = S2_ROUTE, match = 'up' } = {}) {
+        s2 = true, s2Route = S2_ROUTE, match = 'up', wide = false } = {}) {
+        this._wide = wide ? WIDE : null;
         this._match = match === true ? 'down' : (match || 'off');
         this._viirs = null;        // the last VIIRS window: { canvas, bounds }
         this._opts = { activateSpanDeg, maxTilesAcross, maxLevel: HLS_MAX_LEVEL };
@@ -192,8 +200,10 @@ export class EarthFineInset {
         const fp = ev.detail;
         const s2plan = this._s2Opts ? planInset(fp, this._s2Opts) : null;
         if (s2plan && s2plan.z >= Math.min(...S2_ZOOMS)) return this._runS2(s2plan, fp);
-        const plan = planInset(fp, this._opts);
-        if (!plan || plan.z < 9) {                // coarser than 122 m/px: VIIRS does as well
+        let plan = planInset(fp, this._opts), looksWanted = HLS_MAX_LOOKS;
+        if (plan && plan.z < 9) plan = null;      // coarser than 122 m/px
+        if (!plan && this._wide) { plan = planInset(fp, this._wide); looksWanted = this._wide.looks; if (plan && plan.z < 8) plan = null; }
+        if (!plan) {
             this._abort?.abort();
             this._wantKey = null;
             this.state = 'off';
@@ -209,7 +219,7 @@ export class EarthFineInset {
         this._abort = ac;
         this._wantKey = plan.key;
         try {
-            const res = await this._build(plan, fp, looksAll, ac.signal);
+            const res = await this._build(plan, fp, looksAll, ac.signal, looksWanted);
             if (ac.signal.aborted || this._stopped) return;
             this._wantKey = null;
             if (!res) { this.state = 'none'; this._clear(); return; }
@@ -226,12 +236,12 @@ export class EarthFineInset {
         }
     }
 
-    async _build(plan, fp, looksAll, signal) {
+    async _build(plan, fp, looksAll, signal, maxLooks = HLS_MAX_LOOKS) {
         // 1. probe the centre tile, newest first, until enough looks.
         this.state = 'probing';
         const c = tileAt(plan, fp.centerLat, fp.centerLon);
         const looks = [];
-        for (let i = 0; i < looksAll.length && looks.length < HLS_MAX_LOOKS; i += PROBE_CONCURRENCY) {
+        for (let i = 0; i < looksAll.length && looks.length < maxLooks; i += PROBE_CONCURRENCY) {
             const batch = looksAll.slice(i, i + PROBE_CONCURRENCY);
             const got = await Promise.all(batch.map(async (L) => {
                 try {
@@ -239,7 +249,7 @@ export class EarthFineInset {
                     return rgba && validFraction(rgba) >= HLS_MIN_LOOK_COVER ? L : null;
                 } catch (e) { if (e?.name === 'AbortError') throw e; return null; }
             }));
-            for (const L of got) if (L && looks.length < HLS_MAX_LOOKS) looks.push(L);
+            for (const L of got) if (L && looks.length < maxLooks) looks.push(L);
         }
         if (looks.length < HLS_MIN_LOOKS) return null;
 

@@ -63,7 +63,7 @@ export const EARTH_SKY = Object.freeze({
     top: 100,                // km: the march's outer shell (Rayleigh e^-12.5 there)
     HR: 8.0,                 // km, Rayleigh scale height
     HA: 1.2,                 // km, aerosol scale height
-    o3Lo: 15, o3Hi: 40,      // km, ozone layer (column falls linearly between)
+    o3Lo: 12, o3Hi: 42,      // km, ozone layer: a raised cosine between, peak 27 km (see ozoneFraction)
     o3Shell: 25,             // km, the shell whose slant gives ozone its air mass
     erfcxA: 0.34,            // erfcx(x) ≈ 1/(√π((1−a)x + a√(x²+b))), fitted here
     erfcxB: 2.74,
@@ -113,9 +113,20 @@ export function columnToInfinity(r, mu, H) {
     return H * (2 * rhoT * chapmanUp(rt / H, 0) - rho * chapmanUp(X, -mu));
 }
 
-/** Ozone column above altitude h (km), as a fraction of the total. */
+/**
+ * Ozone column above altitude h (km), as a fraction of the total: the integral
+ * of ozoneDensity. The layer has no hard edge. As a slab (until 2026-12-28) a
+ * sight line grazing its lower face met a step the march's samples either
+ * caught or missed, which drew a thin cyan line along the limb.
+ */
 export function ozoneFraction(hKm) {
-    return clamp((K.o3Hi - hKm) / (K.o3Hi - K.o3Lo), 0, 1);
+    const u = clamp((K.o3Hi - hKm) / (K.o3Hi - K.o3Lo), 0, 1);
+    return u - Math.sin(2 * Math.PI * u) / (2 * Math.PI);
+}
+/** Ozone per km at altitude h, as a fraction of the total column. */
+export function ozoneDensity(hKm) {
+    const u = clamp((K.o3Hi - hKm) / (K.o3Hi - K.o3Lo), 0, 1);
+    return (1 - Math.cos(2 * Math.PI * u)) / (K.o3Hi - K.o3Lo);
 }
 
 /** Slant factor through the ozone shell for a ray at radius r, cosine μ. */
@@ -241,7 +252,7 @@ export function marchSegment(c, d, tEnd, L, n, through = false) {
         const p = [c[0] + d[0] * tm, c[1] + d[1] * tm, c[2] + d[2] * tm];
         const h = len(p) - K.R;
         const dR = Math.exp(-h / K.HR), dA = Math.exp(-h / K.HA);
-        const oz = (h > K.o3Lo && h < K.o3Hi) ? 1 / (K.o3Hi - K.o3Lo) : 0;
+        const oz = ozoneDensity(h);
         const sun = sunTransmittance(p, L);
         const muS = dot(p, L) / len(p);
         const E = skyIrradiance(muS);
@@ -371,7 +382,14 @@ float esSegColumn(vec3 p0, vec3 p1, float H) {
     float twoH = 2.0 * H * exp(min(-(rt - ES_R) / H, 40.0)) * esChapmanUp(rt / H, 0.0);
     return twoH - esColumnInf(rHi, muHi, H) - esColumnInf(rLo, -muLo, H);
 }
-float esOzoneFrac(float h) { return clamp((ES_O3_HI - h) / (ES_O3_HI - ES_O3_LO), 0.0, 1.0); }
+float esOzoneFrac(float h) {
+    float u = clamp((ES_O3_HI - h) / (ES_O3_HI - ES_O3_LO), 0.0, 1.0);
+    return u - sin(6.2831853 * u) / 6.2831853;
+}
+float esOzoneDens(float h) {
+    float u = clamp((ES_O3_HI - h) / (ES_O3_HI - ES_O3_LO), 0.0, 1.0);
+    return (1.0 - cos(6.2831853 * u)) / (ES_O3_HI - ES_O3_LO);
+}
 float esOzoneSlant(float r, float mu) {
     float rs = ES_R + ES_O3_SHELL;
     float q = (r / rs) * (r / rs) * (1.0 - mu * mu);
@@ -427,7 +445,7 @@ vec3 esMarchG(vec3 c, vec3 d, float tEnd, vec3 L, int n, bool through) {
         float h = r - ES_R;
         float dR = exp(-h / ES_HR);
         float dA = exp(-h / ES_HA);
-        float oz = (h > ES_O3_LO && h < ES_O3_HI) ? 1.0 / (ES_O3_HI - ES_O3_LO) : 0.0;
+        float oz = esOzoneDens(h);
         vec3 sun = esSunTrans(p, L);
         float muS = dot(p, L) / r;
         vec3 E = ES_SKY * smoothstep(ES_SKY_MU.x, ES_SKY_MU.y, muS);
@@ -494,7 +512,28 @@ vec3 esGroundHaze(vec3 c, vec3 P, vec3 L, int n, out vec3 T) {
     vec3 k = ex / max(tauSeg, vec3(1e-12));
     return Sg * k;
 }
+// The same from a camera anywhere: from space the segment starts where the
+// sight line enters the air.
+vec3 esHazeFrom(vec3 c, vec3 P, vec3 L, int n, out vec3 T) {
+    float rTop = ES_R + ES_TOP;
+    vec3 start = c;
+    if (length(c) > rTop) {
+        vec3 d = normalize(P - c);
+        float tIn = esRaySphere(c, d, rTop);
+        if (tIn > 0.0) start = c + d * tIn;
+    }
+    return esGroundHaze(start, P, L, n, T);
+}
 float esInsideWeight(float hKm) {
     return 1.0 - smoothstep(${f(K.blendKm[0])}, ${f(K.blendKm[1])}, hKm);
 }
 `;
+
+/**
+ * The same functions with the planet's radius as a uniform (u_es_r, declared
+ * by the shader that uses it), for air drawn stretched: air whose scale
+ * heights are ×E around a planet of radius R is, ray for ray, unstretched air
+ * around a planet of radius R/E. Positions go in as world position × u_es_r.
+ */
+export const EARTH_SKY_GLSL_STRETCHED = EARTH_SKY_GLSL.replace(/const float ES_R {6}= [^;]+;/, '#define ES_R u_es_r');
+if (EARTH_SKY_GLSL_STRETCHED === EARTH_SKY_GLSL) throw new Error('earth-sky: the planet radius was not found in EARTH_SKY_GLSL');

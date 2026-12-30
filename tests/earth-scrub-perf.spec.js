@@ -68,14 +68,14 @@ async function scrub(page) {
         const q = (p) => times[Math.floor(p * (times.length - 1))];
 
         // Bit-identity of the worker paths against their inline twins.
-        const { computeIsobars } = await import('/js/isobar-contour.js');
+        const { computePressureLines, gridFromBuffer } = await import('/js/pressure-lines.js');
         // One explicit buffer through the worker path, compared to the
         // inline computation of the SAME buffer (the scrub's last applied
         // result may belong to an earlier repaint — latest-wins coalesces).
         const probe = r._weatherScratch.slice();
         await L.requestUpdate(probe);
         const last = L.lastResult;
-        const inline = computeIsobars(probe);
+        const inline = computePressureLines(gridFromBuffer(probe));
         const sameArr = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
         let trioSame = null;
         for (const [key, entry] of r._lru._m) {
@@ -87,7 +87,7 @@ async function scrub(page) {
         }
         return {
             p50: q(0.5), p90: q(0.9), decode: r.decodeStats, applies,
-            isobarsMatch: last ? sameArr(last.positions, inline.positions) && sameArr(last.colors, inline.colors) : null,
+            isobarsMatch: last ? sameArr(last.pos, inline.pos) && sameArr(last.gap, inline.gap) && JSON.stringify(last.systems) === JSON.stringify(inline.systems) : null,
             trioSame,
         };
     });
@@ -103,7 +103,7 @@ test('scrub repaint fits a frame with the workers; their results equal the inlin
     expect(withWorkers.decode.inline).toBeLessThanOrEqual(3);
     expect(withWorkers.decode.prefetched).toBeGreaterThan(10);
     expect(withWorkers.applies).toBeGreaterThan(5);
-    expect(withWorkers.isobarsMatch, 'worker isobars == inline computeIsobars on the final buffer').toBe(true);
+    expect(withWorkers.isobarsMatch, 'worker pressure lines == inline ones on the final buffer').toBe(true);
     expect(withWorkers.trioSame, 'a prefetched trio == the feed\'s inline decode').toBe(true);
     expect(errors, errors.join('\n')).toEqual([]);
 });
@@ -115,5 +115,9 @@ test('NEGATIVE CONTROL: ?scrubworker=0 pays the old inline cost', async ({ page 
     expect(inline.decode.prefetched).toBe(0);
     expect(inline.decode.inline).toBeGreaterThan(10);
     expect(withWorkers, 'run serially after the worker test').not.toBeNull();
-    expect(inline.p90).toBeGreaterThan(3 * withWorkers.p90);
+    // What is left on the page is the decode: the pressure lines wait for the scrub to pass (js/pressure-layer.js request).
+    // It alone no longer fits the frame the worker path fits in (a ratio of two p90s flapped with the machine's load).
+    expect(inline.p90).toBeGreaterThan(16.7);
+    expect(inline.applies, 'without workers the lines are still drawn').toBeGreaterThan(1);
+    expect(inline.isobarsMatch).toBe(true);
 });

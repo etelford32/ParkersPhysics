@@ -14,16 +14,24 @@
  * temperature: that is what keeps a winter Siberia from reading as overcast
  * and a solid storm from becoming its own background.
  *
- * LIMITS. Infrared is nearly blind to cloud about as warm as the ground (low
- * stratus, fog, winter polar night). The constants in REF and CLOUD are
- * chosen by eye on real frames, not taken from a published cloud mask.
+ * OVER THE SEA the ground's temperature is known: NASA publishes it daily. A
+ * sheet of low cloud can cover a whole block, and then the block's "warm end"
+ * IS the cloud and nothing is left to compare it with; the sea's own
+ * temperature is what brings that sheet back, at night too (SEA below).
+ *
+ * LIMITS. On land infrared stays nearly blind to cloud about as warm as the
+ * ground (low stratus, fog, winter polar night); by day js/vis-cloud.js sees
+ * it. The constants in REF are chosen by eye on real frames, SEA was
+ * set against NASA's VIIRS cloud mask, day and night (tests/vis-cloud.mjs).
  */
-import { ABI_IR, VIIRS_IR } from './ir-palette-data.js';
+import { toneCode, typicalReflectance } from './cloud-tone.js';
+import { ABI_IR, VIIRS_IR, SST_K } from './ir-palette-data.js';
 
 /** Which published table a GIBS layer is painted with (null = not infrared). */
 export function irPaletteOf(layerId) {
     const id = String(layerId ?? '');
     if (/VIIRS_\w+_Brightness_Temp_BandI5/i.test(id)) return 'viirs';
+    if (/Himawari/i.test(id) && /Band13|Clean_Infrared/i.test(id)) return 'ahi';
     if (/Band13|Clean_Infrared/i.test(id)) return 'abi';
     return null;
 }
@@ -72,6 +80,32 @@ export function brightnessTempK(palette, r, g, b, prevK = 300) {
     return lut.kelvin(r, g, b, prevK);
 }
 
+// HIMAWARI'S PICTURE DOES NOT KEEP TO ITS COLOUR TABLE. GIBS lists GOES' table
+// for it, but against NOAA's composite of the same satellite and hour it reads
+// 3 K cold over warm sea and up to 14 K warm on storm tops (GOES through the
+// same comparison: 0.3 K). The correction was fitted at 19 UT on 2026-12-26 and
+// checked at 13 UT: within 1.5 K above 220 K, about 3 K below (`table` reading → kelvin).
+const AHI_READS = [180, 200, 229.6, 244.3, 250.3, 255.8, 261.3, 268.3, 273.5, 279.8, 286.3, 290.3, 294.3, 340];
+const AHI_IS    = [178, 194, 217.5, 226, 238, 247.5, 256.5, 265.5, 272.5, 280.5, 288.5, 293.5, 297.5, 343.2];
+export function himawariK(k) {
+    let i = 1;
+    while (i < AHI_READS.length - 1 && k > AHI_READS[i]) i++;
+    return AHI_IS[i - 1] + ((k - AHI_READS[i - 1]) * (AHI_IS[i] - AHI_IS[i - 1])) / (AHI_READS[i] - AHI_READS[i - 1]);
+}
+
+// The lower a satellite stands over the horizon, the more air it looks through
+// and the colder the sea reads: +2.4 K per extra thickness of air on all three
+// (clear sea against its known temperature, 2026-12-26). Without it the rim of
+// every disc wears a false veil. Cold tops stand above that air.
+export const SLANT = Object.freeze({ perAirK: 2.4, coldK: 220, warmK: 290, minCos: 0.2 });
+export const slantK = (k, cosView) => k + SLANT.perAirK * (1 / Math.max(SLANT.minCos, cosView) - 1)
+    * Math.min(1, Math.max(0, (k - SLANT.coldK) / (SLANT.warmK - SLANT.coldK)));
+/** Cosine of the angle from overhead at which a geostationary satellite is seen, from cos(lat)·cos(Δlon). */
+export function cosViewOf(c) {
+    const r = 42164 / 6371;
+    return (r * c - 1) / Math.sqrt(1 + r * r - 2 * r * c);
+}
+
 /**
  * One picture row → kelvin, 0 where the satellite saw nothing (transparent;
  * VIIRS also paints no-data opaque black).
@@ -81,7 +115,8 @@ export function decodeRow(palette, rgba, width, j, out) {
     for (let i = 0; i < width; i++, o += 4) {
         const r = rgba[o], g = rgba[o + 1], b = rgba[o + 2];
         if (rgba[o + 3] < 8 || (palette === 'viirs' && r + g + b < 6)) { out[i] = 0; k = 300; continue; }
-        out[i] = k = brightnessTempK(palette, r, g, b, k);
+        k = brightnessTempK(palette, r, g, b, k);
+        out[i] = palette === 'ahi' ? himawariK(k) : k;
     }
     return out;
 }
@@ -200,12 +235,8 @@ export function clearSkyAt(grid, lat, lon) {
 }
 
 // ── Contrast → cloudiness ───────────────────────────────────────────────────
-export const CLOUD = Object.freeze({ clearK: 3, scaleK: 13, verified: false });
-/** 0 at the ground's own temperature, 0.5 about 12 K colder, → 1 for deep cold tops. */
-export function cloudinessFromContrast(refK, btK) {
-    const d = refK - btK - CLOUD.clearK;
-    return d <= 0 ? 0 : 1 - Math.exp(-d / CLOUD.scaleK);
-}
+/** The mosaic's red channel over land: 0 at the ground's own temperature, a quarter (cloud) about 7 K colder, → 1 for deep cold tops. */
+export const cloudinessFromContrast = (refK, btK) => toneCode(typicalReflectance(refK - btK));
 
 // ── Polar-orbiter passes ────────────────────────────────────────────────────
 // GIBS publishes VIIRS as daily DAY and NIGHT composites. The orbit is Sun-
@@ -237,3 +268,53 @@ export function lookWeight(seenMs, baseMs) {
     const r = Math.min(1, ageH);
     return Math.max(1e-6, r * r * (3 - 2 * r) * Math.exp(-ageH / 4));
 }
+
+// ── The sea under the cloud ─────────────────────────────────────────────────
+/** A published colour table as a lookup, and one pixel read through it (undefined = no data). */
+export function colourTable(t) {
+    const m = new Map();
+    for (let o = 0; o < t.length; o += 4) m.set((t[o] << 16) | (t[o + 1] << 8) | t[o + 2], t[o + 3]);
+    return m;
+}
+export const valueOf = (table, rgba, o) => (rgba[o + 3] < 128 ? undefined : table.get((rgba[o] << 16) | (rgba[o + 1] << 8) | rgba[o + 2]));
+const SST = colourTable(SST_K);
+
+/**
+ * Water this cold may carry ice, which is as bright and as cold as cloud. Between the two temperatures the
+ * sea's own methods come in GRADUALLY: switched at one temperature (until 2026-12-28) they left a jagged
+ * line of gaps in the cloud all along the ice edge.
+ */
+export const ICE = Object.freeze({ noneBelowK: 272.9, waterK: 275.2, verified: false });
+/** Sea temperature picture → codes: 0 = none (ice is likely there), else 271 K + (code − 1)/6. */
+export function buildSeaTemp(rgba, w, h) {
+    const code = new Uint8Array(w * h);
+    for (let i = 0, o = 0; i < code.length; i++, o += 4) {
+        const k = valueOf(SST, rgba, o);
+        if (k > ICE.noneBelowK) code[i] = Math.min(255, Math.round((k - 271) * 6) + 1);
+    }
+    return { w, h, code };
+}
+export const seaTempK = (code) => (code ? 271 + (code - 1) / 6 : 0);
+/** 0‥1: how far this water is judged as open sea. */
+export function openSea(code) {
+    const t = code ? Math.min(1, Math.max(0, (seaTempK(code) - ICE.noneBelowK) / (ICE.waterK - ICE.noneBelowK))) : 0;
+    return t * t * (3 - 2 * t);
+}
+/** Nearest sample of a whole-globe grid (row 0 = north). */
+export function gridAt(g, lat, lon) {
+    const y = Math.min(g.h - 1, Math.max(0, Math.floor(((90 - lat) / 180) * g.h)));
+    const x = ((Math.floor(((lon + 180) / 360) * g.w) % g.w) + g.w) % g.w;
+    return g.code[y * g.w + x];
+}
+
+// Seen from overhead, clear sea reads colder than it is: 2–4 K, and more under
+// the moist air of the tropics (measured on three satellites against the VIIRS
+// mask, 2026-12-26). What the satellite saw nearby picks the place in between.
+export const SEA = Object.freeze({ leastK: 2, mostK: 3.6, moistFromK: 297, moistPerK: 0.6, verified: false });
+/** Clear-sky reading over sea of `sstK`, given the warm end `warmK` the satellite saw round it. */
+export function seaClearK(sstK, warmK) {
+    const most = SEA.mostK + SEA.moistPerK * Math.max(0, sstK - SEA.moistFromK);
+    return Math.min(sstK - SEA.leastK, Math.max(sstK - most, warmK));
+}
+/** The same over sea, where the reference is good to a couple of kelvin and a low sheet shows at once. */
+export const cloudinessOverSea = (refK, btK) => toneCode(typicalReflectance(refK - btK, true));
