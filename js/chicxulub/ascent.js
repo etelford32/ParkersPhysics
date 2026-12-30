@@ -20,6 +20,11 @@
  *     It is this page's own calculation (witness.js, 1), drawn at the thickness calculated and no other.
  *  6. WHAT IS AT EACH HEIGHT (`milestones`): where the crater comes over the horizon is geometry; how much air is below is
  *     the exponential atmosphere the rest of the page uses; where half of the rock is below you is the cloud's.
+ *  7. THE HAZE OF THE YEARS AFTER (`HAZE`, `hazeAt`): from day two the way up leads through what hides the Sun, out into full light. The published
+ *     runs this page is told by give only what reaches the ground. How high the SOOT stood is read in Bardeen et al. 2017 (the same team's
+ *     paper on their soot runs): put in near the tropopause, about 15 km up, heated by the Sun and lifted to as much as 90 km; the air at 45–60 km
+ *     more than 200 °C warmer; three years on the warmest air is below 1 hPa (48 km), and it goes on sinking. The heights of the sulfur's and
+ *     the dust's layers are ASSUMED. The light at a height inside the layer is a straight line in its logarithm between the ground's and the Sun's.
  *
  * DISPLAY, not physics (`CLIMB`, `verified: false`): how long the climb takes, the lens, the tilt, where the hand-over is. And
  * there is nothing between a landscape of a few km and a map with one height every 111 km: what is drawn there is invented
@@ -95,8 +100,8 @@ export function basisAt(dDeg, bDeg) {
 export const toStage = (B, v) => [0, 1, 2].map((k) => v[0] * B.to[k] + v[1] * B.right[k] + v[2] * B.up[k]);
 export const fromStage = (B, v) => [dot(v, B.to), dot(v, B.right), dot(v, B.up)];
 /** The Sun in the stage's axes, as the place has it at that hour. `at` = where the place is drawn ({ dDeg, bDeg }). */
-export function sunInStage(place, hour, t, at) {
-    const s = W.sunAt(place, hour, Math.max(0, t));
+export function sunInStage(place, hour, t, at, sun = null) {
+    const s = sun ?? W.sunAt(place, hour, Math.max(0, t));      // (`sun`: in the years after the time of year decides it, later.js)
     return toStage(basisAt(at.dDeg, at.bDeg), W.dirOf(place, s.azDeg, s.altDeg));
 }
 
@@ -284,4 +289,43 @@ export function milestones(wit, t, { at, top }) {
     return out.sort((a, b) => a.hM - b.hM);
 }
 /** The milestone the camera is at: the last one passed. */
+// ── the haze of the years after ─────────────────────────────────────────────
+export const HAZE = Object.freeze({
+    soot: Object.freeze({ baseKm: 15, topKm: Object.freeze([[0, 90], [3, 48], [4.5, 45], [7, 25]]), dense: 1, hotKm: 52, hotUntilYr: 3, verified: true, readIn: 'bardeen2017' }),
+    sulfur: Object.freeze({ baseKm: 16, topKm: Object.freeze([[0, 32], [6, 24]]), dense: 4, verified: false }),
+    dust: Object.freeze({ baseKm: 12, topKm: Object.freeze([[0, 45], [2, 25]]), dense: 1.4, verified: false }),
+    maxTau: 9, goneAt: 0.985,
+    clearKm: Object.freeze([2500, 9000]),        // display: from this far out the haze is taken away, so that the ground can be seen
+});
+/** What hangs over a place `yr` years after: { baseKm, topKm, light: the share of sunlight under it, tau: how thick it is drawn }; null once it has gone. */
+export function hazeAt(winter, yr) {
+    const c = HAZE[winter.key], light = yr > 0 ? winter.clearing(yr) : 1; if (!c || light >= HAZE.goneAt) return null;
+    let i = 1; while (i < c.topKm.length - 1 && c.topKm[i][0] < yr) i++; const [a, b] = [c.topKm[i - 1], c.topKm[i]];
+    return { key: winter.key, baseKm: c.baseKm, topKm: mix(a[1], b[1], clamp((yr - a[0]) / (b[0] - a[0]), 0, 1)), light, tau: Math.min(HAZE.maxTau, -Math.log(Math.max(light, 1e-6)) * c.dense), hotKm: c.hotKm && yr < c.hotUntilYr ? c.hotKm : null };
+}
+/** The share of the Sun's light at a height, km: the ground's below the layer, all of it above. */
+export const hazeLight = (hz, hKm) => (hz ? Math.max(hz.light, 1e-6) ** clamp((hz.topKm - hKm) / (hz.topKm - hz.baseKm), 0, 1) : 1);
+/** The same as a share of the way from the ground's light to the Sun's (light.js aboveDust, for this layer). */
+export const hazeAbove = (hz, hKm) => { const L = Math.max(hz.light, 1e-6); return clamp((hazeLight(hz, hKm) - L) / (1 - L), 0, 1); };
+/** How far the haze is taken out of the picture at a height (display). */
+export const hazeLeftOut = (hKm) => smoothLn(...HAZE.clearKm, hKm);
+
+const lightWords = (f) => (f < 0.001 ? 'less than a thousandth' : f < 0.095 ? `${(100 * f).toFixed(1)} %` : `${Math.round(100 * f)} %`), OF = { soot: 'soot', sulfur: 'sulfur haze', dust: 'dust' };
+/** What there is on the way up in the years after, at the moment the clock is held. `month`: its name; `haze`: hazeAt. */
+export function milestonesAfter(wit, { top, haze, month, snow = 0, dead = 0 }) {
+    const p = wit.place, out = [], add = (id, hM, label, title, text, basis) => { if (hM <= top * 1000) out.push({ id, hM, label, title, text, basis }); }, what = haze ? OF[haze.key] : '';
+    add('stand', CLIMB.eyeM, 'you', 'Where you stand', `The clock is held in ${month}, at noon.`, null);
+    add('land', 220, 'the land', snow > 0.5 ? 'Above the snow' : dead > 0.5 ? 'Above the dead land' : 'Above the land', `The ${p.scene === 'shore' ? 'beach, the forest behind it and the coves' : p.scene === 'river' ? 'river bends and the woods' : 'lava steps and the scrub'} you see from here up to about 100 km are invented: the map of this world has one height every 111 km. Its coasts, its mountains and where this place lies are the map's.`, 'invented between 100 m and 100 km');
+    if (haze) {
+        add('air', 11000, 'airliners', 'Still under it', `Airliners fly at about this height, with ${Math.round(100 * airBelow(11))} % of the air below them. Here they would fly in the dark as well: ${lightWords(haze.light)} of the sunlight comes this far down.`.replace('in the dark as well', haze.light < 0.02 ? 'in the dark as well' : 'under a dull sky as well'), 'published run');
+        add('haze', haze.baseKm * 1000, `into the ${haze.key === 'sulfur' ? 'haze' : what}`, `Into the ${what}`, haze.key === 'soot' ? `The fires' soot was put into the air at about this height, and the Sun lifted it: soot soaks up sunlight, grows warm, and carries the air up with it. From here on, every kilometre up is brighter.`
+            : haze.key === 'sulfur' ? 'Fine drops of sulfuric acid hang here, above the clouds, where no rain washes them out. They throw the sunlight back to space. How high they stood is assumed.' : 'Rock dust, ground finer than flour, hangs here above the weather. How high it stood is assumed.', haze.key === 'soot' ? 'published: Bardeen et al. 2017' : 'assumed height');
+        if (haze.hotKm && haze.hotKm < haze.topKm - 4) add('hot', haze.hotKm * 1000, 'hot air', 'The air here is 200 °C warmer than it was', 'The sunlight that never reached the ground ended here, in the soot. While the land below froze, the air between 45 and 60 km up was more than 200 °C warmer than before the impact.', 'published: Bardeen et al. 2017');
+        add('out', haze.topKm * 1000, 'sunlight', 'Out into the sunlight', `Above you is a black sky and the Sun at full strength, as on any day before. Below you the top of the ${what} goes on to the horizon, and all round the planet.`, haze.key === 'soot' ? 'published: lifted to 90 km at most, then sinking; the look is drawn' : 'assumed height; the look is drawn');
+    } else add('air', 11000, 'airliners', `${Math.round(100 * airBelow(11))} % of the air is below you`, `Airliners fly at about this height. The horizon is ${km(horizonKm(11))} km away and starts to show its curve. The sky is clear again.`, 'computed');
+    if (!haze || Math.abs(haze.topKm - 100) > 4) add('space', 100000, 'space', 'The edge of space', `By convention space begins here, 100 km up. ${(100 * planetInSight(100)).toFixed(1)} % of the planet is in sight.`, null);
+    if (haze) add('left', HAZE.clearKm[0] * 1000, 'ground shown', `The ${what} is taken away`, `From here up the page leaves the ${what} out. With it there would be nothing to see but a pale ball; without it you see where the ground is frozen at this moment, drawn as if the Sun still reached it.`, 'display');
+    add('whole', top * 1000, 'whole planet', `${month} on the whole planet`, '', null);
+    return out.sort((a, b) => a.hM - b.hM);
+}
 export function milestoneAt(ms, hM) { let m = ms[0]; for (const x of ms) if (x.hM <= hM * 1.0001) m = x; return m; }

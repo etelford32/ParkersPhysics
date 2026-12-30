@@ -86,7 +86,7 @@ section('1. evidence table');
     const n = (v) => rows.filter((r) => r.verified === v).length;
     console.log(`  ${rows.length} rows: ${n(true)} read, ${n('quoted')} read as a quotation, ${n('search')} seen in a search result, ${n(false)} recalled`);
     ok(rows.filter((r) => r.verified === false).map((r) => `${r.group}/${r.key}`).join() === 'target/crustDensity,iridium/abundanceNgG', 'what is still from memory is exactly the crust density and the iridium in chondrites (nothing silently promoted)');
-    ok(['Range', 'Bardeen', 'Senel'].every((name) => rows.filter((r) => r.source.startsWith(name)).every((r) => r.verified === 'search')) && rows.filter((r) => r.source.startsWith('Brugger')).every((r) => r.verified === 'quoted' && r.readIn === 'morgan2022'), 'the four papers that could not be opened are not marked as read (one of them is quoted by a review that was)');
+    ok(['Range', 'Senel'].every((name) => rows.filter((r) => r.source.startsWith(name)).every((r) => r.verified === 'search')) && rows.filter((r) => r.source.startsWith('Brugger')).every((r) => r.verified === 'quoted' && r.readIn === 'morgan2022'), 'the four papers that could not be opened are not marked as read (one of them is quoted by a review that was)');
     const used = new Set([...rows, ...O.LIFE_RECORD, ...O.CORRECTIONS].map((r) => r.readIn).filter(Boolean));
     ok(Object.keys(O.PAPERS).every((k) => used.has(k)) && Object.values(O.PAPERS).every((p) => /^https:\/\/(doi\.org\/10\.|arxiv\.org\/abs\/|impact\.ese\.ic\.ac\.uk\/)/.test(p.url)), `every one of the ${used.size} opened papers is used, and each has a link`);
     ok(O.LIFE_RECORD.every((r) => [true, 'quoted', 'search', false].includes(r.verified) && ((r.verified === true || r.verified === 'quoted') === !!O.PAPERS[r.readIn])) && O.CORRECTIONS.every((c) => O.PAPERS[c.readIn]), 'the record of life and the list of corrections follow the same rule');
@@ -859,7 +859,7 @@ section('17. the atmosphere (atmosphere.js)');
     ok(Math.abs(wrong - AT.ejectaAboveSpeed(tl.transientRadiusKm, AT.speedToReach(AT.SPACE_M))) > 0.05, 'control: a mass law ∝ x (not x³) misses the count');
     ok(near(AT.speedToReach(AT.SPACE_M) ** 2 * 0.5 / (2 * M.G0), AT.SPACE_M, 1e-6), 'the 45° speed to reach 100 km is the vacuum apex identity');
     // 4. the dust
-    ok(O.VOLATILES.fineDustTg.verified === 'search' && /abstract/i.test(O.VOLATILES.fineDustTg.note) && AT.DUST.massKg === O.VOLATILES.fineDustTg.value * 1e9, 'the dust mass is the searched abstract\'s, labelled as an abstract');
+    ok(O.VOLATILES.fineDustTg.verified === 'quoted' && O.VOLATILES.fineDustTg.readIn === 'morgan2022' && /abstract/i.test(O.VOLATILES.fineDustTg.note) && AT.DUST.massKg === O.VOLATILES.fineDustTg.value * 1e9, 'the dust mass is the one a review quotes for both teams\' runs, and the abstract with the same mass is called an abstract');
     const r1 = 0.5e-6;
     ok(rel(AT.fallTime(r1, 40e3, 15e3), AT.fallTimeNumeric(r1, 40e3, 15e3)) < 1e-5, 'fall time by quadrature = an RK4 fall');
     const cont = AT.fallTime(r1, 40e3, 15e3, { slip: false }), stokes = 25e3 * 9 * AT.AIR.viscosity / (2 * AT.DUST.density * M.G0 * r1 * r1);

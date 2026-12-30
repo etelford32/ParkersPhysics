@@ -11,6 +11,9 @@ import * as M from './chicxulub/impact-model.js';
 import * as R from './chicxulub/reconstruct.js';
 import * as SM from './chicxulub/scene-model.js';
 import * as AF from './chicxulub/after.js';
+import * as Se from './chicxulub/seasons.js';
+import * as LA from './chicxulub/later.js';
+import * as WI from './chicxulub/witness.js';
 import * as SW from './chicxulub/sea-wave.js';
 import * as C from './chicxulub/constraints.js';
 import * as Q from './chicxulub/seismic.js';
@@ -1168,60 +1171,88 @@ function renderNow() {
 const W2 = {};
 $('chx-now-open').addEventListener('click', () => { $('chx-watch').scrollIntoView({ block: 'start' }); if (!TODAY) setToday(true); });
 
+/** The three winters side by side, month by month at Tanis: small multiples on the same scales; pressing one chooses it (setWinter). */
+function renderWinters() {
+    const el = $('chx-winters'); if (!el) return; $('chx-winter-about').textContent = W.winter.about; const Wd = 300, h1 = 34, h2 = 128, m = { l: 34, r: 8, t: 14 }, gap = 22, years = 8, H = m.t + h1 + gap + h2 + 32, top2 = m.t + h1 + gap, pw = Wd - m.l - m.r, lo = -34, hi = 32, place = WI.placeOf('tanis');
+    const x = (y) => m.l + pw * y / years, yL = (f) => m.t + h1 * (1 - f), yT = (k) => top2 + h2 * (hi - k) / (hi - lo), at = (w, y) => LA.placeTemp(place, y, w, { seasons: true }), was = (y) => LA.placeTemp(place, -1, AF.WINTERS.soot, { seasons: true, month: Se.monthAt(y) }), n = 24 * years, sg = (k) => `${k < -0.5 ? '−' : ''}${Math.abs(Math.round(k))} °C`;
+    const path = (f, yy) => Array.from({ length: n + 1 }, (_, i) => `${i ? 'L' : 'M'}${x(i / 24).toFixed(1)} ${yy(f(Math.max(1e-4, i / 24))).toFixed(1)}`).join(''), before = path(was, yT);
+    el.innerHTML = Object.values(AF.WINTERS).map((w) => {
+        const T = w.track(), cold = path((y) => Math.min(0, at(w, y)), yT), warmed = Array.from({ length: years }, (_, k) => Se.nextMonth(6.5) + k), good = warmed.findIndex((y, k) => k > 0 && at(w, y) > was(y) - 12 && warmed.slice(0, k).some((q) => at(w, q) < was(q) - 12));
+        const hover = Array.from({ length: 12 * years }, (_, i) => { const y = (i + 0.5) / 12, q = w.clearing(y); return `<rect x="${x(i / 12).toFixed(1)}" y="${m.t}" width="${(pw / 12 / years).toFixed(2)}" height="${top2 + h2 - m.t}" fill="transparent" data-tip="${esc(`${w.name}: ${Se.monthName(y)}, ${y < 1 ? `${i} months` : `${fx(y, 1)} years`} after\nTanis ${sg(at(w, y))}; before the impact ${sg(was(y))}\nsunlight ${q < 0.001 ? 'less than 0.1' : fx(q * 100, q < 0.1 ? 1 : 0)} %`)}"/>`; }).join('');
+        return `<figure class="chx-win" data-on="${w === W.winter ? 1 : 0}"><button type="button" data-v="${w.key}" aria-pressed="${w === W.winter}" title="Tell the page by this winter">${w.name}</button>
+          <svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="${w.name}: sunlight, and the temperature at Tanis month by month, over eight years">
+          ${[0, 2, 4, 6, 8].map((t) => `<line x1="${x(t)}" x2="${x(t)}" y1="${m.t}" y2="${top2 + h2}" stroke="${GRID}"/><text x="${x(t)}" y="${H - 17}" fill="${MUTED}" font-size="9.5" text-anchor="middle">${t}</text>`).join('')}
+          ${[0, 1].map((f) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${yL(f)}" y2="${yL(f)}" stroke="${GRID}"/><text x="${m.l - 5}" y="${yL(f) + 3}" fill="${MUTED}" font-size="9.5" text-anchor="end">${f * 100} %</text>`).join('')}
+          ${[-30, -15, 0, 15, 30].map((k) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${yT(k)}" y2="${yT(k)}" stroke="${k ? GRID : MUTED}"/><text x="${m.l - 5}" y="${yT(k) + 3}" fill="${MUTED}" font-size="9.5" text-anchor="end">${k < 0 ? '−' : ''}${Math.abs(k)}°</text>`).join('')}
+          <text x="${m.l}" y="${m.t - 4}" fill="${INK2}" font-size="9.5">Sunlight</text><text x="${m.l}" y="${top2 - 5}" fill="${INK2}" font-size="9.5">Temperature at Tanis, month by month</text>
+          <path d="${path((y) => w.clearing(y), yL)}L${x(years)} ${yL(0)}L${x(0)} ${yL(0)}Z" fill="${INK}" fill-opacity=".22"/><path d="${path((y) => w.clearing(y), yL)}" fill="none" stroke="${INK}" stroke-width="1.5"/>
+          <path d="${cold}L${x(years)} ${yT(0)}L${x(0)} ${yT(0)}Z" fill="${BLUE}" fill-opacity=".30"/>
+          <path d="${before}" fill="none" stroke="${MUTED}" stroke-width="1" stroke-opacity=".75"/><path data-line="tanis" d="${path((y) => at(w, y), yT)}" fill="none" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+          <text x="${m.l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="9.5" text-anchor="middle">years after the impact</text>${hover}</svg>
+          <figcaption>${T.lightYr ? `Under 1 % of the sunlight for ${fx(12 * T.lightYr, 0)} months.` : `Never less than ${fx(100 * T.leastLight, T.leastLight < 0.1 ? 1 : 0)} % of the light.`} The first July averages ${sg(at(w, warmed[0]))}${good > 0 ? `, the ${['', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][good]} ${sg(at(w, warmed[good]))}: the first real summer` : ''}.</figcaption></figure>`;
+    }).join('');
+    $('chx-winters-table').querySelector('tbody').innerHTML = Array.from({ length: years }, (_, k) => { const j = Se.nextMonth(6.5) + k, d = Se.nextMonth(0.5) + k, W3 = Object.values(AF.WINTERS); return `<tr><td>${k + 1}</td>${W3.map((w) => `<td class="num">${sg(at(w, j))}</td>`).join('')}${W3.map((w) => `<td class="num">${sg(at(w, d))}</td>`).join('')}</tr>`; }).join('') + `<tr><td>before</td>${`<td class="num">${sg(was(Se.nextMonth(6.5)))}</td>`.repeat(3)}${`<td class="num">${sg(was(Se.nextMonth(0.5)))}</td>`.repeat(3)}</tr>`;
+}
+
 function renderClimate() {
-    const soot = O.CLIMATE_TARGETS.find((c) => c.id === 'soot'), T = AF.track(), Y = AF.yearly(T), years = 20, pub = AF.RUNS[AF.SCENARIO];
-    const W = 900, h1 = 78, h2 = 250, gap = 34, m = { l: 60, r: 150, t: 18 }, pw = W - m.l - m.r, H = m.t + h1 + gap + h2 + 34, top2 = m.t + h1 + gap, tMin = -32, tMax = 4;
+    const soot = O.CLIMATE_TARGETS.find((c) => c.id === 'soot'), win = W.winter, T = win.track(), Y = AF.yearly(T), years = 20, RUN = AF.RUN_OF[win.key], pub = AF.RUNS[RUN], L = win.clearing;
+    const Wd = 900, h1 = 78, h2 = 250, gap = 34, m = { l: 60, r: 150, t: 18 }, pw = Wd - m.l - m.r, H = m.t + h1 + gap + h2 + 34, top2 = m.t + h1 + gap, tMin = -32, tMax = 4;
     const x = (t) => m.l + pw * t / years, yL = (f) => m.t + h1 * (1 - f), yT = (k) => top2 + h2 * (tMax - k) / (tMax - tMin), n = Math.round(years / T.dt), deg = (k, d = 0) => `${k < -0.049 ? '−' : k > 0.049 ? '+' : ''}${fx(Math.abs(k), d)} °C`;
     const line = (f, yy) => { let d = ''; for (let i = 0; i <= n; i += 3) d += `${d ? 'L' : 'M'}${x(i * T.dt).toFixed(1)} ${yy(f(i)).toFixed(1)}`; return d; };
     const xt = [0, 2, 5, 10, 15, 20].map((t) => `<line x1="${x(t)}" x2="${x(t)}" y1="${m.t}" y2="${top2 + h2}" stroke="${GRID}"/><text x="${x(t)}" y="${H - 16}" fill="${MUTED}" font-size="11" text-anchor="middle">${t}</text>`).join('');
     const tl = [0, -10, -20, -30].map((k) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${yT(k)}" y2="${yT(k)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${yT(k) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${k === 0 ? '0' : `−${-k}`} °C</text>`).join('');
     const ll = [0, 1].map((f) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${yL(f)}" y2="${yL(f)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${yL(f) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${f * 100} %</text>`).join('');
     // the published points are means over a year: each is drawn in the middle of its own
-    const others = Object.entries(AF.RUNS).filter(([k]) => k !== AF.SCENARIO).map(([k, r]) => `<path data-run="${k}" d="${r.map((v, y) => `${y ? 'L' : 'M'}${x(y ? y - 0.5 : 0).toFixed(1)} ${yT(v).toFixed(1)}`).join('')}" fill="none" stroke="${MUTED}" stroke-width="1" stroke-opacity=".5"/>`).join('');
+    const others = Object.entries(AF.RUNS).filter(([k]) => k !== RUN).map(([k, r]) => `<path data-run="${k}" d="${r.map((v, y) => `${y ? 'L' : 'M'}${x(y ? y - 0.5 : 0).toFixed(1)} ${yT(v).toFixed(1)}`).join('')}" fill="none" stroke="${MUTED}" stroke-width="1" stroke-opacity=".5"/>`).join('');
     const dots = pub.slice(1).map((v, i) => `<circle data-year="${i + 1}" cx="${x(i + 0.5).toFixed(1)}" cy="${yT(v).toFixed(1)}" r="4" fill="#0b0f1d" stroke="${INK}" stroke-width="1.6"/>`).join('');
-    const hover = Array.from({ length: years }, (_, i) => `<rect x="${x(i)}" y="${m.t}" width="${pw / years}" height="${top2 + h2 - m.t}" fill="transparent" data-tip="${esc(`Year ${i + 1} (mean over it)\nsunlight at its middle: ${(() => { const f = AF.clearing(i + 0.5); return f < 0.001 ? 'less than 0.1' : fx(f * 100, f < 0.1 ? 1 : 0); })()} %\nland ${deg(Y[i + 1].land, 1)}, sea ${deg(Y[i + 1].sea, 1)}, planet ${deg(Y[i + 1].global, 1)}\nthe same run off the review\'s figure: ${deg(pub[i + 1], 1)}\nall eight runs: ${deg(Math.min(...Object.values(AF.RUNS).map((r) => r[i + 1])), 1)} to ${deg(Math.max(...Object.values(AF.RUNS).map((r) => r[i + 1])), 1)}`)}"/>`).join('');
-    $('chx-climate').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sunlight, and the temperature of the land, the sea and the whole planet, over the twenty years after the impact, with eight published climate runs">
+    const hover = Array.from({ length: years }, (_, i) => `<rect x="${x(i)}" y="${m.t}" width="${pw / years}" height="${top2 + h2 - m.t}" fill="transparent" data-tip="${esc(`Year ${i + 1} (mean over it)\nsunlight at its middle: ${(() => { const f = L(i + 0.5); return f < 0.001 ? 'less than 0.1' : fx(f * 100, f < 0.1 ? 1 : 0); })()} %\nland ${deg(Y[i + 1].land, 1)}, sea ${deg(Y[i + 1].sea, 1)}, planet ${deg(Y[i + 1].global, 1)}\nthe same run off the review\'s figure: ${deg(pub[i + 1], 1)}\nall eight runs: ${deg(Math.min(...Object.values(AF.RUNS).map((r) => r[i + 1])), 1)} to ${deg(Math.max(...Object.values(AF.RUNS).map((r) => r[i + 1])), 1)}`)}"/>`).join('');
+    const dark = T.lightYr ? `too dark for plants for ${fx(12 * T.lightYr, 0)} months; half the light after ${fx(T.halfLightYr, 1)} years` : `never less than ${fx(100 * T.leastLight, T.leastLight < 0.1 ? 1 : 0)} % of the light; half of it back after ${fx(T.halfLightYr, 1)} years`;
+    $('chx-climate').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Sunlight, and the temperature of the land, the sea and the whole planet, over the twenty years after the impact, with eight published climate runs">
       ${xt}${ll}${tl}
       <text x="${m.l}" y="${m.t - 5}" fill="${INK2}" font-size="11">Sunlight reaching the ground</text>
       <text x="${m.l}" y="${top2 - 5}" fill="${INK2}" font-size="11">Temperature, change of the yearly mean</text>
-      <rect x="${x(0)}" y="${m.t}" width="${x(T.lightYr) - x(0)}" height="${h1}" fill="rgba(255,255,255,.05)"/>
-      <text x="${x(7.2)}" y="${yL(0.12)}" fill="${INK2}" font-size="11">too dark for plants for ${fx(12 * T.lightYr, 0)} months; half the light after ${fx(T.halfLightYr, 1)} years</text>
-      <path d="${line((i) => AF.clearing(i * T.dt), yL)}" fill="none" stroke="${INK}" stroke-width="2"/>
+      ${T.lightYr ? `<rect x="${x(0)}" y="${m.t}" width="${x(T.lightYr) - x(0)}" height="${h1}" fill="rgba(255,255,255,.05)"/>` : ''}
+      <text x="${x(7.2)}" y="${yL(0.12)}" fill="${INK2}" font-size="11">${dark}</text>
+      <path data-line="light" d="${line((i) => L(i * T.dt), yL)}" fill="none" stroke="${INK}" stroke-width="2"/>
       ${others}
       <path data-line="sea" d="${line((i) => T.sea[i], yT)}" fill="none" stroke="${BLUE}" stroke-width="2"/>
       <path data-line="land" d="${line((i) => T.land[i], yT)}" fill="none" stroke="${ORANGE}" stroke-width="2"/>
       <path data-line="planet" d="${line((i) => T.global[i], yT)}" fill="none" stroke="${INK}" stroke-width="2"/>
       ${dots}
-      <text x="${x(4.4)}" y="${yT(-T.landK) + 4}" fill="${ORANGE}" font-size="12">land, down to ${deg(-T.landK)}</text>
+      <text x="${x(Math.max(1.9, T.coldestYr + 1.65))}" y="${yT(-T.landK) + 4}" fill="${INK2}" font-size="12">land, down to ${deg(-T.landK)}</text>
       <text x="${m.l + pw + 8}" y="${yT(0) + 4}" fill="${INK2}" font-size="11">before the impact</text>
       <text x="${x(6.3)}" y="${yT(-19)}" fill="${INK2}" font-size="11">thin lines: the other seven published runs</text>
       <text x="${m.l + pw / 2}" y="${H - 2}" fill="${MUTED}" font-size="11" text-anchor="middle">years after the impact</text>
       ${hover}</svg>`;
     $('chx-climate-legend').innerHTML = `<span><i class="line" style="background:${ORANGE}"></i>land</span><span><i class="line" style="background:${BLUE}"></i>sea</span><span><i class="line" style="background:${INK}"></i>whole planet (and sunlight, above)</span><span><i style="background:#0b0f1d;border:2px solid ${INK};border-radius:50%"></i>the same run as printed in a review (Morgan et al. 2022)</span>`;
     // what else there is to hold it against
-    const shelf = (() => { let s = 0; const k = 240; for (let i = 1; i <= k; i++) s += AF.tempAt(35, false, i / 12) - AF.tempAt(35, false, 0); return { mean: s / k, low: Math.min(...Array.from({ length: k }, (_, i) => AF.tempAt(35, false, (i + 1) / 12))) - AF.tempAt(35, false, 0) }; })(), all = Object.values(AF.RUNS), worst = all.map((r) => Math.min(...r));
+    const shelf = (() => { let s = 0; const k = 240; for (let i = 1; i <= k; i++) s += win.tempAt(35, false, i / 12) - win.tempAt(35, false, 0); return { mean: s / k, low: Math.min(...Array.from({ length: k }, (_, i) => win.tempAt(35, false, (i + 1) / 12))) - AF.tempAt(35, false, 0) }; })(), all = Object.values(AF.RUNS), worst = all.map((r) => Math.min(...r));
     const rows = [
         ['How cold the planet gets', deg(-T.coldestK), `${deg(Math.max(...worst))} to ${deg(Math.min(...worst))} in the eight published runs`],
         ['How long until it is within 2 °C again', `${fx(T.nearlyYr, 0)} years`, `${AF.BACK_RANGE.lo} to more than ${AF.BACK_RANGE.hi} years in the eight runs`],
         ['How many times more the land cools than the sea', fx(T.landK / T.seaK, 1), `${fx(AF.OTHER.landK / AF.OTHER.seaK, 1)} in another team's maps (Brugger et al. 2021)`],
-        ['Too dark for plants to grow', `${fx(12 * T.lightYr, 0)} months`, 'almost two years in a third team\'s dust runs (Senel et al. 2023, seen in search results)'],
+        ['Too dark for plants to grow', T.lightYr ? `${fx(12 * T.lightYr, 0)} months` : 'never, by the usual 1 % of sunlight', 'almost two years in a third team\'s dust runs (Senel et al. 2023, seen in search results)'],
         ['Surface sea off Texas and New Jersey', `${deg(shelf.mean)} over twenty years, ${deg(shelf.low)} at its coldest`, '6–7 °C colder in the months to decades after: MEASURED, from molecules in the sediment'],
     ];
     $('chx-climate-check').querySelector('tbody').innerHTML = rows.map(([a, b, c]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('');
+    renderWinters();
+    const about = { sulfur: `The light never fell below ${fx(100 * T.leastLight, 0)} %, and half of it was back after ${fx(T.halfLightYr, 1)} years. That was enough to freeze the land all the same, and for as long as under the soot.`, dust: `The Sun was all but gone for a few weeks, and half the light was back after ${fx(12 * T.halfLightYr, 0)} months. The land grew ${fx(T.landK, 0)} °C colder at most, and after two years it was nearly as warm as before.` }[win.key];
+    const sub = $('chx-climate-sub'); sub.dataset.soot ??= sub.textContent; sub.textContent = about ?? sub.dataset.soot;
     const co2 = M.co2Forcing(O.VOLATILES.co2Gt.value), re = M.reentryHeating();
-    $('chx-climate-note').textContent = `The run put ${soot.massTg.toLocaleString('en-US')} million tonnes of soot into the upper air, more than some of the evidence supports (see the soot rows in the evidence table). Nothing on this page is fitted to it or by it: its months of light and its temperatures by latitude, land and sea apart, are used as they are. It starts in January. In the far north its first weeks are warmer than a usual January, because the heated upper air shines down on land that had little Sun to lose; the impact came in the northern spring, so for the first six months the page takes the pace of the cooling from the tropics, where the starting month hardly matters. The eight published runs differ more from each other than any of this. Left out: the seasons (every temperature is a mean over a year), inland against coast, and the first hours, when re-entering debris heated the upper air by up to ${fx(re.fluxWm2 / 1000, 0)} kW/m² (an upper bound); the sulfur, which adds to the cooling (${O.VOLATILES.sulfurGt.value} billion tonnes going by the rocks, ${O.VOLATILES.sulfurModelGt.value} in the simulation that climate models have used); and the ${O.VOLATILES.co2Gt.value} billion tonnes of CO₂, worth about +${fx(co2.forcingWm2 / 1.2, 1)} °C once the sky cleared.`;
+    $('chx-climate-note').textContent = `The page is told by the soot run, which put ${soot.massTg.toLocaleString('en-US')} million tonnes of soot into the upper air, more than some of the evidence supports (see the soot rows in the evidence table). The same team ran the same model with sulfur alone and with dust alone; the real cloud held all three. Nothing on this page is fitted to them or by them: their months of light and their temperatures by latitude, land and sea apart, are used as they are. They start in January. In the far north its first weeks are warmer than a usual January, because the heated upper air shines down on land that had little Sun to lose; the impact came in the northern spring, so for the first six months the page takes the pace of the cooling from the tropics, where the starting month hardly matters. A month of the year is put together the same way: what each calendar month adds to the yearly mean is read at the two times the run passed that month, before and after, and joined between them. Started in January, that gives the run's own months back. The eight published runs differ more from each other than any of this. Left out: inland against coast, the weather within a month, and the first hours, when re-entering debris heated the upper air by up to ${fx(re.fluxWm2 / 1000, 0)} kW/m² (an upper bound); and the ${O.VOLATILES.co2Gt.value} billion tonnes of CO₂, worth about +${fx(co2.forcingWm2 / 1.2, 1)} °C once the sky cleared.`;
 }
 
 // ── the 3-D stage ───────────────────────────────────────────────────────────
 // three.js is imported dynamically so a browser without WebGL still gets the
 // rest of the page; the stage draws scene-model.js and nothing else.
 const TL = SM.timeline(FWD, { fromAzimuthDeg: O.TRAJECTORY.fromAzimuthDeg.value });
-const W = { t: -SM.APPROACH_S, s: 0, playing: false, stage: null, last: 0, loopS: 70, follow: true, view: 'approach' };
+const W = { t: -SM.APPROACH_S, s: 0, playing: false, stage: null, last: 0, loopS: 70, follow: true, view: 'approach', winter: AF.winterOf(new URLSearchParams(location.search).get('winter')) };
 // the scene's own marks, plus ONE seismic mark (seismic.js's arrival time): the stretch between the
 // crater and the debris is already crowded, and three marks there covered "crater formed" (measured)
-const EVENTS = SM.timelineEvents(TL).concat([
+const eventsOf = (winter) => SM.timelineEvents(TL, winter).concat([
     { t: Q.arrivalS('R', 180), id: 'antipode', label: 'waves meet at the antipode' },
 ].map((e) => ({ ...e, slider: SM.timeToSlider(e.t) }))).sort((a, b) => a.t - b.t);
+let EVENTS = eventsOf(AF.WINTERS.soot);
 const kmRound = (km) => (km >= 1000 ? `${(Math.round(km / 100) * 100).toLocaleString('en-US')} km` : `${Math.round(km / 10) * 10} km`);
 /** One button per event on the slider's own axis; a mark with no room for its words keeps its tick (marks.js). */
 function layMarks() {
@@ -1233,17 +1264,20 @@ function buildClock() {
     layMarks(); let wide = $('chx-clock-marks').clientWidth;
     new ResizeObserver(() => { const w = $('chx-clock-marks').clientWidth; if (w && w !== wide) { wide = w; layMarks(); } }).observe($('chx-clock-marks'));
     $('chx-clock-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.t)); });
-    // the strip: sunlight and temperature on the slider's axis (two small rows, one x axis, no second y scale)
-    const Wd = 1000, hL = 26, hT = 30, gap = 6, H = hL + gap + hT, n = 400, c = SM.climateTrack();
+    EVENTS = eventsOf(W.winter); layMarks(); layStrip(); winterButtons();
+}
+/** The strip over the slider: sunlight and temperature on its axis (two small rows, one x axis, no second y scale), for the winter chosen. */
+function layStrip() {
+    const Wd = 1000, hL = 26, hT = 30, gap = 6, H = hL + gap + hT, n = 400, c = SM.climateTrack(W.winter), deep = SM.climateTrack().landK * 1.03;      // (one scale for all three, so that they can be compared)
     let dL = '', dT = '', dG = '';
     for (let k = 0; k <= n; k++) {
-        const s = k / n, sky = SM.skyAt(SM.sliderToTime(s)), x = (s * Wd).toFixed(1);
+        const s = k / n, sky = SM.skyAt(SM.sliderToTime(s), W.winter), x = (s * Wd).toFixed(1);
         dL += `${k ? 'L' : 'M'}${x} ${(hL * (1 - sky.light)).toFixed(1)}`;
-        dT += `${k ? 'L' : 'M'}${x} ${(hL + gap + hT * Math.min(1, -sky.seaK / (c.landK * 1.03))).toFixed(1)}`; dG += `${k ? 'L' : 'M'}${x} ${(hL + gap + hT * Math.min(1, -sky.landK / (c.landK * 1.03))).toFixed(1)}`;
+        dT += `${k ? 'L' : 'M'}${x} ${(hL + gap + hT * Math.min(1, -sky.seaK / deep)).toFixed(1)}`; dG += `${k ? 'L' : 'M'}${x} ${(hL + gap + hT * Math.min(1, -sky.landK / deep)).toFixed(1)}`;
     }
     const x0 = SM.timeToSlider(0) * Wd;
     $('chx-clock-strip').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" preserveAspectRatio="none" role="img" aria-label="Sunlight, and the temperature of land and sea, along the timeline">
-      <rect x="${SM.timeToSlider(c.darkStartS) * Wd}" y="0" width="${(SM.timeToSlider(c.darkEndS) - SM.timeToSlider(c.darkStartS)) * Wd}" height="${hL}" fill="rgba(255,255,255,.06)"/>
+      ${c.darkEndS ? `<rect x="${SM.timeToSlider(c.darkStartS) * Wd}" y="0" width="${(SM.timeToSlider(c.darkEndS) - SM.timeToSlider(c.darkStartS)) * Wd}" height="${hL}" fill="rgba(255,255,255,.06)"/>` : ''}
       <line x1="0" x2="${Wd}" y1="${hL}" y2="${hL}" stroke="${GRID}" vector-effect="non-scaling-stroke"/><line x1="0" x2="${Wd}" y1="${hL + gap}" y2="${hL + gap}" stroke="${GRID}" vector-effect="non-scaling-stroke"/>
       <line x1="${x0}" x2="${x0}" y1="0" y2="${H}" stroke="${GRID}" vector-effect="non-scaling-stroke"/>
       <path d="${dL}" fill="none" stroke="${INK}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
@@ -1268,12 +1302,12 @@ function renderRain() {
 }
 function renderStageText() {
     if (STAND || TODAY || FILM) return;        // the film, the ground view and the crater today write their own words (chicxulub/stand.js, today-view.js)
-    const ph = SW.wavePhase(W.t) ?? SM.phaseAt(TL, W.t), st = SM.impactorState(TL, W.t), fr = SM.frontsAt(W.t), sky = SM.skyAt(W.t), local = W.t <= SM.END_S;
-    $('chx-stage-clock').textContent = SM.formatClock(W.t);
+    const ph = SW.wavePhase(W.t) ?? SM.phaseAt(TL, W.t, W.winter, { seasons: seasonShown() }), st = SM.impactorState(TL, W.t), fr = SM.frontsAt(W.t), sky = SM.skyAt(W.t, W.winter), local = W.t <= SM.END_S, month = seasonShown() ? Se.monthName(W.t / SM.YEAR_S) : null;
+    $('chx-stage-clock').textContent = SM.formatClock(W.t) + (month ? ` · ${month}` : '');
     $('chx-stage-phase').querySelector('b').textContent = ph.title;
     $('chx-stage-phase').querySelector('span').textContent = ph.text;
     const st0 = W.stage?.state;
-    $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : '', TL.runs && W.t > 0 && W.t < TL.collapseEndS ? 'crater: Collins et al. 2020 (CC BY 4.0)' : '', (W.stage && W.clear > 0.5 && W.t > 1.5 * 86400 && AF.clearing(W.t / SM.YEAR_S) < 0.9) ? `the dust is left out so you can see the ground; ${AF.clearing(W.t / SM.YEAR_S) < 0.001 ? 'down there it is dark' : `down there ${(() => { const f = 100 * AF.clearing(W.t / SM.YEAR_S); return f < 9.5 ? f.toFixed(1) : Math.round(f); })()} % of normal sunlight arrives`}` : '', st0?.sea && st0.filled > 0 && st0.filled < 0.999 ? `crater ${Math.round(st0.filled * 100)} % flooded` : ''].filter(Boolean).join(' · ');
+    $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : '', TL.runs && W.t > 0 && W.t < TL.collapseEndS ? 'crater: Collins et al. 2020 (CC BY 4.0)' : '', (W.stage && W.clear > 0.5 && W.t > 1.5 * 86400 && W.winter.clearing(W.t / SM.YEAR_S) < 0.9) ? `the ${W.winter.key === 'sulfur' ? 'haze' : 'dust'} is left out so you can see the ground; ${W.winter.clearing(W.t / SM.YEAR_S) < 0.001 ? 'down there it is dark' : `down there ${(() => { const f = 100 * W.winter.clearing(W.t / SM.YEAR_S); return f < 9.5 ? f.toFixed(1) : Math.round(f); })()} % of normal sunlight arrives`}` : '', st0?.sea && st0.filled > 0 && st0.filled < 0.999 ? `crater ${Math.round(st0.filled * 100)} % flooded` : ''].filter(Boolean).join(' · ');
     if ($('chx-air-rung')) $('chx-air-rung').textContent = !st0 ? '' : !st0.air ? 'The air is switched off in this view (?air=0): black sky, and the fireball as flat sprites.' : st0.airQuality === 'low' ? 'This browser is drawing without a graphics card, so the fireball and plume are marched in fewer steps and look grainier than they should.' : '';
     const s = SM.timeToSlider(W.t);
     $('chx-clock-head')?.setAttribute('x1', s * 1000); $('chx-clock-head')?.setAttribute('x2', s * 1000);
@@ -1308,12 +1342,13 @@ function renderStageText() {
     const rain = W.t > 0 ? SA.rainHistory(TL) : null, rn = rain ? rain.at(W.t) : null, cl = rain ? rain.cloudAt(W.t) : null;
     if (rn && rn.rateMmH >= 0.1) rows.push(['Rain', `the steam is coming back down: about ${rn.rateMmH >= 10 ? Math.round(rn.rateMmH).toLocaleString('en-US') : rn.rateMmH.toFixed(1)} mm an hour within ${fx(rn.radiusKm, rn.radiusKm < 10 ? 1 : 0)} km of the column, from a cloud ${fx(2 * cl.radiusKm, 0)} km across and ${fx(cl.baseKm, 0)} km up (all of it taken to fall: an upper bound)`]);
     if (local && W.t > 0) { const u = SA.underVeil(COL.run ?? DUST0, W.t, fr.debris.km, 0); if (u.covered > 0) rows.push(['Sky here', u.light < 0.001 ? 'under the cloud of thrown-out dust: less than 0.1 % of the sunlight gets through (drawn dim, not black)' : `the dust is arriving overhead: ${Math.round(u.light * 100)} % of the sunlight left`]); }
-    if (!local && W.t > 86400) { const ice = Math.round(AF.frozenLand(W.t / SM.YEAR_S) * 20) * 5; rows.push(['Ground', `land ${fx(Math.abs(sky.landK), 0)} °C colder than before, sea ${fx(Math.abs(sky.seaK), Math.abs(sky.seaK) < 9.5 ? 1 : 0)} · ${ice >= 95 ? 'nearly all' : `about ${ice} %`} of the land frozen (${Math.round(AF.frozenLand(0) * 20) * 5} % before) · yearly means, drawn white`]); }
+    if (!local && W.t > 86400) { const ice = Math.round(W.winter.frozenLand(W.t / SM.YEAR_S, { seasons: !!month }) * 20) * 5; rows.push(['Ground', `land ${fx(Math.abs(sky.landK), 0)} °C colder than before, sea ${fx(Math.abs(sky.seaK), Math.abs(sky.seaK) < 9.5 ? 1 : 0)} · ${ice >= 95 ? 'nearly all' : `about ${ice} %`} of the land frozen (${Math.round(AF.frozenLand(0) * 20) * 5} % before) · ${month ? `that is ${month}, and frozen ground is drawn white` : 'yearly means, drawn white'}`]); }
+    if (month) { const yr = W.t / SM.YEAR_S, d = Se.declination(yr); rows.push(['Time of year', `${month}: ${Se.seasonName(1, yr)} in the north, ${Se.seasonName(-1, yr)} in the south; the Sun stands overhead at ${Math.round(Math.abs(d))}° ${d >= 0 ? 'north' : 'south'}`]); }
     if (!local) rows.push(['Sky', `${sky.light < 0.001 ? 'less than 0.1' : sky.light < 0.1 ? (sky.light * 100).toFixed(1) : Math.round(sky.light * 100)} % of normal sunlight · ${sky.tempK > -0.05 ? 'no cooling yet' : `${Math.abs(sky.tempK).toFixed(1)} °C colder`}`]);
-    if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km · by this page's dust model alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
+    if (!local && COL.run && W.t > 0 && W.winter.key === 'soot') { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km · by this page's dust model alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
     if (!local) rows.push(['Continents', !st0?.land ? 'hidden' : W.landState === 'loaded' ? 'the land and sea floor of 66 million years ago (Scotese & Wright 2018), the map the tsunami was run over; colours and fine coastline are drawn' : W.landState === 'crust' ? 'the elevation map did not load — a plate model\'s continental crust instead, much of it under shallow sea; pale lines are today\'s coastlines carried back' : W.landState === 'failed' ? 'the 66 Ma map did not load — plain globe' : 'loading the 66 Ma map…']);
     // in the years after, what matters is the ground and the sky: they come first, and what was over on the first day is left out
-    if (W.t > SM.YEARS_FROM_S) { const top = ['Ground', 'Sky', 'Dust', 'Continents']; rows.splice(0, rows.length, ...top.map((k) => rows.find(([q]) => q === k)).filter(Boolean), ['Crater', `${fx(2 * SM.craterRadiusKm(TL, W.t), 0)} km across, under the sea`]); }
+    if (W.t > SM.YEARS_FROM_S) { const top = ['Time of year', 'Ground', 'Sky', 'Dust', 'Continents']; rows.splice(0, rows.length, ...top.map((k) => rows.find(([q]) => q === k)).filter(Boolean), ['Crater', `${fx(2 * SM.craterRadiusKm(TL, W.t), 0)} km across, under the sea`]); }
     $('chx-stage-kv').innerHTML = rows.filter(([, v]) => v !== '—').map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     renderFarKey();
     drawProfile();
@@ -1376,7 +1411,7 @@ function followStory({ instant = false } = {}) {
     const chapter = SM.chapterAt(W.t), want = W.cut && chapter !== 'planet' && chapter !== 'years' ? 'section' : chapter;
     if (want !== W.view) setView(want, { instant });
     W.stage.ride(want === 'approach');      // before the impact the camera falls beside the asteroid (opening.js)
-    if (!W.dustSet) setClear(AF.peek(W.t / SM.YEAR_S));      // … and in the dark years it looks under the dust for a while
+    if (!W.dustSet) setClear(W.winter.peek(W.t / SM.YEAR_S));      // … and in the dark years it looks under the dust for a while
 }
 /** How far the dust is left out of the picture (0–1). The story sets it (after.js PEEK) until the reader presses the button. */
 function setClear(x) {
@@ -1397,19 +1432,32 @@ function setStageTime(t, { fromSlider = false } = {}) {
     if (FILM) { if (FILM.setTime(W.t, { playing: W.playing })) W.last = 0; return; }      // (a new shot may take a moment to draw: the film waits for it)
     if (TODAY) { TODAY.setTime(W.t, { playing: W.playing }); return; }
     if (STAND) {
-        STAND.setTime(W.t, { playing: W.playing });
+        STAND.setTime(W.t, { playing: W.playing }); W.stage.setSeason(STAND.state.era === 'years' ? 1 : 0, { instant: true });      // (down there a year takes seconds, and its months are in the picture)
         // the far view beside the ground runs on the same clock; what it shows moves slowly, so a few times a second is enough
         const now = performance.now(); if (!W.playing || now - (W.farAt ?? 0) > 200) { W.farAt = now; W.stage.setTime(W.t); STAND.moment(); renderFarKey(); }
         return;
     }
+    $('chx-watch').toggleAttribute('data-years', W.t > SM.YEARS_FROM_S); W.stage?.setSeason(seasonShown() ? 1 : 0);
     W.stage?.setTime(W.t);
     followStory();
     renderStageText();
 }
+/** The time of year is in the picture when the clock stands still in the years after; while Play crosses a year in a second it would only flicker. */
+const seasonShown = () => !W.playing && !FILM && W.t > SM.YEARS_FROM_S;
+/** Which winter: one choice for the planet, the ground, the slider and Step 4 (after.js WINTERS). The film is always told by the soot. */
+function setWinter(key) {
+    const w = AF.winterOf(key); W.winter = w; W.stage?.setWinter(FILM ? AF.WINTERS.soot : w); EVENTS = eventsOf(w); layMarks(); layStrip(); winterButtons();
+    const u = new URL(location.href); if (w.key === 'soot') u.searchParams.delete('winter'); else u.searchParams.set('winter', w.key); if (u.href !== location.href) history.replaceState(null, '', u);
+    standKit?.setWinter(w.key); if (STAND) setStageTime(STAND.state.t); else if (!FILM && !TODAY) { followStory(); renderStageText(); }
+    renderClimate();
+}
+function winterButtons() {
+    const w = W.winter; for (const id of ['chx-winter-far', 'chx-winter-near']) $(id).innerHTML = Object.values(AF.WINTERS).map((x) => `<button type="button" data-v="${x.key}" aria-pressed="${x === w}" title="${esc(x.about)}">${x.name.toLowerCase()}</button>`).join('');
+}
 function setPlaying(on) {
     W.playing = on; W.last = 0;
     $('chx-play').textContent = on ? 'Pause' : 'Play'; $('chx-play').setAttribute('aria-pressed', String(on));
-    STAND?.play(on); TODAY?.play(on); FILM?.play(on);
+    STAND?.play(on); TODAY?.play(on); FILM?.play(on); if (!STAND && !TODAY && !FILM) { W.stage?.setSeason(seasonShown() ? 1 : 0); if (!on) renderStageText(); }
     const run = (W.run = (W.run ?? 0) + 1);      // (one clock at a time, also when Pause and Play come within one frame)
     if (on) requestAnimationFrame(function playTick(now) { if (run === W.run && playStep(now)) requestAnimationFrame(playTick); });
 }
@@ -1445,7 +1493,7 @@ async function setStand(on, { place, hour, era, ask = true } = {}) {
         const { createStand } = await import('./chicxulub/stand.js');
         await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));        // (so the button's words are on the screen first)
         W.mainT = W.t; W.mainFollow = W.follow; era ??= W.t > SM.YEARS_FROM_S ? 'years' : 'day';      // (pressed while the planet lies in the dark: down into those years, at that moment)
-        standKit ??= standKitWith(createStand);
+        standKit ??= standKitWith(createStand); standKit.setWinter(W.winter.key);
         $('chx-watch').dataset.stand = '1'; STAND = standKit; window.__chicxulub.stand = standKit;
         if (!W.follow) setFollow(true);
         standKit.enter({ place, hour, era, ask }); setStageTime(era === 'years' ? Math.max(standKit.clock.startS, Math.min(standKit.clock.endS, W.mainT)) : standKit.clock.startS);
@@ -1486,7 +1534,7 @@ async function setFilm(on) {
     const b = $('chx-film'); if (!W.stage || b.disabled || !!FILM === on) return;
     if (W.playing) setPlaying(false);
     if (!on) {
-        const kit = FILM; FILM = null; delete $('chx-watch').dataset.film; kit.leave(); filmButton(false);
+        const kit = FILM; FILM = null; delete $('chx-watch').dataset.film; kit.leave(); filmButton(false); W.stage.setWinter(W.winter);
         W.stage.setCut(W.cut); W.view = null; setStageTime(W.mainT ?? -SM.APPROACH_S); if (!W.follow) setView('approach', { instant: true }); return;
     }
     if (STAND) await setStand(false); if (TODAY) await setToday(false);
@@ -1498,7 +1546,7 @@ async function setFilm(on) {
         if (ground) try { standKit ??= standKitWith(ground.createStand); } catch (e) { missing('the ground')(e); }
         if (today?.m) try { todayKit ??= todayKitWith(today.m.createTodayView, today.data); } catch (e) { missing('the crater today')(e); }
         filmKit ??= view.createFilm({ stage: W.stage, canvas: $('chx-stage'), tl: TL, stand: standKit, today: todayKit, hasCut: !!W.section, low: W.stage.state.airQuality === 'low', hooks: { hold: () => { if (W.playing) setPlaying(false); } } });
-        $('chx-watch').dataset.film = '1'; FILM = filmKit; window.__chicxulub.film = filmKit; $('chx-time').value = W.s = 0; W.t = 0; filmButton(true);
+        $('chx-watch').dataset.film = '1'; FILM = filmKit; W.stage.setWinter(AF.WINTERS.soot); W.stage.setSeason(0, { instant: true }); window.__chicxulub.film = filmKit; $('chx-time').value = W.s = 0; W.t = 0; filmButton(true);
         if ($('chx-clock').getBoundingClientRect().bottom > innerHeight || $('chx-theatre').getBoundingClientRect().top < 0) $('chx-theatre').scrollIntoView({ block: 'start' });
         b.disabled = false; await filmKit.enter();
     } catch (err) {
@@ -1532,6 +1580,7 @@ $('chx-rise').addEventListener('click', () => STAND?.rise.press());
 $('chx-stand-next').addEventListener('click', () => { if (STAND) setStageTime(STAND.next()); });
 $('chx-stand-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.t)); });
 $('chx-stand-place').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ place: b.dataset.v }); setStageTime(STAND.clock.startS); });
+for (const id of ['chx-winter-far', 'chx-winter-near', 'chx-winters']) $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.dataset.v === W.winter.key) return; if (W.playing) setPlaying(false); setWinter(b.dataset.v); });
 $('chx-stand-hour').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ hour: b.dataset.v }); setStageTime(STAND.clock.startS); });
 $('chx-stand-era').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !STAND) return; if (W.playing) setPlaying(false); STAND.choose({ era: b.dataset.v }); setStageTime(STAND.clock.startS); });
 segmented('chx-stand-pace', (v) => STAND?.setPace(v));
@@ -1566,6 +1615,7 @@ async function bootStage() {
         const qp = new URLSearchParams(location.search), airq = qp.get('airq');
         W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (FILM) FILM.touched(); else if (W.follow) setFollow(false); }, onSettle: () => renderStageText(), quake: q, air: qp.get('air') !== '0', quality: airq === 'high' || airq === 'low' ? airq : null,
             sites: places.filter((p) => p.key === 'deccan' || p.key === 'tanis').map((p) => ({ key: p.key, label: p.key === 'deccan' ? 'Deccan Traps' : 'Tanis', rKm: p.rKm, bearingDeg: p.bearingDeg })) });
+        W.stage.setWinter(W.winter);
         if (COL.run) W.stage.setDust(COL.run);
         W.stage.setOverview($('chx-overview'), { onChange: renderFarKey, onPress: swapViews });
         W.stage.setTime(W.t);

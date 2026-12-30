@@ -56,6 +56,7 @@ import { ballisticFlight, airBlast, ejectaThickness, fireballRadius, SIGMA_SB, S
 import { AIR, airDensity } from './atmosphere.js';
 import * as GL from './glow.js';
 import { fireballState, frontsAt } from './scene-model.js';
+import { SEASON } from './seasons.js';
 import { underVeil } from './sea-air.js';
 import { PALEO_SITES } from './paleo-sites.js';
 import { planck, cmf } from '../exoplanet/sky.js';
@@ -113,7 +114,7 @@ export function hiddenBelowKm(rKm) { const d = rKm / R_KM; return d >= Math.PI /
  * The local time of the impact is not recorded, so the hour is the reader's choice. The season is: spring in the north
  * (the fish of Tanis), read as `SEASON.sunLonDeg` of the Sun's yearly path, reconstruct.js's own default.
  */
-export const SEASON = Object.freeze({ sunLonDeg: 30, obliquityDeg: 23.44 });
+export { SEASON };
 export const HOURS = Object.freeze([
     { key: 'morning', hour: 8, label: 'Morning' }, { key: 'midday', hour: 12, label: 'Midday' },
     { key: 'evening', hour: 18.4, label: 'Evening' }, { key: 'night', hour: 23, label: 'Night' }]);
@@ -539,12 +540,13 @@ export const LEAD_S = 12;
 /**
  * The slider's clock for one place: every event gets its share of the slider, long waits are squeezed (the stretch
  * between two events grows as the 0.3 power of the wait) and the join is smooth (a monotone cubic through the events), so the
- * pace never jumps. `rate(s)` is how many seconds pass per slider unit there.
+ * pace never jumps. `rate(s)` is how many seconds pass per slider unit there. `perYear`: at least this much of it for every year (where there are
+ * seasons to see).
  */
-export function standClock(events, endS, { startS = null } = {}) {
+export function standClock(events, endS, { startS = null, perYear = 0 } = {}) {
     const T = startS == null ? [-LEAD_S, 0] : [startS]; for (const e of events) if (e.t > T[T.length - 1] + 1 && e.t <= endS) T.push(e.t);
     if (T[T.length - 1] < endS) T.push(endS);
-    const W = T.slice(1).map((t, i) => (i === 0 && startS == null ? 0.55 : clamp(((t - T[i]) / 120) ** 0.3, 0.62, 1.9))), sum = W.reduce((a, x) => a + x, 0), S = [0]; for (const x of W) S.push(S[S.length - 1] + x / sum);
+    const W = T.slice(1).map((t, i) => (i === 0 && startS == null ? 0.55 : Math.max(clamp(((t - T[i]) / 120) ** 0.3, 0.62, 1.9), perYear * (t - T[i]) / 31557600))), sum = W.reduce((a, x) => a + x, 0), S = [0]; for (const x of W) S.push(S[S.length - 1] + x / sum);
     const n = T.length, h = S.slice(1).map((s, i) => s - S[i]), d = T.slice(1).map((t, i) => (t - T[i]) / h[i]), m = new Array(n);
     m[0] = d[0]; m[n - 1] = d[n - 2];
     for (let i = 1; i < n - 1; i++) { const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1]; m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]); }     // Fritsch–Butland: never overshoots

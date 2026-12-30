@@ -30,6 +30,7 @@ const row = (o) => Object.freeze(o);
 
 /** The papers that were OPENED for this table (not merely cited), with a link a reader can follow. */
 export const PAPERS = Object.freeze({
+    bardeen2017: row({ cite: 'Bardeen et al. 2017, PNAS 114', url: 'https://doi.org/10.1073/pnas.1708980114' }),
     carry2012: row({ cite: 'Carry 2012, Planet. Space Sci. (arXiv copy)', url: 'https://arxiv.org/abs/1203.4336' }),
     chiarenza2020: row({ cite: 'Chiarenza et al. 2020, PNAS 117', url: 'https://doi.org/10.1073/pnas.2006087117' }),
     collins2005: row({ cite: 'Collins, Melosh & Marcus 2005, Meteorit. Planet. Sci. 40', url: 'https://impact.ese.ic.ac.uk/static/effects.pdf' }),
@@ -291,18 +292,22 @@ export const VOLATILES = Object.freeze({
     sulfurModelGt: row({ value: 325, sigma: 130, kind: 'inferred', source: 'Artemieva & Morgan 2017 GRL (shock simulation)',
         verified: 'quoted', readIn: 'rodiouchkina2025', says: '325 ± 130 Gt, the figure recent climate models used; Gulick et al. 2019 quotes it as ± 60' }),
     co2Gt: row({ value: 425, sigma: 160, kind: 'inferred', source: 'Artemieva & Morgan 2017 GRL', verified: 'search' }),
-    sootTg: row({ value: 15000, kind: 'inferred', source: 'Bardeen et al. 2017 PNAS (from Wolbach\'s boundary soot)', verified: 'search' }),
+    sootTg: row({ value: 15000, kind: 'inferred', source: 'Bardeen et al. 2017 PNAS (from Wolbach\'s boundary soot)',
+        verified: true, readIn: 'bardeen2017', says: '15,000 Tg of fine soot in the boundary layer (Wolbach et al.); 5,000 Tg would still keep sunlight below 1 % for a year',
+        note: 'Put in near the tropopause, heated by the Sun and lifted to as much as 90 km. The same paper ran 750 Tg too: 5 to 10 % of the light for two years, and nearly as cold.' }),
     sootLowTg: row({ lo: 500, hi: 2600, kind: 'inferred', source: 'Kaiho et al. 2016 Scientific Reports (black carbon in the stratosphere, from molecules in the boundary clay)',
         verified: true, readIn: 'kaiho2016', says: 'three cases: 500, 1500 and 2600 Tg of black carbon',
         note: 'Six to thirty times less than the figure above. How much soot reached the stratosphere is not settled.' }),
-    fineDustTg: row({ value: 2e6, kind: 'inferred', source: 'Senel et al. 2023 Nature Geoscience (0.8–8 µm silicate dust); mass from the same group\'s EGU 2024 abstract (EGU24-6595)', verified: 'search',
-        note: 'A plume of 2 × 10¹⁸ g of micrometre-sized silicate dust, quoted in a search result of the EGU 2024 abstract — an ABSTRACT, not the Nature Geoscience paper, whose own number was not read.' }),
+    fineDustTg: row({ value: 2e6, kind: 'inferred', source: 'The fine dust given to the climate models of Tabor et al. 2020 and Senel et al. 2021',
+        verified: 'quoted', readIn: 'morgan2022', says: 'the same total dust mass, 2 × 10¹⁸ g, gave two different winters: in one model the grains coagulated and fell out after a few months',
+        note: 'The 2023 paper on the micrometre-sized silicate dust (Senel et al., Nature Geoscience) was not read; its group\'s EGU 2024 ABSTRACT has the same mass.' }),
 });
 
 export const CLIMATE_TARGETS = Object.freeze([
     row({ id: 'soot', agent: 'soot', massTg: 15000, peakCoolingK: 16, darkYears: 2,
           source: 'Bardeen et al. 2017 PNAS: −16 °C global mean; sunlight below 1 % for almost 2 yr',
-          verified: 'search', note: 'The same team\'s soot run (its own output, read): −15.7 °C in its coldest year, the third; under 1 % of sunlight for 20 months; land 27 °C colder, sea 12.' }),
+          verified: true, readIn: 'bardeen2017', says: 'the global mean falls by as much as 16 °C, about 28 on land and over 11 in the ocean; sunlight under 1 % for nearly 2 years',
+          note: 'The same team\'s soot run (its own output, read): −15.7 °C in its coldest year, the third; under 1 % of sunlight for 20 months; land 27 °C colder, sea 12.' }),
     row({ id: 'dust', agent: 'fine silicate dust', massTg: null, peakCoolingK: 15, darkYears: 2,
           source: 'Senel et al. 2023: up to −15 °C; photosynthesis shut down for almost 2 yr; dust lingers ~15 yr',
           verified: 'search', note: 'Cooling and duration confirmed; the injected mass is not, so the box is not run for it.' }),

@@ -11,13 +11,13 @@ Collins et al. 2005, one PNAS article on PMC. Each row now says how its number w
 
 | `verified` | Meaning | Rows |
 |---|---|---|
-| `true` | Read in the paper that reports it (`readIn`, `says`) | 22 |
-| `'quoted'` | Read in a paper that quotes the original | 7 |
-| `'search'` | Seen only in a web-search result quoting the source | 28 |
+| `true` | Read in the paper that reports it (`readIn`, `says`) | 24 |
+| `'quoted'` | Read in a paper that quotes the original | 8 |
+| `'search'` | Seen only in a web-search result quoting the source | 25 |
 | `false` | Written from memory: the crust density and the iridium in chondrites | 2 |
 
 `PAPERS` in `observations.js` lists what was opened, with links. **Not opened**: Range et al. 2022 and Senel et al. 2023 (their
-publishers refuse automated readers), Bardeen et al. 2017 (PMC served a check page), Brugger et al. 2017, Artemieva & Morgan 2017,
+publishers refuse automated readers), Brugger et al. 2017, Artemieva & Morgan 2017,
 Renne et al. 2013, Fischer-Gödde et al. 2024. Their rows stay at `'search'`.
 
 ### What it changed
@@ -68,10 +68,11 @@ search-confirmed; its width in the fit (a factor of 2.5) was left alone on purpo
 ## The years after: one run's own output, and eight off a figure (2026-12-29)
 
 **Tabor et al. 2019**, *Simulations of the Impact Winter at the Cretaceous-Paleogene Boundary*, PANGAEA, doi 10.1594/PANGAEA.909529, **CC BY 4.0** (keep the
-credit): the output behind Tabor et al. 2020, GRL 47, e60121. `cntl_mon_30yr.nc.gz` and `soot_mon_20yr.nc.gz` (sha-pinned, not committed), reduced to
+credit): the output behind Tabor et al. 2020, GRL 47, e60121. `cntl_mon_30yr.nc.gz`, `soot_mon_20yr.nc.gz`, `dust_mon_20yr.nc.gz` and `SO2_mon_20yr.nc.gz` (sha-pinned, not committed). The first two, reduced to
 `js/chicxulub/soot-run-data.js` by `scripts/build-chicxulub-soot-run.py --dir <dir> [--check]`. **Changes made**: sunlight at the ground averaged over the planet and divided by the
 same month's before; air temperature averaged over 24 belts of latitude, land and sea apart (a mask of our own: how fast the skin cools without light), over a year around each moment;
-the first six months' pace from the tropics (the run starts in January). The big file is on tape: the server answers "please wait" for some minutes.
+the first six months' pace from the tropics (the run starts in January). Since 2026-12-30 the same script writes `js/chicxulub/winter-runs-data.js`: the dust and the sulfur run reduced the same way, what each calendar month adds in all three runs (steps of
+0.4 °C), and rain and evaporation at the latitudes of Tanis, the Gulf shore and the Deccan. How much sulfur that run was given was not found in the files. The big file is on tape: the server answers "please wait" for some minutes.
 
 **Morgan et al. 2022**, *The Chicxulub impact and its environmental consequences*, Nature Reviews Earth & Environment 3, 338–354, doi 10.1038/s43017-022-00283-y, read in full from
 the accepted copy (par.nsf.gov, purl 10349743; sha-pinned). `js/chicxulub/climate-runs-data.js` is read off its Fig. 4 by `scripts/build-chicxulub-climate-runs.py --pdf <file> [--check]`: 4a's
@@ -79,7 +80,9 @@ eight curves (Tabor et al. 2020 and Senel et al. 2021, each with soot, sulfate a
 temperature before the impact and in the coldest year (colour bands; CC BY 4.0). The land and sea cooling of the soot study as the press gave it, 28 and 11 °C, was seen in search results; the run's own
 output gives 27 and 12.
 
-Bardeen et al. 2017's own PDF (opensky.ucar.edu) is behind a check for human readers and was not fetched.
+**Bardeen et al. 2017**, *On transient climate change at the Cretaceous−Paleogene boundary due to atmospheric soot injections*, PNAS 114, doi 10.1073/pnas.1708980114, was read on 2026-12-30 (PMC5594694; two days earlier the site had
+served a check page). It gives: 15,000 Tg of fine soot (and 750, 1,500, 5,000 and 35,000 Tg), −16 °C, 28 on land, 11 in the ocean, sunlight under 1 % for nearly two years; soot put in near the tropopause and lifted to as much as 90 km; more than 200 °C of
+warming at 45–60 km; ozone down to 20 % and an ultraviolet index about three times normal from the sixth year. Its two evidence rows are now `true`; the fine dust's mass (2 × 10¹⁸ g) is `'quoted'` from Morgan et al. 2022.
 
 ## Read from the source: the crater's opening and collapse (2026-12-27)
 

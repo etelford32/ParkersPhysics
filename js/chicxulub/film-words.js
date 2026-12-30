@@ -7,6 +7,8 @@ import * as SW from './sea-wave.js';
 import * as AF from './after.js';
 import * as W from './witness.js';
 import * as T from './today.js';
+import { placeTemp } from './later.js';
+import { monthAt, monthName, nextMonth } from './seasons.js';
 import { arrivalS } from './seismic.js';
 import { AFLOAT } from './opening.js';
 import { CRATER } from './observations.js';
@@ -38,7 +40,7 @@ export function filmWords({ tl, wit, years, now }) {
     let cold = { f: 0, t: 0 }; for (let y = 0.5; y < 6; y += 0.05) { const f = AF.frozenLand(y); if (f > cold.f) cold = { f, t: y * YR }; }
     const lightMonths = Math.round(AF.track().lightYr * 12), ring = RING_FROM, U = CRATER.drillSite;
     const numbers = { tanisKm: W.round2(W.placeOf('tanis').rKm), seaKm: Math.round(wave.rKm / 10) * 10, deepestS: X.deep.t, deepKm: X.deep.km, wallKm: X.wall, mountainKm: X.mount.km, mountainS: X.mount.t, waveS: wave.t, waveM: wave.topM, waveKmh: kmh, antipodeS, frozen: cold.f, coldestS: cold.t, coreTopM: U.coreTopMbsf, dayM: U.suevite[0], graniteM: U.granitoid[0] };
-    const july = years ? AF.MONTHS.tanis : null, hot = july ? july.before.indexOf(Math.max(...july.before)) : 6, w = wit?.w, heat = wit?.peakHeat, blow = wit?.blast;
+    const tanis = W.placeOf('tanis'), hot = nextMonth(6.5), july = years ? { run: placeTemp(tanis, hot, AF.WINTERS.soot, { seasons: true }), before: placeTemp(tanis, -1, AF.WINTERS.soot, { seasons: true, month: monthAt(hot) }) } : null, w = wit?.w, heat = wit?.peakHeat, blow = wit?.blast;
     return {
         rock: `A rock ${tl.diameterKm.toFixed(0)} km across is falling toward the sea where Yucatán is now.`,
         realTime: `This is real time. It covers ${tl.speedKms.toFixed(0)} km every second, and the air cannot slow it.`,
@@ -68,7 +70,7 @@ export function filmWords({ tl, wit, years, now }) {
         wind: blow ? `A wind of ${Math.round(blow.windMs)} m/s. About ${Math.round(blow.treesDown * 10) * 10} % of the trees go down.` : '',
         closed: 'By the next day dust and soot have closed over the whole planet.',
         leaveOut: 'Here the dust is left out, so you can see what it does: the ground freezes.',
-        july: july ? `The first ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August'][hot]} averages ${deg(july.run[hot])}. The year before it was ${deg(july.before[hot])}.` : '',
+        july: july ? `The first ${monthName(hot)} averages ${deg(july.run)}. The year before it was ${deg(july.before)}.` : '',
         noLeaf: `For ${lightMonths} months there is not enough light for a single leaf.`,
         worst: `At its worst, ${Math.round(cold.f * 20) * 5 > 100 * cold.f ? 'nearly ' : ''}${Math.round(cold.f * 20) * 5} % of the land is frozen.`,
         slowly: 'As the soot comes down, the white draws back.',

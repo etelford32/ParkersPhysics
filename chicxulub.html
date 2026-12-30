@@ -65,7 +65,8 @@ ul.chx-body li + li { margin-top:5px; }
 .chx-ctl input[type=range] { width:130px; accent-color:#3987e5; }
 .chx-ctl output { color:#f3f5ff; font-variant-numeric:tabular-nums; min-width:58px; }
 .chx-seg { display:inline-flex; border:1px solid rgba(255,255,255,.16); border-radius:8px; overflow:hidden; }
-.chx-seg[hidden], #chx-watch[data-era="years"] #chx-rise, #chx-watch[data-era="years"] #chx-height { display:none !important; }
+.chx-seg[hidden], #chx-watch:not([data-era="years"]) #chx-winter-near, #chx-watch:not([data-years]) #chx-winter-far, #chx-watch[data-years]:not([data-stand]) #chx-cut { display:none !important; }
+.chx-winter::before { content:"Winter of"; align-self:center; padding:0 2px 0 8px; font-size:.68rem; color:#cfd6ea; }
 .chx-seg button { background:none; border:0; color:#aab3cb; font:inherit; font-size:.74rem; padding:6px 11px; cursor:pointer; min-height:32px; }
 .chx-seg button + button { border-left:1px solid rgba(255,255,255,.16); }
 .chx-seg button[aria-pressed=true] { background:#1c3a6b; color:#fff; }
@@ -98,6 +99,13 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 .chx-badge.no { color:#e3b765; border-color:rgba(227,183,101,.5); }
 .chx-badge.model { color:#a9b6e8; border-color:rgba(169,182,232,.4); }
 .chx-h3 { font-size:.86rem; color:#f3f5ff; margin:16px 0 4px; font-weight:700; }
+.chx-wins { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin:8px 0 6px; }
+.chx-win { margin:0; border:1px solid var(--line, rgba(255,255,255,.10)); border-radius:10px; padding:8px 8px 9px; }
+.chx-win[data-on="1"] { border-color:#8a93ad; background:rgba(255,255,255,.03); }
+.chx-win button { font:inherit; font-size:.82rem; font-weight:700; color:#f3f5ff; background:none; border:1px solid rgba(255,255,255,.16); border-radius:999px; padding:4px 13px; min-height:30px; cursor:pointer; }
+.chx-win button[aria-pressed="true"] { background:#f3f5ff; color:#0a0e1e; border-color:#f3f5ff; }
+.chx-win svg { display:block; width:100%; height:auto; margin-top:6px; }
+.chx-win figcaption { font-size:.74rem; line-height:1.45; color:#cfd6ea; margin-top:4px; }
 .chx-h3 small { display:block; font-weight:400; color:#8a93ad; font-size:.72rem; margin-top:2px; line-height:1.45; }
 .chx-readings { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-top:8px; }
 @media (max-width: 900px) { .chx-readings { grid-template-columns:minmax(0, 1fr); } }
@@ -182,6 +190,7 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 #chx-stand-strip span { position:absolute; left:calc(var(--thumb) / 2 + 3px); font-size:.6rem; line-height:1; color:#cfd6ea; text-shadow:0 0 4px #0a0e1e, 0 0 4px #0a0e1e, 0 0 2px #0a0e1e; pointer-events:none; }
 #chx-theatre { scroll-margin-top:62px; }
 /* the height scale beside the picture: the ground at its foot, orbit at its head */
+#chx-stage-wrap:has(#chx-stand-card:not([hidden])) #chx-height { visibility:hidden; }
 #chx-height { position:absolute; right:8px; top:54px; bottom:112px; width:128px; display:flex; flex-direction:column; align-items:flex-end; gap:6px; pointer-events:none; }
 #chx-height output { font-size:.78rem; font-weight:700; color:#fff; background:rgba(4,7,15,.62); border-radius:6px; padding:3px 8px; white-space:nowrap; font-variant-numeric:tabular-nums; }
 #chx-height > div { position:relative; flex:1; width:100%; min-height:0; }
@@ -328,6 +337,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
         <button type="button" data-v="region" aria-pressed="false">Region</button>
         <button type="button" data-v="planet" aria-pressed="false">Planet</button>
       </span>
+      <span class="chx-seg chx-far chx-winter" id="chx-winter-far" role="group" aria-label="Which winter: what stayed up and hid the Sun"></span>
       <button type="button" class="chx-play chx-far" id="chx-cut" aria-pressed="false" title="Take away the ground on this side of the asteroid's path and see the rock: sea-floor rock, crust, mantle and melt, from a published 3-D simulation">Cut it open</button>
       <details class="chx-pop chx-far" id="chx-layers"><summary class="chx-play">Layers</summary><div>
       <span class="chx-seg" id="chx-exag" role="group" aria-label="Vertical scale of the ground">
@@ -349,6 +359,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
         <button type="button" data-v="day" aria-pressed="true" title="From just before the impact to the next morning">The first day</button>
         <button type="button" data-v="years" aria-pressed="false" title="The same place from the second day to the twelfth year: the dark, the cold and the way back">The years after</button>
       </span>
+      <span class="chx-seg chx-winter" id="chx-winter-near" role="group" aria-label="Which winter: what stayed up and hid the Sun"></span>
       <span class="chx-seg" id="chx-stand-hour" role="group" aria-label="Time of day at the crater (not known)"></span>
       <span class="chx-seg" id="chx-stand-pace" role="group" aria-label="How fast time runs">
         <button type="button" data-v="story" aria-pressed="true" title="Long waits are squeezed; every event gets about the same time">Story pace</button>
@@ -448,13 +459,15 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     </details>
     <details class="chx-more chx-far"><summary>The years after: the dark, the frozen ground and the green</summary>
     <p class="chx-fine" id="chx-years-fine"><b>The dark</b> closes over the planet with the debris front, within a day, and lifts slowly:
-      in the published climate run this page uses, a tenth of the light is back after three years, half after nearly six, and then the sky clears within months.
+      in the published soot run that this page is told by, a tenth of the light is back after three years, half after nearly six, and then the sky clears within months.
       From space the planet is a tan ball most of that time. So the story
       <b>leaves the dust out</b>, or the freezing would happen where nobody can see it; the ground is then drawn as if the Sun still reached
       it, and the line at the top of the picture says so. The button under Layers does the same at any time.
-      <b>White is frozen ground:</b> land whose yearly mean temperature is below zero (Step 4), by latitude and height, from that run. It is not a depth of snow, which nothing here computes, and places that the run already has
-      below zero before the impact turn white only as they cool further. Inland and coast are not told apart, and the seasons are left
-      out. <b>Invented:</b> the colours, the ragged edge of the white, and how the green dies and comes back. What the fossils say is only
+      <b>White is frozen ground:</b> land whose temperature is below zero (Step 4), by latitude and height, from that run. It is not a depth of snow, and places that the run already has
+      below zero before the impact turn white only as they cool further. <b>While the clock stands still</b> the picture is of that month: the white reaches as far as that month's frost and the Sun stands
+      over the latitude it has then. While Play races through the years it is the yearly mean, because a year goes by in a second. The impact is taken to be on about 20 April: fossils say spring, not which day.
+      <b>Winter of soot, sulfur or dust:</b> the buttons over the picture change what hid the Sun, in the same model; the first day is the same in all three.
+      Inland and coast are not told apart. <b>Invented:</b> the colours, the ragged edge of the white, and how the green dies and comes back. What the fossils say is only
       that more than half the plant species did not return in the best-studied places, and that ferns came first.
       In the years the planet is seen from over the Atlantic, at noon there: day and night pass too fast to show.</p>
     </details>
@@ -642,18 +655,23 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <b>The land between</b> a few hundred metres and about a hundred kilometres up is invented: the map has one height every 111 km, so the woods,
       clearings, rivers and coves you see there are made up, and fade out as the real map takes over. <b>Choices, not physics:</b> how fast you rise,
       the lens, the tilt of the view, and how the camera's exposure eases from the eye's on the ground to the one used for the planet.</p>
+    <p class="chx-fine"><b>In the years after</b> the way up leads through what hides the Sun. How high the soot stood is published: put in at about 15 km, it was warmed by the Sun and lifted to as much as 90 km, with air
+      more than 200 &deg;C warmer than before at 45 to 60 km, and then sank year by year
+      (<a href="https://doi.org/10.1073/pnas.1708980114" target="_blank" rel="noopener">Bardeen et al. 2017</a>, the same team's paper on their soot runs). The heights of the sulfur's and the dust's layers are assumed. How the light grows between
+      the bottom of the layer and its top is a simple rule; its colour and billows are drawn. <b>From 2,500 km up the layer is taken out of the picture</b>, or there would be nothing to see but a pale ball.</p>
     </details>
     <details class="chx-more chx-near"><summary>The years after, from the ground: what is published and what is drawn</summary>
-    <p class="chx-fine"><b>From a published climate run:</b> how much light reaches the ground at noon, and the temperature averaged over the year at that latitude,
-      on land or by the sea. It is a run of the soot winter
+    <p class="chx-fine"><b>From published climate runs:</b> how much light reaches the ground at noon, and how warm each month is at that latitude,
+      on land or by the sea. The same model was given one thing at a time, and the buttons choose which. The soot winter is the one the story is told by
       (<a href="https://doi.org/10.1594/PANGAEA.909529" target="_blank" rel="noopener">Tabor et al. 2019</a>, CC BY 4.0): under one per cent of sunlight for 20 months, half of it back after
-      nearly six years, and land that freezes while most of the sea stays open. When the river
-      here freezes and thaws follows from that temperature. <b>Published:</b> 70 to 80 % less rain and snow for at least six years.
+      nearly six years, and land that freezes while most of the sea stays open. <b>By rules of thumb:</b> when the river
+      freezes and thaws, how thick its ice grows and how deep the snow lies, added up day by day from those temperatures and from the runs' own rain and snow.
       <b>Soot:</b> all of it spread evenly over the planet would be about 29 grams on each square metre; where it really fell is not known.</p>
-    <p class="chx-fine"><b>Drawn:</b> how deep and how patchy the snow lies, how the leaves brown and fall, the lamp, and the ferns. The fossils say
+    <p class="chx-fine"><b>Drawn:</b> how patchy the snow is, how the leaves brown and fall, the lamp, the ferns, and the colour of the sky under each haze. The fossils say
       that in many places ferns came first, and that more than half of the plant species of the best-studied places did not come back; they do not say which year, or how thickly, at any one spot.
-      <b>Left out:</b> the seasons and the time of day. It is always noon here, with the Sun as high as in spring and autumn, and temperatures are means over a year. In the dark that
-      leaves little out: in the run the first July at Tanis's latitude averages &minus;4 &deg;C, where it used to be 25. Nor can the page say whether the river still ran with so little rain.</p>
+      <b>Left out:</b> the time of day, and the weather from day to day. It is always noon, under the Sun of that date, and a month is its average. The runs begin in January and the impact came in spring
+      (about 20 April here; the fossils do not give the day), so each month is read from the two times the run passed that month. Nor can the page say whether the river still ran with so little rain.
+      In truth there was soot, sulfur and dust in the sky together: each run holds only one of them.</p>
     </details>
     <details class="chx-more chx-near"><summary>What is invented, and what is left out</summary>
     <p class="chx-fine"><b>What is invented:</b> the landscape. A river plain with trees of the redwood family and broad-leaved trees, a Gulf
@@ -966,16 +984,23 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
   <section class="chx-panel chx-span">
     <div class="chx-step">Step 4 · the sky</div>
     <h2>The dark years
-      <small>For more than a year and a half it was too dark for plants to grow, and half the light took nearly six years to come back. The land froze; the sea cooled less and later. Ten years on it was nearly as warm as before.</small></h2>
+      <small id="chx-climate-sub">For more than a year and a half it was too dark for plants to grow, and half the light took nearly six years to come back. The land froze; the sea cooled less and later. Ten years on it was nearly as warm as before.</small></h2>
     <div class="chx-chart" id="chx-climate"></div>
     <div class="chx-legend" id="chx-climate-legend"></div>
+    <h3 class="chx-h3">Three winters, month by month at Tanis
+      <small>What hid the Sun? The same model was given one thing at a time: the soot, the sulfur, the dust. Press one and the whole page is told by it, the ground view too. Grey is the year as it used to be; blue is frost.</small></h3>
+    <div class="chx-wins" id="chx-winters"></div>
+    <p class="chx-body" id="chx-winter-about"></p>
+    <details class="chx-more"><summary>The same as a table: every July and January</summary>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-winters-table"><thead><tr><th rowspan="2">Year</th><th colspan="3">July at Tanis</th><th colspan="3">January at Tanis</th></tr><tr><th class="num">Soot</th><th class="num">Sulfur</th><th class="num">Dust</th><th class="num">Soot</th><th class="num">Sulfur</th><th class="num">Dust</th></tr></thead><tbody></tbody></table></div>
+    </details>
     <details class="chx-more"><summary>How far to trust it: the same numbers from elsewhere</summary>
     <div class="chx-tablewrap"><table class="chx-t" id="chx-climate-check"><thead><tr><th>What</th><th>The run this page uses</th><th>Elsewhere</th></tr></thead><tbody></tbody></table></div>
     </details>
     <details class="chx-more"><summary>What this rests on</summary>
-    <p class="chx-fine">The page uses one published climate simulation, from its own output: the soot run of
-      <a href="https://doi.org/10.1594/PANGAEA.909529" target="_blank" rel="noopener">Tabor et al. 2019</a> (CC BY 4.0), twenty years in monthly
-      steps on the geography of the time. The thin lines are the seven other runs gathered in one figure of
+    <p class="chx-fine">The page uses published climate simulations, from their own output: the soot, sulfur and dust runs of
+      <a href="https://doi.org/10.1594/PANGAEA.909529" target="_blank" rel="noopener">Tabor et al. 2019</a> (CC BY 4.0), twenty years each in monthly
+      steps on the geography of the time. The story and the film are told by the soot. The thin lines are the seven other runs gathered in one figure of
       <a href="https://doi.org/10.1038/s43017-022-00283-y" target="_blank" rel="noopener">Morgan et al. 2022</a> (Tabor et al. 2020, Senel et al. 2021,
       Brugger et al. 2021), one number a year.</p>
     <p class="chx-fine" id="chx-climate-note"></p>
@@ -1110,8 +1135,8 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <a href="deep-time-earth.html?age=66.04&amp;at=21.3333,-89.5" style="color:#8fbaff">See the planet at 66 million years ago →</a></p>
     </details>
     <details class="chx-more"><summary>Climate</summary>
-    <p class="chx-body">The dark, the cold and the way back are one published simulation (Step 4), used as it is, not a prediction of this
-      page. It assumes one amount of soot, 15,000 million tonnes, which other evidence puts lower. Until December 2026 the page had a box of
+    <p class="chx-body">The dark, the cold and the way back are published simulations (Step 4), used as they are, not a prediction of this
+      page: one model, given soot, sulfur or dust, one at a time. The story is told by the soot, 15,000 million tonnes of it, which other evidence puts lower. Until December 2026 the page had a box of
       ocean of its own: it matched the depth of the cold, but was still 13 °C cold after ten years, where that run is within 2.</p>
     </details>
     <details class="chx-more"><summary>Still missing</summary>
