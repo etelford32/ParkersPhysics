@@ -10,7 +10,7 @@ import { firstSentences } from '../js/ev-menu.js';
 let n = 0; const test = (name, f) => { f(); n++; console.log('  ✓', name); };
 const html = readFileSync(new URL('../earth.html', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
 const markup = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');
-const panel = markup.slice(markup.indexOf('<div id="layer-panel"'), markup.indexOf('<div id="info-panel"'));
+const panel = markup.slice(markup.indexOf('<div id="layer-panel"'), markup.indexOf('<div id="loc-panel"'));
 const boxes = [...markup.matchAll(/<input type="checkbox" id="(lyr-[a-z0-9-]+)"( checked)?/g)];
 const dupes = (a) => a.filter((x, i) => a.indexOf(x) !== i);
 
@@ -36,6 +36,22 @@ test('each switch stands in the part of the markup the model says', () => {
     }
     assert.equal(panel.match(/class="lyr-rd"/g).length, 9, 'the nine pointer readouts');
     assert.equal(panel.match(/data-l="lyr-/g).length, 74, 'one row each (the aurora contours sit in their own line)');
+});
+
+test('every tab has its pane inside the scrolling body, and the phone toolbar has the same five', () => {
+    const tabs = [...panel.matchAll(/role="tab" id="evm-tab-(\w+)" data-tab="(\w+)" aria-controls="evm-pane-(\w+)"/g)].map((m) => { assert.ok(m[1] === m[2] && m[2] === m[3], m[0]); return m[1]; });
+    assert.deepEqual(tabs, ['forecast', 'map', 'storms', 'space', 'data']);
+    const bar = markup.slice(markup.indexOf('<div id="mobile-toolbar"'));
+    assert.deepEqual([...bar.slice(0, bar.indexOf('</div>')).matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), tabs);
+    // Each pane is a direct child of the menu's body: one that lands outside it does not scroll and hides the tabs.
+    let d = 0, bodyAt = -1; const at = {};
+    for (const m of panel.matchAll(/<div\b([^>]*)>|<\/div>/g)) {
+        if (m[0] === '</div>') { d--; continue; }
+        d++; if (bodyAt < 0 && /class="panel-body"/.test(m[1])) bodyAt = d;
+        const id = m[1].match(/id="evm-pane-(\w+)"/)?.[1]; if (id) at[id] = d - bodyAt;
+    }
+    assert.deepEqual(at, Object.fromEntries(tabs.map((t) => [t, 1])));
+    for (const id of ['info-panel', 'wx-panel', 'ip-g-badge', 'wx-status-dot', 'ip-rotate']) assert.equal(markup.split(`id="${id}"`).length, 2, id);
 });
 
 test('a fill with a colour key points at a key the page really paints', () => {

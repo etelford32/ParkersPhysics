@@ -326,7 +326,7 @@ test.describe('EarthView rain shafts', () => {
         const high  = await measure(6.0, true);
         for (const [k, v] of Object.entries({ low, ctrl, high })) console.log(k, JSON.stringify(v));
 
-        const tol = 3;
+        const tol = 4;   // rows of ~25 m; at 3 it passed by 0.1 of a row, and a stage 50 px shorter moved it 0.3
         const inBand = (row, band) => row >= Math.min(...band) - tol && row <= Math.max(...band) + tol;
         expect(low.base, 'the kernel lowers the base under the 2 km top').toBeLessThan(low.lcl - 2);
         expect(low.maxAlpha, 'the observed low cloud is drawn').toBeGreaterThan(0.5);

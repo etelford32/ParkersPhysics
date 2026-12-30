@@ -1,19 +1,19 @@
 /**
  * earth-start-view.spec.js — how EarthView opens (owner layout, 2026-12-27).
  *
- * Folded panels in a column at the left, EarthView's one menu at its head,
- * transparent cells; the timeline folded to a clock at the upper
- * right; a planet with only cloud, air and lights on it.
+ * One menu, folded to a line at the left, transparent; the timeline folded to
+ * a clock at the upper right; a planet with only cloud, air and lights on it,
+ * the day–night line across it, and nothing of the stage below the fold.
  *
- * Controls: a page seeded with the OLD layout's saved positions must open the
- * same way; opening every panel at once must not push any off the stage; a
- * dragged panel must not jump by the height of the page's header (it did:
+ * Controls: a page seeded with an OLD layout's saved positions must open the
+ * same way; the open menu must stay on the stage on every tab; the
+ * dragged menu must not jump by the height of the page's header (it did:
  * the stored spot was in viewport pixels and written as #app pixels).
  * Chrome geometry only — no live network needed.
  */
 import { test, expect } from '@playwright/test';
 
-const COLUMN = ['layer-panel', 'storm-watch-panel', 'info-panel', 'wx-panel'];
+const COLUMN = ['layer-panel'], TABS = ['forecast', 'map', 'storms', 'space', 'data'];
 const face = (id) => `#${id}`;
 
 async function open(page, vp = { width: 1440, height: 900 }) {
@@ -21,7 +21,7 @@ async function open(page, vp = { width: 1440, height: 900 }) {
     await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__evDock && window.__evMenu && document.querySelector('#ev-verdict-card')
         && document.getElementById('storm-watch-panel'), null, { timeout: 90_000 });
-    await expect.poll(() => page.locator('.ev-docked').count(), { timeout: 60_000 }).toBeGreaterThanOrEqual(4);
+    await expect.poll(() => page.locator('.ev-docked').count(), { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
 }
 const rects = (page) => page.evaluate((sel) => sel.map((s) => {
     const r = document.querySelector(s).getBoundingClientRect();
@@ -43,16 +43,19 @@ test('opens folded: one menu at the head of the left column, a clock at the uppe
     expectStacked(R, app);
     for (const r of R) expect(r.h, `${r.s} is folded`).toBeLessThan(60);
     // One menu, one line: its name and the verdict.
-    await expect(page.locator('#layer-panel h3')).toHaveText('EarthView');
+    await expect(page.locator('#layer-panel > .panel-header h3')).toHaveText('EarthView');
     await expect(page.locator('#layer-panel .evm-status')).not.toHaveText('Live', { timeout: 60_000 });
-    expect(await page.locator('#layer-panel .panel-body').evaluate((e) => e.offsetHeight)).toBeLessThan(2);
+    expect(await page.locator('#layer-panel > .panel-body').evaluate((e) => e.offsetHeight)).toBeLessThan(2);
 
     // Transparent cells.
-    const alpha = await page.evaluate(() => ['layer-panel', 'info-panel', 'wx-panel'].map((id) => {
+    const alpha = await page.evaluate(() => ['layer-panel', 'time-controls'].map((id) => {
         const m = getComputedStyle(document.getElementById(id)).backgroundColor.match(/[\d.]+/g).map(Number);
         return m.length < 4 ? 1 : m[3];
     }));
-    for (const a of alpha) expect(a).toBeLessThanOrEqual(0.5);
+    for (const a of alpha) expect(a).toBeLessThanOrEqual(0.05);
+    // The whole stage is on the first screen (32 px of it used to lie under the fold).
+    expect(app.b).toBeLessThanOrEqual(900);
+    expect(app.b).toBeGreaterThan(890);
 
     // The timeline: date and time, nothing else.
     const bar = await page.locator('#time-controls').boundingBox();
@@ -70,7 +73,7 @@ test('opens folded: one menu at the head of the left column, a clock at the uppe
         'lyr-wind': false, 'lyr-isobars': false, 'lyr-cities': false, 'lyr-obs-sst': false, 'lyr-weather': false });
 });
 
-test('everything open at once still fits, and the two looks switch the layers', async ({ page }) => {
+test('every tab fits the stage beside the open timeline, and the two looks switch the layers', async ({ page }) => {
     await open(page);
     const app = await stage(page);
     await page.locator('[data-minimize-btn="layer-panel"]').click();
@@ -88,9 +91,12 @@ test('everything open at once still fits, and the two looks switch the layers', 
 
     await page.locator('#tc-toggle').click();
     await expect(page.locator('#tc-toggle')).toHaveAttribute('aria-expanded', 'true');
-    await page.locator('[data-minimize-btn="info-panel"]').click();
-    await page.locator('[data-minimize-btn="wx-panel"]').click();
-    await expect.poll(async () => { try { expectStacked(await rects(page), app); return 'fits'; } catch (e) { return e.message.split('\n')[0]; } }, { timeout: 30_000 }).toBe('fits');
+    for (const t of TABS) {
+        await page.locator(`#evm-tab-${t}`).click();
+        await expect(page.locator(`#evm-pane-${t}`)).toBeVisible();
+        await expect.poll(async () => { try { expectStacked(await rects(page), app); return 'fits'; } catch (e) { return e.message.split('\n')[0]; } }, { timeout: 30_000, message: t }).toBe('fits');
+        await expect(page.locator('#evm-tabs'), `the tabs stay in reach on ${t}`).toBeInViewport();
+    }
     // The open timeline stays clear of the column.
     const bar = await page.locator('#time-controls').boundingBox();
     for (const r of await rects(page)) expect(bar.x >= r.r || bar.y >= r.b || r.y >= bar.y + bar.height, r.s).toBe(true);
@@ -107,7 +113,7 @@ test('a layout saved before 2026-12-27 opens the new way; a panel dragged now la
     const app = await stage(page);
     expectStacked(await rects(page), app);
 
-    const head = await page.locator('#layer-panel .panel-header h3').boundingBox();
+    const head = await page.locator('#layer-panel > .panel-header h3').boundingBox();
     const before = await page.locator('#layer-panel').boundingBox();
     await page.mouse.move(head.x + 10, head.y + 8);
     await page.mouse.down();
@@ -118,6 +124,20 @@ test('a layout saved before 2026-12-27 opens the new way; a panel dragged now la
         const b = await page.locator('#layer-panel').boundingBox();
         return Math.hypot(b.x - before.x - 400, b.y - before.y - 150);
     }, { timeout: 20_000 }).toBeLessThan(6);
-    // The column closes up behind it.
-    await expect.poll(async () => (await rects(page))[1].y - app.y, { timeout: 20_000 }).toBeLessThan(60);
+});
+
+test('opens with the day–night line across the planet, from the reader\'s side', async ({ browser }) => {
+    test.slow();
+    // The point under the camera against the point under the Sun, on the page itself.
+    for (const [tz, lon] of [['America/Denver', -105], ['Asia/Tokyo', 135]]) {
+        const page = await (await browser.newContext({ timezoneId: tz, viewport: { width: 1280, height: 800 } })).newPage();
+        await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => window.__evOpening, null, { timeout: 90_000 });
+        const g = { o: await page.evaluate(() => window.__evOpening) };
+        const d = (a, b) => Math.abs(((a - b + 540) % 360 + 360) % 360 - 180);
+        expect(d(g.o.lon, g.o.sunLon), tz).toBeCloseTo(64, 3);
+        const other = 2 * g.o.sunLon - g.o.lon;
+        expect(d(g.o.lon, lon), `${tz}: the nearer side`).toBeLessThanOrEqual(d(other, lon) + 1e-9);
+        await page.context().close();
+    }
 });

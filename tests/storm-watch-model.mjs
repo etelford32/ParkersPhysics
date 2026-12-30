@@ -110,7 +110,7 @@ for (const file of ['js/storm-watch-panel.js', 'js/storm-watch-page.js']) {
 }
 {
     const panel = readFileSync(new URL('../js/storm-watch-panel.js', import.meta.url), 'utf8');
-    ok(/html\.theme-light #\$\{PANEL_ID\} \.sw-name/.test(panel),
+    ok(/html\.theme-light:not\(\.evm-dark\) #\$\{PANEL_ID\} \.sw-name/.test(panel),
         'the modal carries a light-theme colour for the storm name (it was unreadable on white)');
     ok(!/style="font-size:9\.5px;color:#aab;"/.test(panel), 'no inline dark-only colour on the card line');
     ok(/href="storm-watch\.html"/.test(panel), 'the modal links to the full page');

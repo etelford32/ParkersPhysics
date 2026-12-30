@@ -143,7 +143,7 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
-    { id: 'sagittarius-measured', date: '2026-12-30', pr: null,
+    { id: 'sagittarius-measured', date: '2026-12-30', pr: 1144,
       title: 'Sagittarius A*: watch gas fall into a black hole', kind: 'improvement',
       section: 'deep-space', icon: 'black-hole-core',
       summary: 'The page now opens on the black hole itself, in a 3D simulation of our own. Magnetised gas falls in, magnetic field piles up on the hole and bursts out again, and the spin drives power out along the axis. Throw things in yourself, then zoom out to the stars round it.',
@@ -161,6 +161,18 @@ export const DEV_LOG = [
           'Nobody watches the hole all the time, so the gas and the flares are simulations, and are labelled as such.',
       ],
       links: [{ href: 'sagittarius.html' }, { href: 'galactic-map.html?focus=s2', label: 'S2 on the Galaxy Map' }] },
+    { id: 'earthview-frame', date: '2026-12-30', pr: 1143,
+      title: 'EarthView: one menu, readable over any cloud, planet first on phones', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Storm Watch, Space Weather and Weather Analysis are now tabs of EarthView’s one menu. The page opens with the day–night line across the planet, and on a phone the planet fills the screen.',
+      highlights: [
+          'Five tabs: Forecast, Map, Storms, Space and Data. A dot marks Storms or Space while something is going on there.',
+          'The menu, the clock and the camera dial stay see-through but darken bright cloud behind them, so every label can be read. We check that over a pure white globe.',
+          'The opening view shows day and night together, from whichever side is nearer to you.',
+          'On a phone the bottom bar opens the same five tabs, and the planet stays in sight above them.',
+          'Fixed: two buttons on the privacy notice were white on white in EarthView’s light theme.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'chicxulub-three-winters', date: '2026-12-30', pr: 1142,
       title: 'Chicxulub: the dark years month by month, in three winters', kind: 'layer',
       section: 'earth-orbit', icon: 'volcano',
@@ -171,7 +183,7 @@ export const DEV_LOG = [
           'Stop the clock and the planet shows that month: snow far to the south in January, less in July. How deep the snow lies is a rule of thumb, and the landscape is invented; the page says which is which.',
       ],
       links: [{ href: 'chicxulub.html?stand=tanis&then=years', label: 'Stand there in the years after' }, { href: 'chicxulub.html' }] },
-    { id: 'earthview-real-planet', date: '2026-12-30', pr: null,
+    { id: 'earthview-real-planet', date: '2026-12-30', pr: 1141,
       title: 'EarthView: the clouds, sea, night and weather a satellite would see', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',
       summary: 'EarthView now draws the low cloud it had been missing, in true greys, with a clean blue horizon, real stars, moonlit nights and a sharper ground when you zoom in. The weather layers are redrawn on top.',

@@ -142,15 +142,15 @@ function injectStyle() {
         }
         #${SECTION_ID} .swx-head {
             display: flex; align-items: baseline; gap: 6px;
-            font-size: 10.5px; letter-spacing: .06em; color: #9fb0d8;
+            font-size: 10.5px; letter-spacing: .06em; color: var(--c-text-secondary, #b9c6e6);
             text-transform: uppercase; margin-bottom: 3px;
         }
         #${SECTION_ID} .swx-head .swx-sub { text-transform: none; letter-spacing: 0;
-            color: #667; font-size: 9px; }
+            color: var(--c-text-muted, #9aa9bd); font-size: 9px; }
         #${SECTION_ID} .swx-row {
             display: flex; align-items: center; gap: 5px;
             padding: 2px 3px; border-radius: 5px; cursor: pointer;
-            font-size: 10.5px; line-height: 1.35; color: #cdd6ee;
+            font-size: 10.5px; line-height: 1.35; color: var(--c-text-primary, #dbe3f5);
         }
         #${SECTION_ID} .swx-row:hover { background: rgba(90,120,200,.14); }
         #${SECTION_ID} .swx-icon { flex: 0 0 14px; text-align: center; font-size: 11px; }
@@ -165,9 +165,9 @@ function injectStyle() {
         #${SECTION_ID} .swx-sev1 { background: #3a5f8a; color: #cfe4ff; }
         #${SECTION_ID} .swx-sev2 { background: #8a6d2a; color: #ffe9b8; }
         #${SECTION_ID} .swx-sev3 { background: #a03040; color: #ffd7dd; }
-        #${SECTION_ID} .swx-sub-line { font-size: 8.5px; color: #778; margin: -2px 0 1px 22px; }
-        #${SECTION_ID} .swx-empty { font-size: 10px; color: #667; padding: 2px 3px 4px; }
-        #${SECTION_ID} .swx-foot  { font-size: 8.5px; color: #556; margin-top: 3px; }
+        #${SECTION_ID} .swx-sub-line { font-size: 8.5px; color: var(--c-text-muted, #9aa9bd); margin: -2px 0 1px 22px; }
+        #${SECTION_ID} .swx-empty { font-size: 10px; color: var(--c-text-muted, #9aa9bd); padding: 2px 3px 4px; }
+        #${SECTION_ID} .swx-foot  { font-size: 8.5px; color: var(--c-text-muted, #9aa9bd); margin-top: 3px; }
     `;
     document.head.appendChild(style);
 }
