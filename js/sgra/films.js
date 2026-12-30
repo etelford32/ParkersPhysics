@@ -11,7 +11,7 @@ import { INC, SPIN_PA } from './model.js';
 import { msOfYear, yearOfMs } from './orbits.js';
 
 const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (6 * x - 15) + 10); }, T0 = Date.UTC(2026, 11, 29, 12);
-const GAS = { orbits: false, guides: false, grid: false, sky: true, tel: false, freq: 'mm', wind: true, shells: true };
+const GAS = { orbits: false, guides: false, grid: false, sky: true, tel: false, freq: 'mm', wind: true, shells: true, lens: false };
 const FAR = unit(mul(about([1, 0, 0], 0.55), about([0, 1, 0], -0.95))), lerp = (a, b, x) => a + (b - a) * x;
 export const FILMS = Object.freeze({
     /** One scene from the giant stars, through the small ones, to the ring: 190,000 times closer without a cut. */

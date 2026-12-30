@@ -15,8 +15,9 @@
  *   shells  where a small star's wind holds the hot gas off, in its true size and place
  *   hole    a point as bright as its infrared light at this moment
  *
- * DISPLAY choices: X-ray exposure follows the zoom (wind-gas.js exposure), the gas fades out at the edge
- * of the simulated box, the compressed star scale, dot
+ * DISPLAY choices: X-ray exposure follows the zoom (wind-gas.js exposure), LOCAL CONTRAST (each spot of gas
+ * is drawn brighter or fainter by how it compares with its surroundings, or the clouds drown in the glow
+ * round the hole; 0 switches it off), the gas fades out at the edge of the simulated box, the compressed star scale, dot
  * sizes, how bright the shells are drawn (nobody has seen one), dust left out.
  */
 import { BANDS, meanGas } from './wind-gas.js';
@@ -25,6 +26,8 @@ import { shell } from './starlight.js';
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const VERT = `#version 300 es
 in vec2 p; out vec2 uv; void main(){ uv = p*0.5+0.5; gl_Position = vec4(p,0.0,1.0); }`;
+/** Local contrast compares each spot with its surroundings about 1/9 of the picture's height across. */
+export const LOCAL_PARTS = 9;
 /** Gas light is kept in units of n²√(kT/keV)·pc × this. */
 export const GAIN = 1e-3;
 const GAS = `#version 300 es
@@ -50,8 +53,10 @@ void main(){
 }`;
 /** X-ray light → colour: brightness as a power of the light (uCurve, by zoom), hue by the three bands (about 3 keV gas comes out white). */
 const COMPOSE = `#version 300 es
-precision highp float; in vec2 uv; out vec4 o; uniform sampler2D uGasT, uTop; uniform float uGasW, uTopW, uCurve, uBack, uBright;
-void main(){ vec3 g = texture(uGasT,uv).rgb*vec3(1.0,1.5,2.4), t = texture(uTop,uv).rgb; float m = max(max(g.r,g.g),g.b); vec3 c = m > 0.0 ? g/m : vec3(0.0); float b = pow(m/uBright, uCurve);
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D uGasT, uTop; uniform float uGasW, uTopW, uCurve, uBack, uBright, uLocal, uLod;
+const vec3 W = vec3(1.0,1.5,2.4); float top3(vec3 v){ return max(max(v.r,v.g),v.b); }
+float broad(){ vec2 d = exp2(uLod)/vec2(textureSize(uGasT,0)); float s = 0.0; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) s += top3(textureLod(uGasT, clamp(uv+vec2(i,j)*d, 0.0, 1.0), uLod).rgb*W)*(i == 0 ? 2.0 : 1.0)*(j == 0 ? 2.0 : 1.0); return s/16.0; }
+void main(){ vec3 g = texture(uGasT,uv).rgb*W, t = texture(uTop,uv).rgb; float m = top3(g); vec3 c = m > 0.0 ? g/m : vec3(0.0); float b = pow(m/uBright, uCurve); if (uLocal > 0.0 && m > 0.0) { float w = max(broad(),1e-12), x = m/w; x = x < 1.0 ? x : 1.0+0.75*(1.0-exp((1.0-x)/1.5)); b = pow(w/uBright, uCurve*0.75)*pow(x, uCurve+uLocal)*0.86; } // bright spots level off, or the middle burns out
     c = c.r*vec3(1.0,0.36,0.16)+c.g*vec3(0.62,0.52,0.60)+c.b*vec3(0.20,0.44,1.0); c /= max(max(max(c.r,c.g),c.b),1e-6); vec3 v = c*b*uGasW+t*uTopW; float p = max(max(v.r,v.g),v.b); v *= p > 0.6 ? (0.6+0.4*(1.0-exp(-(p-0.6)/0.4)))/p : 1.0; v = mix(v, vec3(max(max(v.r,v.g),v.b)), smoothstep(1.0,6.0,p)*0.75);
     o = vec4(uBack*vec3(0.0196,0.0235,0.0471)*(1.0-min(1.0,p))+v+(fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715))))-0.5)/255.0, 1.0); }`;
 const DOT_V = `#version 300 es
@@ -99,12 +104,12 @@ export function createCosmos(gl, { soft, floats }) {
     function draw(v, w, h) {
         gl.disable(gl.BLEND); const s = v.best ? 0.5 : soft ? 0.34 : v.fine || 0.45, gw = Math.max(1, Math.round(w * s)), gh = Math.max(1, Math.round(h * s)), G = target('gas', gw, gh), have = v.gasW > 0 && v.gas && gasAt(v.gas, v.wIn, v.wOut);
         if (have) {
-            const k = [...v.half, v.u, ...v.axes.flat(), v.year, gw, v.best].map((x) => (typeof x === 'number' ? x.toPrecision(7) : x)).join(); if (G.key !== k) { G.key = k; gasUniforms(v, 2 * v.half[1] / gh, v.best ? 0.7 : soft ? 1.5 : 1); gl.bindFramebuffer(gl.FRAMEBUFFER, G.f); gl.viewport(0, 0, gw, gh); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+            const k = [...v.half, v.u, ...v.axes.flat(), v.year, gw, v.best].map((x) => (typeof x === 'number' ? x.toPrecision(7) : x)).join(); if (G.key !== k) { G.key = k; gasUniforms(v, 2 * v.half[1] / gh, v.best ? 0.7 : soft ? 1.5 : 1); gl.bindFramebuffer(gl.FRAMEBUFFER, G.f); gl.viewport(0, 0, gw, gh); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.generateMipmap(gl.TEXTURE_2D); }
         }
         const S = target('top', w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, S.f); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
         if (v.shells?.length) { const d = new Float32Array(v.shells.length * 10); v.shells.forEach((q, i) => d.set([...q.pos, ...q.dir, ...q.rgb, q.r0], 10 * i)); gl.useProgram(P.shell.p); gl.bindVertexArray(shells); gl.bindBuffer(gl.ARRAY_BUFFER, shellBuf); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shape); gl.uniform1i(P.shell.u.uShape, 0); gl.uniform2f(P.shell.u.uHalf, ...v.half); gl.uniform1f(P.shell.u.uU, v.u); gl.drawArraysInstanced(gl.TRIANGLES, 0, NU * NV * 6, v.shells.length); }
         if (v.dots?.length) { const d = new Float32Array(v.dots.length * 8); v.dots.forEach((q, i) => { const a = q.a; d.set([q.x, q.y, v.px * 1.25 * (4 + 9 * a), 0, ...q.rgb, a], 8 * i); }); gl.useProgram(P.dot.p); gl.bindVertexArray(dots); gl.bindBuffer(gl.ARRAY_BUFFER, dotBuf); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); gl.uniform2f(P.dot.u.uView, w, h); gl.uniform1f(P.dot.u.uDot, v.px); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, v.dots.length); }
-        gl.disable(gl.BLEND); gl.useProgram(P.mix.p); gl.bindVertexArray(full); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.t); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.t); gl.uniform1i(P.mix.u.uGasT, 0); gl.uniform1i(P.mix.u.uTop, 1); gl.uniform1f(P.mix.u.uGasW, have ? v.gasW : 0); gl.uniform1f(P.mix.u.uTopW, v.topW); gl.uniform1f(P.mix.u.uCurve, v.curve); gl.uniform1f(P.mix.u.uBright, v.bright); gl.uniform1f(P.mix.u.uBack, v.behind ? 0 : 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.disable(gl.BLEND); gl.useProgram(P.mix.p); gl.bindVertexArray(full); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.t); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.t); gl.uniform1i(P.mix.u.uGasT, 0); gl.uniform1i(P.mix.u.uTop, 1); gl.uniform1f(P.mix.u.uGasW, have ? v.gasW : 0); gl.uniform1f(P.mix.u.uTopW, v.topW); gl.uniform1f(P.mix.u.uCurve, v.curve); gl.uniform1f(P.mix.u.uBright, v.bright); gl.uniform1f(P.mix.u.uLocal, v.local || 0); gl.uniform1f(P.mix.u.uLod, Math.log2(Math.max(2, gh / LOCAL_PARTS))); gl.uniform1f(P.mix.u.uBack, v.behind ? 0 : 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindVertexArray(null); return !!have;
     }
     /** For tests: gas light the shader adds up behind points (x, y pc in the plane through the hole): [red, green, blue] each. */

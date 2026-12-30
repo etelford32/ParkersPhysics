@@ -3,7 +3,8 @@
  * and ask it four questions. Numbers come from hole-data.js (the run), flow.js and orbit-lab.js;
  * this file computes no physics.
  */
-import { unpack, frameAt, motion, flowAt, denseAt, bursts, curveAt, radiusOf, level } from './hole-data.js';
+import { frameAt, motion, flowAt, denseAt, curveAt, radiusOf, level } from './hole-data.js';
+import { loadIndex, openRun as open, feed as feedRun, onFrames } from './hole-runs.js';
 import { createSeen, createCut } from './hole-view.js';
 import { createFrameGovernor } from '../frame-governor.js';
 import { makeTracer, isco, horizon, orbitMinutes, TG_S, RG_CM } from './flow.js';
@@ -11,23 +12,16 @@ import { C as INK } from './charts.js';
 import { mountOrbitLab } from './orbit-panel.js';
 
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), still = matchMedia('(prefers-reduced-motion: reduce)').matches, D = Math.PI / 180;
-export const AU_PER_RG = RG_CM / 1.495978707e13, BASE = new URL('../../data/sgra/hole/', import.meta.url);
+export const AU_PER_RG = RG_CM / 1.495978707e13;
 const H = { name: 'fast', t: 0, rate: 180, playing: !still, top: false, guides: true, inc: 52, az: 0, span: 24, cut: 30, fly: null, dirty: true, wait: false };
 let INDEX = null, seen = null, cut = null, gov = null, last = 0, drew = 0, visible = true;
 /** Sharpness of the bent-light picture, stepped by the shared frame governor. */
 const SHARP = [0.4, 0.55, 0.7, 0.85, 1];
-const runs = new Map();
 
 // ── the runs ─────────────────────────────────────────────────────────
-async function gunzip(res) { const b = new Uint8Array(await res.arrayBuffer()); if (b[0] !== 0x1f || b[1] !== 0x8b) return b; return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
-function openRun(name) {
-    if (runs.has(name)) return runs.get(name); const m = INDEX.runs[name], fr = new Array(m.frames), asked = new Map(); const run = { ...m, name, v: Float64Array.from(m.v), turn: Float64Array.from(m.turn), get: (k) => fr[k], bursts: bursts(m.curve.field), loaded: 0, failed: false,
-        want(k) { const n = Math.floor(k / m.piece); if (!asked.has(n)) asked.set(n, fetch(new URL(m.files[n], BASE)).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return gunzip(r); }).then((raw) => { unpack(raw, m.spec).forEach((f, i) => { fr[n * m.piece + i] = f; run.loaded++; }); H.dirty = true; }).catch(() => { run.failed = true; asked.delete(n); })); return asked.get(n); } };
-    runs.set(name, run); return run;
-}
-const run = () => runs.get(H.name);
+const runs = new Map(), openRun = (name) => { const r = open(INDEX, name); runs.set(name, r); return r; }, run = () => runs.get(H.name); onFrames.add(() => { H.dirty = true; });
 /** Keep the piece being played and the next two on their way. */
-function feed() { const r = run(); if (!r) return; const k = frameAt(r, H.t).k; for (let n = 0; n < 3; n++) r.want((k + n * r.piece) % r.frames); }
+function feed() { const r = run(); if (r) feedRun(r, frameAt(r, H.t).k); }
 
 // ── the camera of the first picture ──────────────────────────────────
 function axes() { const i = Math.min(178, Math.max(2, H.inc)) * D, a = H.az * D, T = [Math.sin(i) * Math.cos(a), Math.sin(i) * Math.sin(a), Math.cos(i)], R = [-Math.sin(a), Math.cos(a), 0]; return [R, [T[1] * R[2] - T[2] * R[1], T[2] * R[0] - T[0] * R[2], T[0] * R[1] - T[1] * R[0]], T]; }
@@ -165,7 +159,7 @@ export async function start() {
     mountOrbitLab($('ol-panel')); wire(); paint();
     try { seen = createSeen($('bh-seen-gl'), { detail: q.get('detail') }); cut = createCut($('bh-cut-gl')); } catch (e) { $('bh-load').textContent = `The simulation could not be drawn (${e.message}).`; }
     if (!seen) $('bh-load').textContent = 'This browser has no WebGL2, so the simulation cannot be drawn. The experiments below still work.'; else gov = createFrameGovernor(SHARP.slice(1).map((x, k) => ({ id: `${x}`, on: seen.soft ? false : k < 2, maxFails: 2 })));
-    try { const r = await fetch(new URL('index.json', BASE)); if (!r.ok) throw new Error(`HTTP ${r.status}`); INDEX = await r.json(); } catch (e) { $('bh-load').textContent = `The simulation’s files did not load (${e.message}). Reload to try again.`; return; }
+    try { INDEX = await loadIndex(); } catch (e) { $('bh-load').textContent = `The simulation’s files did not load (${e.message}). Reload to try again.`; return; }
     document.querySelectorAll('[data-bh-run]').forEach((b) => { b.hidden = !INDEX.runs[b.dataset.bhRun]; }); const n = q.get('run'); await useRun(INDEX.runs[n] ? n : 'fast'); if (q.has('m')) seek(+q.get('m')); requestAnimationFrame(loop);
 }
 start();

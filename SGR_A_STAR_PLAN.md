@@ -230,3 +230,22 @@ What came out by itself: field piles up on the hole for the first 1,300 (7.6 hou
 **Throw something in.** `orbit-lab.js` integrates exact paths in the plane of the spin. Checked: fall time against the closed form, circular rates with and against the spin, the light ring, light bending against Einstein's series to third order, and the fading of a falling clock (e-fold 85 s without spin, 167 s at 0.94).
 
 **Open.** Finer grid (this one is 96 × 48 × 48). Electron heating and infrared flares from the bursts themselves. Joining the star winds to the ring's edge. Polarisation. How it looks and runs on a real GPU has not been seen.
+
+## 11. Stars and plasma in one picture (2026-12-30)
+
+The owner: "so you cant see the s stars and the plasma clouds together at all?" They could, but it was easy to miss: the shared view sat below the first screen, its gas was a faint haze, and the plasma at the hole was not in it at all. The sizes are why. The ring is 0.4 AU wide, S2 never comes nearer than 120 AU, and the star view is 12,000 AU tall, so the ring there is a fortieth of a dot.
+
+**The lens** (`js/sgra/magnifier.js`). A round inset beside the hole with lead-in lines to it. It shows the simulation of §10 from exactly the side the stars are seen from, and prints how much it enlarges: 5,200 times in the star view, 79,000 among the giant stars. The rest of the picture stays at true scale. It is beside the hole and not over it, because a lens that size over the hole would cover S2's whole orbit. It has its own pace, 3 minutes each second, printed under it: S2 takes 16 years to go round and this plasma minutes to hours.
+
+| Checked in the browser | |
+|---|---|
+| Light at 260 places found on the lens with the printed number, against the calculation (rank correlation) | 0.993 |
+| The same with a number 20 % too big / too small, or the picture turned over | 0.83 / 0.79 / 0.73 |
+| Roll the stars half round: does the plasma roll with them? | 1.000 |
+| The same without rolling it back, or against the view from Earth | 0.44 / 0.36 |
+
+**The gas among the stars** is now drawn with local contrast: each patch by how it compares with the gas around it, over about a ninth of the picture. The streams, gaps and shock fronts were in the simulation all along. This is display only; what the shader adds up is unchanged and still held to the kernel.
+
+**First test that was wrong:** the edge of the dark patch was expected at 25 μas, the edge of the shadow. It is at 18 at that moment, because gas in front of the hole covers part of the shadow when it is seen almost face-on.
+
+**Still apart:** the gas among the stars does not feed the plasma in the lens. The page says so.

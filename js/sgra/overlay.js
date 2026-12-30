@@ -29,6 +29,7 @@ export function createOverlay(stars) {
             (v.keepOut || []).forEach((b) => boxes.push(b)); cx.lineJoin = 'round';
             // comparison circles: only while they are a sensible size on screen
             if (v.guides) for (const [name, au] of COMPARE) { const r = au * UAS_AU * k; if (r < 14 || r > H * 0.47) continue; cx.setLineDash([2, 5]); cx.lineWidth = 1; cx.strokeStyle = 'rgba(160,178,220,.5)'; cx.beginPath(); cx.arc(W / 2, H / 2, r, 0, 7); cx.stroke(); cx.setLineDash([]); label(`size of ${name}`, W / 2 + r * 0.72 + 5, H / 2 + r * 0.72 + 11, '#a3b0cf'); }
+            if (v.span > 1500) label('Sgr A*', W / 2 + 14, H / 2 - 9, '#ffb884', true); // first, so that no star's name takes its place
             if (v.span > 4000 && (v.orbitsW ?? 1) > 0.004) {
                 cx.globalAlpha = v.orbitsW ?? 1;
                 paths ||= stars.map((s) => orbitPath(s, t, 200)); const at = stars.map((s) => { const q = skyAt(s, t); return { s, q, p: project(q.dRA * 1000, q.dDec * 1000, q.away * UAS_AU, v) }; }).filter((s) => s.p).sort((a, b) => a.p[2] - b.p[2]);
@@ -42,7 +43,7 @@ export function createOverlay(stars) {
             }
             // the stars whose winds feed the hole
             if (v.span > 1.6e6 && v.names) for (const { name, p } of v.feeders || []) { const x = X(p[0]), y = Y(p[1]); label(name, x + 10, y + 4, '#cfe0ff'); }
-            if (v.span > 1500) { cx.strokeStyle = '#ff9a4d'; cx.lineWidth = 1.5; const a = W / 2, b = H / 2; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { cx.beginPath(); cx.moveTo(a + i * 5, b + j * 5); cx.lineTo(a + i * 12, b + j * 12); cx.stroke(); } { const i = boxes.findIndex((q) => q[2] === 18); if (i >= 0) boxes.splice(i, 1); } label('Sgr A*', a + 14, b - 9, '#ffb884', true); }
+            if (v.span > 1500) { cx.strokeStyle = '#ff9a4d'; cx.lineWidth = 1.5; const a = W / 2, b = H / 2; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { cx.beginPath(); cx.moveTo(a + i * 5, b + j * 5); cx.lineTo(a + i * 12, b + j * 12); cx.stroke(); } }
             // the shadow's calculated edge
             if (v.edge && v.span < 1500 && v.map) { const e = v.map.edge, c = Math.cos(v.pa * D), s = Math.sin(v.pa * D); cx.setLineDash([4, 4]); cx.lineWidth = 1.2; cx.strokeStyle = 'rgba(150,215,255,.85)'; cx.beginPath(); for (let j = 0; j <= 180; j++) { const q = j / 180 * 2 * Math.PI, r = edgeAt(e.r, q), al = (e.cx + r * Math.cos(q)) * RG_MUAS, be = (e.cy + r * Math.sin(q)) * RG_MUAS, x = al * c - be * s, y = al * s + be * c; if (j) cx.lineTo(X(x), Y(y)); else cx.moveTo(X(x), Y(y)); } cx.stroke(); cx.setLineDash([]); }
             // the spin axis, when the view is turned and the grid is on
