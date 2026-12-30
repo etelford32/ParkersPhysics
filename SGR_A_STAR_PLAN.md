@@ -1,6 +1,6 @@
 # Sagittarius A*: a page constrained by data
 
-Status: **built, 2026-12-29** (all five stages of §5). What shipped, with its measured numbers, is §7. §1 describes the page it replaced; §4 is the prototype, kept as the record.
+Status: **built, 2026-12-30.** The page opens on our own simulation of the hole (§10); the fitted ring and the stars round it come second (§7–§9). §1 describes the page it replaced; §4 is the prototype, kept as the record.
 
 Goal (owner, 2026-12-29): make sagittarius.html realistic and real time, with its look constrained by real-world data.
 
@@ -190,3 +190,43 @@ The numbers near the hole barely move with the grid. The outer X-rays do: they f
 **Bugs worth remembering.** All of a wind's energy put in as speed, in a ball two cells wide, blew three times harder along the grid's diagonals than along its axes. The first time step was sized before the winds switched on and broke the run. The ball where a star's gas goes in glows in X-rays because part of the energy is still heat there; it is written out cold. So is any gas still flying straight out from its star at over three quarters of its wind's speed: it had kept some of that heat, and every star sat in a glowing ball until it was.
 
 **Open.** Magnetic fields. Joining the wind gas to the ring's model (they are separate, each with its own measurements). Winds of the ordinary young stars. How it runs on a real GPU has not been seen.
+
+## 10. The hole itself (2026-12-30)
+
+The owner: "where is the actual black hole?" and "I want to understand the dynamics of the black hole through simulation". The page had become scenery. It now opens on the hole, and the star scene comes second.
+
+**The code.** `rust-grmhd`: magnetised gas in the curved space of a spinning hole, in coordinates that pass through the horizon. The scheme is HARM's (Gammie, McKinney & Tóth 2003) with sharper reconstruction. Two things make it affordable on four cores: shells of the grid step at their own pace (3 times fewer cell updates), and thin cells at the poles act in groups. Known answers it must reproduce:
+
+| | Result |
+|---|---|
+| Steady infall (Michel) | error falls ×3.8 per doubling of the grid; with a radial field ×3.0 |
+| A ring held up by its spin and pressure | 0.9 % change in 60 GM/c³; 3 % too slow: 12 % |
+| Power from a spinning hole in a radial field (Blandford & Znajek) | 1.08 of theory; field lines turn at 0.500 of the hole's rate, theory 0.5 |
+| Field with no loose ends | 1e-14, across seams and poles |
+| Shells against one short step for all | 0.7 % after 12 GM/c³ (a quarter turn: 30 %) |
+| Gas stirred inside the hole | 0.02 % shows just outside after a step (the first version: 1.3 %) |
+| Field ripples two cells long | fade to 0.41 in three steps; a wave once round keeps all of its size |
+
+**The runs.** Each starts from the same ring of gas round the hole (inner edge at 10 GM/c², densest at 20) with a loop of field a twelfth as strong as the gas's own push, and nothing is adjusted afterwards. Time is in GM/c³ (21 s).
+
+| | Spin 0.94 | No spin | Spin 0.94, no field |
+|---|---|---|---|
+| On the page | 1280–1875 (3.5 h) | 1600–1895 | 1275–1875 |
+| Falling in, 10⁻⁹ Suns a year | 3.5 | 1.5 | 0.0001 |
+| Field through the hole's edge, gauss | 600 falling to 370 | 270 falling to 140 | 0 |
+| Magnetic power leaving the hole, against the falling mass's whole energy | **1.8 times** (0.89 of Blandford & Znajek's formula) | −0.01 | 0 |
+| Radio at 1.3 mm, same gas | 2.4 Jy (set) | 0.22 Jy | none |
+
+What came out by itself: field piles up on the hole for the first 1,300 (7.6 hours), then breaks out through the gas in two or three channels that are swept round. It happens without spin too, later (from 1,620). So breakouts need field, outgoing power needs spin, and falling in at all needs field.
+
+**Where it misses.** The radio glow changes by 27 % within three hours, ALMA's by 4 %; the EHT's own simulations are mostly too lively as well. The gaps go round in about 150 minutes at 8 GM/c², where flares are seen circling in about 60. The ring of gas is not refilled. A finer grid may change any of this: only one grid was run.
+
+**What was wrong first.** Three things, the first two in the code. (1) The electric field on the cells' edges was the plain mean of the four faces round it, so it took a share from *downstream*. Noise from inside the hole climbed out, and round a hole without spin it grew until gas was being made from nothing at the edge: 20 times more energy went in than the gas carried. The cure is the usual one, leaning toward the side the gas and the waves come from (Gardiner & Stone 2005; Londrillo & Del Zanna 2004). The spinning run had looked healthy; it was done again anyway. (2) Field patterns two or three cells long going round the hole are all but invisible to this kind of stepping, so they stayed put and grew; a sixth-order filter in φ takes them out. (3) A starting ring with a field a hundred times weaker than the gas pressure held too little magnetic flux to choke the hole: 82 in the usual units, of which 46 had arrived after 1,600 GM/c³. The runs on the page start at a twelfth of the gas pressure, about 160 to 185 arrive. The efficiency 1 − Ė/Ṁ is not spin power: gas releases that much just by falling. The page quotes the magnetic power leaving the horizon instead, measured from the frames.
+
+**Between frames.** The run is stored every 5 GM/c³ (1.8 min). Mixing neighbours draws every blob twice, and carrying them round at the speed of the gas is worse still: the gaps are shapes the gas flows round, and they turn at a seventh (3 GM/c²) to nearly half (12 GM/c²) of the pace of an orbit there. The bake measures the pattern's own rate at each radius; a left-out frame is then missed by 2.5 steps of 255 instead of 3.2 (3.8 at the gas's speed).
+
+**Checked in the browser.** The shader against the plain sum along 90 rays from three sides: 1.0–1.2 % with short steps, 2.4–3.2 % at the page's setting, 2.5–5.2 % at the one for slow machines; mirrored 44–72 %. The gas is a thin sheet beside the hole, so the steps shorten toward the middle plane; without that the miss was 7–42 %.
+
+**Throw something in.** `orbit-lab.js` integrates exact paths in the plane of the spin. Checked: fall time against the closed form, circular rates with and against the spin, the light ring, light bending against Einstein's series to third order, and the fading of a falling clock (e-fold 85 s without spin, 167 s at 0.94).
+
+**Open.** Finer grid (this one is 96 × 48 × 48). Electron heating and infrared flares from the bursts themselves. Joining the star winds to the ring's edge. Polarisation. How it looks and runs on a real GPU has not been seen.

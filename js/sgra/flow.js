@@ -80,8 +80,12 @@ export function gasFlow(a, mix) {
  */
 export const STRIDE = 6;
 const d1 = new Float64Array(6), d2 = new Float64Array(6), d3 = new Float64Array(6), d4 = new Float64Array(6), Y = new Float64Array(6), T = new Float64Array(6);
-export function makeTracer({ a, inc, mix, rmax = 60, dist = 1000, fine = 1, bend = true }) {
-    const holes = [hole([0, 0, 0], bend ? 1 : 1e-9, bend ? -a : 0)], flow = gasFlow(a, mix), i = inc * D, rh = horizon(a), rm = 1 - Math.sqrt(1 - a * a);
+/**
+ * motion(r, sin²θ, cos²θ, cosθ) → [u^t, u^r, u^φ, u^θ] in horizon-penetrating coordinates replaces the
+ * flow above with any other, such as the simulation's (hole-data.js gasMotion).
+ */
+export function makeTracer({ a, inc, mix, rmax = 60, dist = 1000, fine = 1, bend = true, motion = null }) {
+    const holes = [hole([0, 0, 0], bend ? 1 : 1e-9, bend ? -a : 0)], flow = gasFlow(a, mix ?? 1), i = inc * D, rh = horizon(a), rm = 1 - Math.sqrt(1 - a * a);
     const n = [Math.sin(i), 0, Math.cos(i)], up = [-Math.cos(i), 0, Math.sin(i)], dir = [-n[0], 0, -n[2]];
     // ∫ a/Δ dr and ∫ 2r/Δ dr from infinity, closed form: the step from the traced
     // coordinates to ones that stay finite where gas crosses the real horizon
@@ -103,8 +107,10 @@ export function makeTracer({ a, inc, mix, rmax = 60, dist = 1000, fine = 1, bend
             const q = Math.atan2(Y[1], Y[0]); ph += Math.atan2(Math.sin(q - ph), Math.cos(q - ph));
             if (r < rmax) {
                 const c2 = kz * kz, s2 = Math.max(1 - c2, 1e-6), Dl = r2 - 2 * r + a * a, kr = kp - (2 * r + L * a) / Dl;
-                const u = flow(r, s2, c2), o = m * STRIDE;
-                buf[o] = r; buf[o + 1] = kz; buf[o + 2] = Math.max(u[0] + u[2] * L + u[1] * kr, 1e-3); buf[o + 3] = h;
+                const o = m * STRIDE; let inv;
+                if (motion) { const u = motion(r, s2, c2, kz), sn = Math.sqrt(s2); inv = u[0] + u[2] * L + u[1] * (kr - (2 * r + L * a) / Dl) + u[3] * ((Y[0] * Y[3] + Y[1] * Y[4]) * kz / sn - r * sn * Y[5]); }
+                else { const u = flow(r, s2, c2); inv = u[0] + u[2] * L + u[1] * kr; }
+                buf[o] = r; buf[o + 1] = kz; buf[o + 2] = Math.max(inv, 1e-3); buf[o + 3] = h;
                 buf[o + 4] = ph + Math.atan2(a, r) + 2 * phiC(r); buf[o + 5] = t - 2 * timeC(r); m++;
             }
             const at = (o, s, w) => { for (let k = 0; k < 6; k++) T[k] = Y[k] + s * w[k]; ksRHS(T, holes, o); };

@@ -1,0 +1,17 @@
+[package]
+name = "grmhd"
+version = "0.1.0"
+edition = "2021"
+description = "Magnetised gas falling into a spinning black hole: 3D general-relativistic magnetohydrodynamics in Kerr-Schild coordinates. Offline bake for sagittarius.html (scripts/build-sgra-hole.mjs); nothing here ships to the browser."
+
+[dependencies]
+rayon = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 3

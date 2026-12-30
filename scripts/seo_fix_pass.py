@@ -91,8 +91,7 @@ DESC_OVERRIDES: dict[str, str] = {
         "and cloud-ceiling forecasts for major US ranges."
     ),
     "sagittarius.html": (
-        "See the black hole at the centre of the Milky Way at true scale: 39 stars where they are today, "
-        "from published orbits, and a gas model fitted to Event Horizon Telescope, ALMA and GRAVITY measurements."
+        "Watch gas fall into the black hole at the centre of the Milky Way in our own 3D simulation. See what its spin and magnetism do, throw things in, then zoom out to the stars that circle it."
     ),
     "jupiter-system.html": (
         "Interactive Jupiter system showing Io, Europa, Ganymede, and Callisto in "

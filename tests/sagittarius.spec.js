@@ -14,7 +14,7 @@ async function boot(page, query = 'view=ring', o = {}) {
     const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_|supabase|GL Driver/i.test(m.text())) errors.push(m.text()); });
     await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '.pp-consent-banner{display:none!important}'; document.head.append(s); }); });
     if (o.init) await page.addInitScript(o.init);
-    await page.goto(`/sagittarius.html?${query}`); await page.waitForFunction(() => window.__sgra?.S.stage === 'fine' && !window.__sgra.S.fly, null, { timeout: 90_000 }); return errors;
+    await page.goto(`/sagittarius.html?${query}`); await page.waitForFunction(() => window.__sgra?.S.stage === 'fine' && !window.__sgra.S.fly, null, { timeout: 90_000 }); await page.evaluate(() => { window.__hole.H.playing = false; document.querySelector('.sg-top').scrollIntoView(); }); return errors; // the star scene is the page's second picture
 }
 const PAUSE = Date.UTC(2026, 11, 29, 12, 0, 0);
 
@@ -75,7 +75,7 @@ test('zoom, wheel, drag in 3D at every scale, viewpoints, circling and the way h
     const errors = await boot(page, 'view=stars'); const S = (k) => page.evaluate((k) => window.__sgra.S[k], k), span = () => S('span'), off = () => page.evaluate(async () => (await import('/js/sgra/camera.js')).offEarth(window.__sgra.S.q) * 180 / Math.PI), box = await page.locator('#sg-over').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height * 0.6, chip = page.locator('#sg-chip');
     const pull = async () => { await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 90, cy + 30, { steps: 5 }); await page.mouse.up(); };
     const s0 = await span(); await page.mouse.move(cx, cy); await page.mouse.wheel(0, -200); await page.waitForTimeout(300); expect(await span()).toBe(s0); // not until it has been pressed
-    await page.evaluate(() => scrollTo(0, 0)); await pull(); await expect.poll(off).toBeGreaterThan(20); await expect(chip).toContainText('seen from the side'); await page.mouse.wheel(0, -200); await expect.poll(span).toBeLessThan(s0 * 0.9);
+    await page.evaluate(() => document.querySelector('.sg-top').scrollIntoView()); await pull(); await expect.poll(off).toBeGreaterThan(20); await expect(chip).toContainText('seen from the side'); await page.mouse.wheel(0, -200); await expect.poll(span).toBeLessThan(s0 * 0.9);
     // home, then in to the hole and turn it too
     await page.locator('[data-look="earth"]').click(); await expect.poll(off, { timeout: 20_000 }).toBe(0); await expect(page.locator('[data-look="earth"]')).toHaveAttribute('aria-pressed', 'true'); await page.locator('[data-view="ring"]').click(); await expect.poll(span, { timeout: 25_000 }).toBeLessThan(140); await expect(page.locator('[data-view="ring"]')).toHaveAttribute('aria-pressed', 'true'); await expect(chip).toContainText('not an observation');
     await pull(); await expect.poll(off).toBeGreaterThan(20); await expect(chip).toContainText('no telescope can see'); await expect.poll(() => page.evaluate(() => window.__sgra.stage.free), { timeout: 30_000 }).toBe(true);
@@ -84,8 +84,8 @@ test('zoom, wheel, drag in 3D at every scale, viewpoints, circling and the way h
     await page.locator('#sg-circle').click(); await page.locator('#sg-over').focus(); const q1 = await S('q'); await page.keyboard.press('ArrowUp'); await expect.poll(async () => (await S('q')).some((v, k) => Math.abs(v - q1[k]) > 0.02)).toBe(true); await page.keyboard.press('Home'); await expect.poll(off, { timeout: 30_000 }).toBe(0); expect(errors).toEqual([]);
 });
 
-test('films: four of them, nothing downloaded until played', async ({ page, request }) => {
-    const got = []; page.on('request', (q) => { if (/\.mp4/.test(q.url())) got.push(q.url()); }); const errors = await boot(page); await page.locator('#sg-films').scrollIntoViewIfNeeded(); await expect(page.locator('#sg-films video')).toHaveCount(4); await page.waitForTimeout(500); expect(got).toEqual([]);
+test('films: five of them, nothing downloaded until played', async ({ page, request }) => {
+    const got = []; page.on('request', (q) => { if (/\.mp4/.test(q.url())) got.push(q.url()); }); const errors = await boot(page); await page.locator('#sg-films').scrollIntoViewIfNeeded(); await expect(page.locator('#sg-films video')).toHaveCount(5); await page.waitForTimeout(500); expect(got).toEqual([]);
     for (const v of await page.locator('#sg-films video').all()) { const src = await v.locator('source').getAttribute('src'), r = await request.get(`/${src}`), b = await r.body(); expect(r.status(), src).toBe(200); expect(b.subarray(4, 8).toString()).toBe('ftyp'); expect(b.length).toBeGreaterThan(3e5); expect((await request.get(`/${await v.getAttribute('poster')}`)).status()).toBe(200); }
     await expect(page.locator('#sg-films')).toContainText('Simulated gas'); expect(errors).toEqual([]);
 });

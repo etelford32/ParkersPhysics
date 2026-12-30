@@ -36,6 +36,28 @@ export function gasUniforms({ a, mix }, m, nu, peak) {
 /** rmax: gas is followed this far out, GM/c². quality: [step as a share of r, most steps]. */
 export const MARCH = Object.freeze({ rmax: 60, high: [0.085, 220], low: [0.13, 110] });
 
+/** The sky behind, seen through the bending: needs uStars, uNStars, uHot, uCool, uDot. Also used by hole-march.js. */
+export const STAR_GLSL = `float hash(vec3 p) { p = fract(p*0.1031); p += dot(p, p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+/**
+ * Stars seen in direction d. A star is a point, so it is drawn as one dot (uDot pixels
+ * across) wherever its light lands, brighter where the bending spreads it (dx, dy: how
+ * d changes from pixel to pixel) and fainter where it squeezes the sky together.
+ */
+vec3 starlight(vec3 d, vec3 dx, vec3 dy, float pix) {
+    float A = dot(dx,dx), B = dot(dx,dy), E = dot(dy,dy), det = A*E-B*B; if (det < 1e-18 || A+E > 100.0*pix*pix) return vec3(0.0); // next to the shadow a whole sky fits in a pixel
+    float mu = min(6.0, pix*pix/sqrt(det)); vec3 c = vec3(0.0);
+#define DOT(e) exp(-0.9*(pow((E*dot(e,dx)-B*dot(e,dy))/det, 2.0)+pow((A*dot(e,dy)-B*dot(e,dx))/det, 2.0))/(wide*uDot*uDot))
+    for (int i = 0; i < 40; i++) { if (i >= uNStars) break; vec3 e = d-uStars[i].xyz; if (dot(e,e) > 64.0*uDot*uDot*(A+E)) continue; float w = abs(uStars[i].w)*mu, wide = 1.0+0.5*min(w,8.0); c += min(2.2, 0.35*min(mu,1.0)+w)*DOT(e)*(uStars[i].w < 0.0 ? uCool : uHot); }
+    vec3 m = abs(d); int ax = m.x > m.y ? (m.x > m.z ? 0 : 2) : (m.y > m.z ? 1 : 2); vec2 q = ax == 0 ? d.yz/m.x : ax == 1 ? d.xz/m.y : d.xy/m.z; float side = float(ax)+(ax == 0 ? sign(d.x) : ax == 1 ? sign(d.y) : sign(d.z))*3.0;
+    for (int o = 0; o < 2; o++) { float N = o == 0 ? 26.0 : 60.0; vec2 i = floor(q*N); vec3 id = vec3(i, side+float(o)*7.0+40.0); if (hash(id) > 0.42) continue;
+        vec2 at = (i+0.2+0.6*vec2(hash(id+3.1), hash(id+7.7)))/N; vec3 e = d-normalize(ax == 0 ? vec3(sign(d.x), at) : ax == 1 ? vec3(at.x, sign(d.y), at.y) : vec3(at, sign(d.z))); float wide = 1.0;
+        c += min(1.3, (0.12+0.8*pow(hash(id+11.3), 5.0))*mu)*DOT(e)*mix(vec3(1.0,0.80,0.62), vec3(0.86,0.91,1.0), hash(id+17.9)); }
+    return c;
+}
+/** The bend still to come between x and far away, for light already far from the hole: 2/b (1 − cos). */
+vec3 last(vec3 x, vec3 d) { vec3 b = x-d*dot(x,d); float n = max(length(b), 1e-3); return normalize(d-b/n*(2.0/n)*(1.0-dot(x,d)/length(x))); }
+`;
+
 export const MARCH_GLSL = `
 #define uM 1.0
 #define uSpin (-uS.x)
@@ -56,26 +78,7 @@ vec3 gasFlow(float r, float s2, float c2) { // flow.js gasFlow: u^t, u^r, u^φ
     float ur = -(1.0-uMixG)*sqrt(2.0*r*q0)/S, ut = sqrt((1.0+S/Dl*ur*ur)/-q);
     return vec3(ut, ur, Om*ut);
 }
-float hash(vec3 p) { p = fract(p*0.1031); p += dot(p, p.zyx+31.32); return fract((p.x+p.y)*p.z); }
-/**
- * Stars seen in direction d. A star is a point, so it is drawn as one dot (uDot pixels
- * across) wherever its light lands, brighter where the bending spreads it (dx, dy: how
- * d changes from pixel to pixel) and fainter where it squeezes the sky together.
- */
-vec3 starlight(vec3 d, vec3 dx, vec3 dy, float pix) {
-    float A = dot(dx,dx), B = dot(dx,dy), E = dot(dy,dy), det = A*E-B*B; if (det < 1e-18 || A+E > 100.0*pix*pix) return vec3(0.0); // next to the shadow a whole sky fits in a pixel
-    float mu = min(6.0, pix*pix/sqrt(det)); vec3 c = vec3(0.0);
-#define DOT(e) exp(-0.9*(pow((E*dot(e,dx)-B*dot(e,dy))/det, 2.0)+pow((A*dot(e,dy)-B*dot(e,dx))/det, 2.0))/(wide*uDot*uDot))
-    for (int i = 0; i < 40; i++) { if (i >= uNStars) break; vec3 e = d-uStars[i].xyz; if (dot(e,e) > 64.0*uDot*uDot*(A+E)) continue; float w = abs(uStars[i].w)*mu, wide = 1.0+0.5*min(w,8.0); c += min(2.2, 0.35*min(mu,1.0)+w)*DOT(e)*(uStars[i].w < 0.0 ? uCool : uHot); }
-    vec3 m = abs(d); int ax = m.x > m.y ? (m.x > m.z ? 0 : 2) : (m.y > m.z ? 1 : 2); vec2 q = ax == 0 ? d.yz/m.x : ax == 1 ? d.xz/m.y : d.xy/m.z; float side = float(ax)+(ax == 0 ? sign(d.x) : ax == 1 ? sign(d.y) : sign(d.z))*3.0;
-    for (int o = 0; o < 2; o++) { float N = o == 0 ? 26.0 : 60.0; vec2 i = floor(q*N); vec3 id = vec3(i, side+float(o)*7.0+40.0); if (hash(id) > 0.42) continue;
-        vec2 at = (i+0.2+0.6*vec2(hash(id+3.1), hash(id+7.7)))/N; vec3 e = d-normalize(ax == 0 ? vec3(sign(d.x), at) : ax == 1 ? vec3(at.x, sign(d.y), at.y) : vec3(at, sign(d.z))); float wide = 1.0;
-        c += min(1.3, (0.12+0.8*pow(hash(id+11.3), 5.0))*mu)*DOT(e)*mix(vec3(1.0,0.80,0.62), vec3(0.86,0.91,1.0), hash(id+17.9)); }
-    return c;
-}
-/** The bend still to come between x and far away, for light already far from the hole: 2/b (1 − cos). */
-vec3 last(vec3 x, vec3 d) { vec3 b = x-d*dot(x,d); float n = max(length(b), 1e-3); return normalize(d-b/n*(2.0/n)*(1.0-dot(x,d)/length(x))); }
-/** P: point in the plane through the hole, GM/c² right and up. → light, and the direction of the sky behind, scaled by how much of it gets through the gas. */
+${STAR_GLSL}/** P: point in the plane through the hole, GM/c² right and up. → light, and the direction of the sky behind, scaled by how much of it gets through the gas. */
 float march(vec2 P, out vec3 sky, out float grid, out float inside) {
     vec3 T = uCam[2], p0 = P.x*uCam[0]+P.y*uCam[1]; float b2 = dot(P,P), q = sqrt(1.0+b2*uU*uU), I = 0.0, spot = 0.0, tau = 0.0; sky = vec3(0.0); grid = 0.0; inside = 0.0;
     vec3 dir = (uU*p0-T)/q; float len = min(q/max(uU,1e-7), 1000.0), t = -len+b2*uU/(1.0+q), rh = uS.y, rm = uS.z, gap = uS.y-uS.z, a = uS.x;

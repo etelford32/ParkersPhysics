@@ -54,8 +54,8 @@ float light(vec2 sky){ // sky: μas, x right (west), y up (north)
     if (uSpotW > 0.0) for (int k = 0; k < 2; k++) { vec4 r = textureLod(uEq, vec3(x,y,float(k)), 0.0); float a = r.y+uSide*psi-(uSpot.y-uSpot.z*r.z), d2 = r.x*r.x+uSpot.x*uSpot.x-2.0*r.x*uSpot.x*cos(a); I += uSpotW*r.w*exp(-d2/(2.0*uSpot.w*uSpot.w)); }
     return I; }
 `;
-const RAMP_GLSL = `vec3 ramp(float x){ x = x < 0.75 ? x : 1.0-0.25*exp(-(x-0.75)/0.25); ${RAMP.slice(1).map((b, i) => { const a = RAMP[i], v = (q) => `vec3(${q.slice(1).map((c) => (c / 255).toFixed(4)).join(',')})`; return `if (x <= ${f(b[0])}) return mix(${v(a)},${v(b)},(x-${f(a[0])})/${f(+(b[0] - a[0]).toFixed(4))});`; }).join(' ')} return vec3(1.0,0.9647,0.8863); }`;
-const DITHER = 'float grain(){ return (fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715))))-0.5)/255.0; }'; // hides banding in the dark
+export const RAMP_GLSL = `vec3 ramp(float x){ x = x < 0.75 ? x : 1.0-0.25*exp(-(x-0.75)/0.25); ${RAMP.slice(1).map((b, i) => { const a = RAMP[i], v = (q) => `vec3(${q.slice(1).map((c) => (c / 255).toFixed(4)).join(',')})`; return `if (x <= ${f(b[0])}) return mix(${v(a)},${v(b)},(x-${f(a[0])})/${f(+(b[0] - a[0]).toFixed(4))});`; }).join(' ')} return vec3(1.0,0.9647,0.8863); }`;
+export const DITHER = 'float grain(){ return (fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715))))-0.5)/255.0; }'; // hides banding in the dark
 const FRAG_SHARP = `#version 300 es${MAP_GLSL}${RAMP_GLSL}${DITHER} void main(){ o = vec4(ramp(light((uv*2.0-1.0)*uHalf))+grain(),1.0); }`;
 const FRAG_RAW = `#version 300 es${MAP_GLSL} void main(){ o = vec4(light((uv*2.0-1.0)*uHalf),0.0,0.0,1.0); }`;
 // uRaw: light only, for the telescope blur and the tests

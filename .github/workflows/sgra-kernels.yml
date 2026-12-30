@@ -3,7 +3,7 @@ name: sgra-kernels
 # The PURE kernels and baked data behind sagittarius.html, gated in node (~30 s,
 # no browser, no npm install). The bakes themselves need the papers and the EHT
 # files, so their --check runs by hand (CLAUDE.md, Sagittarius A* row).
-# Browser gate (tests/sagittarius.spec.js): manual here, run it locally with
+# Browser gates (tests/sagittarius.spec.js, tests/sgra-hole.spec.js): manual here, run it locally with
 # `node scripts/ci-local.mjs --browser`.
 
 on:
@@ -24,6 +24,7 @@ on:
       - 'scripts/build-sgra-*'
       - 'tests/sgra-*.mjs'
       - 'tests/sagittarius.spec.js'
+      - 'tests/sgra-hole.spec.js'
       - '.github/workflows/sgra-kernels.yml'
   workflow_dispatch:
 
@@ -58,6 +59,8 @@ jobs:
         run: node tests/sgra-starlight.mjs
       - name: The gas their winds make
         run: node tests/sgra-winds.mjs
+      - name: The black-hole simulation and things thrown in
+        run: node tests/sgra-hole.mjs
 
   browser:
     name: sagittarius.html (Playwright, Chromium)
@@ -74,6 +77,6 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: sagittarius.html browser gate
-        run: npx playwright test --project=chromium --trace off --reporter=list tests/sagittarius.spec.js
+        run: npx playwright test --project=chromium --trace off --reporter=list tests/sagittarius.spec.js tests/sgra-hole.spec.js
         env:
           CI: 'true'
