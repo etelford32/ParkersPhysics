@@ -430,6 +430,13 @@ export const PIPELINES = [
       warnAgeS: 30 * 3600, critAgeS: 54 * 3600,
       notes: 'Same archive and degradation rules as climalytix-nwp; our archive only — no third-party grid stands in for it.' },
 
+    { id: 'climalytix-globe', label: 'Climalytix GFS whole-globe fields (EarthView)',
+      endpoint: '/api/climalytix/globe',
+      category: 'weather', upstream: 'NOAA GFS 0.25° (AWS Open Data) → our R2 (globe.py layout)',
+      cadence_s: 86_400, prewarm: null, probeTimeoutMs: 15_000,
+      warnAgeS: 30 * 3600, critAgeS: 54 * 3600,
+      notes: 'The no-parameter form is the run index. Written by the gfs ingest job beside the point tiles. R2 unset / no run / a run without the layout (no_globe_layout) is 200 + freshness:expired + reasons; EarthView then draws its 5° frame and says so.' },
+
     { id: 'seafloor-srtm15', label: 'Sea floor 15″ archive (SRTM15+ V2.7 in R2)',
       endpoint: '/api/seafloor/tile',
       category: 'ocean', upstream: 'SRTM15+ V2.7 (Scripps, topex.ucsd.edu) → our R2 tiles',
@@ -464,6 +471,13 @@ export const PIPELINES = [
       cadence_s: 86_400, prewarm: null, probeTimeoutMs: 30_000,
       warnAgeS: 24 * 3600, critAgeS: 72 * 3600,
       notes: 'Capability probe, not a data feed: the no-coordinate form lists the Front Range square (13SDD) for the current period and reads its newest scene\'s SCL header. Amber = the bucket did not answer or its newest scene is > 12 days old; EarthView then draws the 30 m HLS composite alone. r2_not_configured means tiles are built on every request instead of once. Tiles are immutable per period (the 1st/16th), cached for a year.' },
+
+    { id: 'cloud-composite', label: 'EarthView clouds over Africa, Europe, Indian Ocean (NOAA)',
+      endpoint: '/api/imagery/gmgsi',
+      category: 'weather', upstream: 'NOAA GMGSI hourly composite (noaa-gmgsi-pds.s3.amazonaws.com)',
+      cadence_s: 3600, prewarm: null, probeTimeoutMs: 20_000,
+      warnAgeS: 150 * 60, critAgeS: 6 * 3600,
+      notes: 'Probe: the newest hour NOAA has published. An hour is built the first time someone looks and kept in R2; there is no schedule. Down = EarthView draws those places from polar passes up to 12 h old and says so.' },
 
     { id: 'climalytix-aq-field', label: 'Climalytix air-quality field (CAMS, bootstrap)',
       endpoint: '/api/climalytix/aq-field',

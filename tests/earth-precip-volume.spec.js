@@ -35,6 +35,8 @@ async function boot(page) {
     await rememberOpen(page, { layers: true });
     // stackfan=1: these gates measure rows of a shaft against the kernel, and the
     // fanned-out stack (what the altitude layers draw) is their magnifying glass.
+    // Our own route reads NOAA from the server: a real cloud top over the planted column lowers its base.
+    await page.route(/\/api\/imagery\/gmgsi/, (r) => r.fulfill({ status: 503, body: '' }));
     await page.goto('/earth.html?stackfan=1', { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__precipShafts && !!window.__evTestPose, null, { timeout: 90_000 });
     await page.evaluate(() => {

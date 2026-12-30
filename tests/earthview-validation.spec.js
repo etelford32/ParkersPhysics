@@ -125,7 +125,9 @@ test('lighting: Lambert falloff, a dark night, emitted lamps, the map at noon', 
                 window.__evFrameStats(box);
                 const all = window.__evFrameStats({ ...box, lit: 0 });
                 const seen = window.__evFrameStats({ ...box, lit: 8 });
+                window.__evSeaNight(false);        // lamps on the SAME map as legacy has, not the finer Black Marble
                 const core = window.__evFrameStats({ ...box, lit: 150 });
+                window.__evSeaNight(true);
                 return { meanMax: all.meanMax, fracSeen: seen.lit / seen.n, lampCores: core.lit };
             });
             const { png, img } = await canvasShot(page);

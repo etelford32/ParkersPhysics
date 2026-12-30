@@ -175,9 +175,17 @@ function _injectStyles() {
             background: rgba(255,255,255,.06);
         }
         @media (max-width: 640px) {
-            .pp-consent-banner { flex-direction: column; align-items: stretch; }
-            .pp-consent-banner .pp-consent-actions { justify-content: stretch; }
-            .pp-consent-btn { flex: 1 1 auto; text-align: center; }
+            /* nowrap and the text's own height are load-bearing: as a column the
+               320px flex-basis is a HEIGHT, and any page that caps the banner's
+               height made it wrap into a second column off the right edge, where
+               no button could be pressed (EarthView, 2026-12-11 to 12-28). */
+            .pp-consent-banner {
+                flex-direction: column; flex-wrap: nowrap; align-items: stretch;
+                padding: .7rem .9rem; gap: .55rem; font-size: .78rem; line-height: 1.4;
+            }
+            .pp-consent-banner .pp-consent-text { flex: 0 0 auto; min-width: 0; }
+            .pp-consent-banner .pp-consent-actions { justify-content: stretch; gap: .4rem; flex-wrap: nowrap; }
+            .pp-consent-banner .pp-consent-btn { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: .4rem .5rem; text-align: center; }
         }
 
         .pp-consent-modal-backdrop {

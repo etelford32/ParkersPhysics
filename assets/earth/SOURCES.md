@@ -51,6 +51,23 @@ in whole metres, rows north to south. Read by `js/earth-relief.js`; only `earth.
 `python3 scripts/build-earth-relief-srtm15.py --raw <dir with SRTM15_V2.7.nc> [--download]`;
 `--check` reproduces both files byte for byte.
 
+## `sea-2k.webp`, `lights-bm.webp` + `earthview-maps.json` — EarthView's sea and city lights (NASA GIBS)
+
+Built by `scripts/build-earthview-maps.py --raw <dir>` (needs numpy, Pillow and gibs.earthdata.nasa.gov;
+about a minute and a half, 125 MB of inputs, every one's sha256 in the json; `--check` reproduces all three
+files). Only `earth.html` loads them (`js/earth-sea-night.js`); if one fails, the old map stays.
+
+- **The sea** (2048×1024, sRGB, 80 KB): its measured colour without cloud, from 52 weekly true-colour
+  pictures by VIIRS on NOAA-20 (July 2025 to June 2026). Blue Marble's sea is a drawn depth chart. Near
+  land and shallower than 100–200 m the colour is what was seen (banks, silt); in the open sea cloud and
+  haze residue is taken off by its red and the rest smoothed over about a degree; poleward of 62–70° one
+  cold-water colour stands in, because no look there is clear. The stretch NASA applies to the picture is
+  undone from a curve quoted from memory (`verified` false).
+- **City lights** (4096×2048, one channel, 226 KB): NASA's Black Marble, **a 2016 picture**, with its blue
+  moonlit ground taken out. Close in the page reads the same layer live at up to 500 m a pixel.
+
+NASA imagery is in the public domain; the page credits it.
+
 ## Close-up elevation — Copernicus DEM GLO-30 (not baked; read live)
 
 EarthView's 3D terrain takes its heights from **Copernicus DEM GLO-30** at tile zoom 8 and finer

@@ -63,6 +63,10 @@ export async function boot(page, query, { clouds = true, lights = false, gibs = 
     // to stub (the NOAA mirror) are routed here too.
     if (open) await rememberOpen(page, open);
     for (const r of routes) await page.route(r.match, r.handle);
+    // Our own route reads NOAA from the server, past the abort-all below.
+    if (!routes.some((r) => r.match.test('/api/imagery/gmgsi'))) await page.route(/\/api\/imagery\/gmgsi/, (r) => r.fulfill({ status: 503, body: '' }));
+    // Nor may a gate's numbers depend on a forecast archive the dev server happens to reach.
+    if (!routes.some((r) => r.match.test('/api/climalytix/globe'))) await page.route(/\/api\/climalytix\/globe/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"freshness":"expired","reasons":["not_in_this_test"],"vars":null}' }));
     await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => {
         const url = route.request().url();
         if (routes.some((r) => r.match.test(url))) return route.fallback();
@@ -105,6 +109,8 @@ export async function boot(page, query, { clouds = true, lights = false, gibs = 
         set('lyr-clouds', clouds);
         set('lyr-lights', lights);
     }, { quiet: QUIET, clouds, lights });
+    // A moonless night: what a gate measures must not depend on tonight's Moon (js/moonlight.js lights the ground by it).
+    await page.evaluate(() => window.__evSeaNight?.(undefined, { moon: { u: [1, 0, 0], level: 0 } }));
     if (quietSw) await plantSpaceWeather(page, { dst: 0, bz: 0, xray: 0 });
     return errors;
 }

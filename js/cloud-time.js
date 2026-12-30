@@ -187,6 +187,25 @@ export function describeDiscAges(regionTimes) {
     return parts.length ? parts.join('\n') : null;
 }
 
+const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
+/**
+ * What the clouds on screen were seen with, one line per source, oldest data
+ * named as such: [{ where, how, at }]. `hit` is a js/cloud-imagery.js result.
+ */
+export function describeSources(hit) {
+    if (!hit?.mosaic) return [{ where: 'Whole globe', how: 'daily picture', at: hit?.date ?? 'date unknown' }];
+    const out = (hit.discs ?? []).map((d) => ({
+        where: { 'GOES-East': 'Americas, Atlantic', 'GOES-West': 'East Pacific', Himawari: 'Asia, Australia' }[d.name] ?? d.name,
+        how: d.visible ? 'visible light by day, infrared' : 'infrared',
+        at: Number.isFinite(d.timestampMs) ? `${hhmm(d.timestampMs)} UTC` : `${d.time}, hour unknown`,
+    }));
+    if (hit.composite) out.push({ where: 'Africa, Europe, Indian Ocean', how: 'NOAA hourly picture', at: `${hhmm(hit.composite.timestampMs)} UTC` });
+    const poles = hit.composite ? 'Poles' : 'Poles, Africa, Europe, Indian Ocean';
+    if (hit.polar) out.push({ where: poles, how: 'infrared passes', at: 'up to 12 h old' });
+    else if (!hit.composite) out.push({ where: 'Africa, Europe, Indian Ocean, poles', how: 'not seen', at: 'model cloud drawn instead' });
+    return out;
+}
+
 /** Flow-map constants, mirrored into the shaders. */
 export const FLOW = Object.freeze({
     periodSec:       7200,        // one advection cycle = 2 sim-hours

@@ -1,0 +1,174 @@
+{
+ "globe": {
+  "bytes": 60275,
+  "encoding": "q-delta-rows-shuffled",
+  "keyPattern": "fixture/g/{res}/{var}-f{lead:03d}.bin.gz",
+  "lat0": 90.0,
+  "leadsH": [
+   6
+  ],
+  "lon0": 0.0,
+  "missing": [],
+  "nodata": -32768,
+  "res": {
+   "0p25": {
+    "deg": 1.0,
+    "ni": 360,
+    "nj": 181
+   },
+   "0p50": {
+    "deg": 2.0,
+    "ni": 180,
+    "nj": 91
+   }
+  },
+  "vars": [
+   {
+    "id": "tempC",
+    "offset": 0.0,
+    "scale": 0.2,
+    "unit": "degC"
+   },
+   {
+    "id": "mslHpa",
+    "offset": 1000.0,
+    "scale": 0.1,
+    "unit": "hPa"
+   },
+   {
+    "id": "rhPct",
+    "offset": 0.0,
+    "scale": 2.0,
+    "unit": "%"
+   },
+   {
+    "id": "uMs",
+    "offset": 0.0,
+    "scale": 0.25,
+    "unit": "m/s"
+   },
+   {
+    "id": "vMs",
+    "offset": 0.0,
+    "scale": 0.25,
+    "unit": "m/s"
+   },
+   {
+    "id": "precipMm",
+    "offset": 0.0,
+    "scale": 0.05,
+    "unit": "mm"
+   },
+   {
+    "id": "cloudLowPct",
+    "offset": 0.0,
+    "scale": 2.0,
+    "unit": "%"
+   },
+   {
+    "id": "cloudMidPct",
+    "offset": 0.0,
+    "scale": 2.0,
+    "unit": "%"
+   },
+   {
+    "id": "cloudHighPct",
+    "offset": 0.0,
+    "scale": 2.0,
+    "unit": "%"
+   },
+   {
+    "id": "u850",
+    "offset": 0.0,
+    "scale": 0.5,
+    "unit": "m/s"
+   },
+   {
+    "id": "v850",
+    "offset": 0.0,
+    "scale": 0.5,
+    "unit": "m/s"
+   },
+   {
+    "id": "u500",
+    "offset": 0.0,
+    "scale": 0.5,
+    "unit": "m/s"
+   },
+   {
+    "id": "v500",
+    "offset": 0.0,
+    "scale": 0.5,
+    "unit": "m/s"
+   },
+   {
+    "id": "u250",
+    "offset": 0.0,
+    "scale": 0.5,
+    "unit": "m/s"
+   },
+   {
+    "id": "v250",
+    "offset": 0.0,
+    "scale": 0.5,
+    "unit": "m/s"
+   }
+  ]
+ },
+ "points": [
+  {
+   "lat": 40.015,
+   "lon": -105.27,
+   "name": "Boulder",
+   "tempC": 4.70172
+  },
+  {
+   "lat": -17.7,
+   "lon": 179.6,
+   "name": "dateline west side",
+   "tempC": 24.32
+  },
+  {
+   "lat": -17.7,
+   "lon": -179.6,
+   "name": "dateline east side",
+   "tempC": 24.4
+  },
+  {
+   "lat": 51.48,
+   "lon": -0.4,
+   "name": "seam west side (Greenwich \u22120.4\u00b0)",
+   "tempC": 5.3152
+  },
+  {
+   "lat": 51.48,
+   "lon": 0.4,
+   "name": "seam east side (Greenwich +0.4\u00b0)",
+   "tempC": 6.112
+  },
+  {
+   "lat": 10.0,
+   "lon": 20.0,
+   "name": "exact node",
+   "tempC": 26.6
+  },
+  {
+   "lat": -90.0,
+   "lon": 0.0,
+   "name": "South Pole",
+   "tempC": -40.2
+  },
+  {
+   "lat": 90.0,
+   "lon": 123.0,
+   "name": "North Pole",
+   "tempC": -5.0
+  },
+  {
+   "lat": 29.5,
+   "lon": 100.5,
+   "name": "next to the planted gap",
+   "tempC": 9.1
+  }
+ ]
+}

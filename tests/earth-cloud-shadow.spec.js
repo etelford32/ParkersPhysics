@@ -156,7 +156,8 @@ test('cloud shadows reach the ground and the 3D terrain, in its sampler budget (
     // noise is read at the DRAWN height: since the stack stands at its natural
     // height from 300 km (2026-12-27, it was ×52) 0.55 gives both groups room
     // (42 shaded / 188 sunlit — measured; 0.45 left too few shaded).
-    const spec = { lat, lon, radiusDeg: 6, tC: 20, rhPct: 70, low: 0.55 };
+    // At the one stretch clouds and air share since 2026-12-29 (×1.8 from here) it takes 0.58 (0.55 shades too few points, 0.62 too many).
+    const spec = { lat, lon, radiusDeg: 6, tC: 20, rhPct: 70, low: 0.58 };
     await page.evaluate(async (spec) => {
         window.__cloudBase.plant(spec);
         window.__evCloudShadow().sunAt(spec.lat, spec.lon, 25, 270);

@@ -42,8 +42,10 @@ export class RegionalCloudDetail {
      * @param {Function} o.fetch          (THREE, {plan, discs, fills, clearSky, whenMs, isStale}) → result | null
      * @param {() => boolean} [o.isActive] layer / quality gate, checked before every fetch
      * @param {number} [o.settleMs=1500]
+     * @param {number} [o.visibleMaxPx]   widest daylight picture (cloud-mosaic-core REGIONAL_DETAIL)
      */
-    constructor({ THREE, uniforms, fetch, isActive = () => true, settleMs = 1500 }) {
+    constructor({ THREE, uniforms, fetch, isActive = () => true, settleMs = 1500, visibleMaxPx }) {
+        this.visibleMaxPx = visibleMaxPx;
         this.THREE = THREE;
         this.u = uniforms;
         this._fetch = fetch;
@@ -69,9 +71,10 @@ export class RegionalCloudDetail {
     setSources(detail) {
         const discs = Array.isArray(detail?.discs) ? detail.discs : [];
         const fills = Array.isArray(detail?.fills) ? detail.fills : [];
-        const key = discs.map(d => `${d.name}@${d.time}`).join('|') + `|fill@${fills.map(f => f.time + (f.half ?? '')).join(',') || '-'}`;
+        const composite = detail?.composite ?? null;
+        const key = discs.map(d => `${d.name}@${d.time}${d.visible ? '+' + d.visible.time : ''}`).join('|') + `|${composite?.hour ?? ''}` + `|fill@${fills.map(f => f.time + (f.half ?? '')).join(',') || '-'}`;
         if (this._sources?.key === key) return;
-        this._sources = { discs, fills, clearSky: detail?.clearSky ?? null, whenMs: detail?.whenMs, live: detail?.live, key };
+        this._sources = { discs, fills, composite, clearSky: detail?.clearSky ?? null, whenMs: detail?.whenMs, live: detail?.live, surfaceK: detail?.surfaceK ?? null, key };
         // Rule 1: never draw a window from another instant over this frame.
         if (this._shown && this._shown.sourceKey !== key) this._hide('waiting');
         this._replan();
@@ -87,7 +90,8 @@ export class RegionalCloudDetail {
             key:      this._shown?.planKey ?? null,
             used:     this._shown?.used ?? [],
             bounds:   p?.bounds ?? null,
-            kmPerPx:  p ? p.degPerPx * KM_PER_DEG : null,
+            // …as drawn: the daylight picture is finer than the plan's infrared pixel.
+            kmPerPx:  p ? (p.degPerPx * KM_PER_DEG * p.width) / (this._shown?.width ?? p.width) : null,
             diag:     this._lastDiag,
             tex:      this._shown ? this._texInfo() : null,
         };
@@ -136,7 +140,7 @@ export class RegionalCloudDetail {
         let res = null;
         try {
             res = await this._fetch(this.THREE, {
-                plan, discs: src.discs, fills: src.fills, clearSky: src.clearSky, whenMs: src.whenMs, live: src.live,
+                plan, discs: src.discs, fills: src.fills, composite: src.composite, clearSky: src.clearSky, surfaceK: src.surfaceK, whenMs: src.whenMs, live: src.live, visibleMaxPx: this.visibleMaxPx,
                 isStale: () => gen !== this._gen,
             });
         } catch (e) {
@@ -151,7 +155,7 @@ export class RegionalCloudDetail {
         this.u.u_sat_detail_bounds.value.set(b.lonMin, b.latMin, b.lonSpan, b.latSpan);
         this.u.u_sat_detail_on.value = 1;
         if (old && old !== res.texture && old.isDataTexture && old.image?.width > 1) old.dispose?.();
-        this._shown = { planKey: plan.key, sourceKey: src.key, used: res.used ?? [], plan };
+        this._shown = { planKey: plan.key, sourceKey: src.key, used: res.used ?? [], plan, width: res.diag?.width };
         this._setStatus('live');
     }
 
