@@ -143,7 +143,7 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
-    { id: 'chicxulub-film', date: '2026-12-29', pr: null,
+    { id: 'chicxulub-film', date: '2026-12-29', pr: 1140,
       title: 'Chicxulub, the film: from space to stone in four and a half minutes', kind: 'layer',
       section: 'earth-orbit', icon: 'volcano',
       summary: 'One Play runs through the whole page: the last twenty seconds in real time, the crater cut open, a river bank in North Dakota as the Sun goes out and the sky burns, up to orbit, the dark years, and the rock that lies there today.',
