@@ -2,7 +2,7 @@
  * chicxulub/stand.js — the controls of STAND THERE on chicxulub.html: which
  * place, which hour, sound, pace, the captions, the readout and the clock.
  * Two spans of time (`era`): the first day (witness.js) and the years after
- * (later.js), which has no hour to choose and no rise to orbit.
+ * (later.js), which has no hour to choose but three winters.
  * Loaded on the first press of the button. It computes no physics: witness.js
  * says what happens, stage-ground.js draws it, stage-sound.js plays it.
  *
@@ -11,7 +11,8 @@
  * `setTime` its own drawing. Leaving gives everything back.
  */
 import * as W from './witness.js';
-import { later } from './later.js';
+import { later, YEAR } from './later.js';
+import { monthName } from './seasons.js';
 import { createGround } from './stage-ground.js';
 import { createSound } from './stage-sound.js';
 import { formatClock } from './scene-model.js';
@@ -28,21 +29,21 @@ const lux = (x) => (x >= 1 ? `${round2(x)} lux` : x >= 0.0005 ? `${x.toPrecision
 const kW = (w) => (w >= 9500 ? Math.round(w / 1000) : (w / 1000).toFixed(1));
 
 export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
-    const ground = createGround(stage.renderer, canvas, { low, onLook: () => { hooks.onLook(); if (!S.film) note(); }, onWheel: (f) => S.era === 'day' && !S.film && rise.wheel(f) });
+    const ground = createGround(stage.renderer, canvas, { low, onLook: () => { hooks.onLook(); if (!S.film) note(); }, onWheel: (f) => !S.film && rise.wheel(f) });
     const sound = createSound(), cloud = W.debrisCloud(), made = new Map();
-    const S = { on: false, wit: null, place: 'tanis', hour: 'evening', era: 'day', pace: 'story', t: -W.LEAD_S, event: null, playing: false, follow: true, heard: false, strips: 0 };
+    const S = { on: false, wit: null, place: 'tanis', hour: 'evening', era: 'day', winter: 'soot', pace: 'story', t: -W.LEAD_S, event: null, playing: false, follow: true, heard: false, strips: 0 };
     let dustUsed = null;
     // up from the ground to orbit and back, at this one moment (rise.js); the stage draws whichever of the two pictures the height calls for
-    const rise = createRise({ stage, ground, canvas, now: () => ({ wit: S.era === 'day' ? S.wit : null, t: S.t, event: S.wit ? W.eventAt(S.wit, S.t) : null }), hold: () => { if (S.playing) hooks.hold(); }, onChange: (small) => { if (S.wit && S.on && !S.film) write(small); },
+    const rise = createRise({ stage, ground, canvas, now: () => ({ wit: S.wit, t: S.t, event: S.wit ? W.eventAt(S.wit, S.t) : null }), hold: () => { if (S.playing) hooks.hold(); }, onChange: (small) => { if (S.wit && S.on && !S.film) write(small); },
         onStart: (on) => { S.rising = on; if (on) card(false); sound.play(S.playing || on); if (on) hear(); note(); } });
     const guest = { frame(now, again) { rise.tick(now); if (rise.fresh() || again || S.playing) ground.frame(now); }, resize: () => ground.resize(), get hKm() { return rise.hKm; } };
     const witnessFor = (place, hour) => { if (dust() !== dustUsed) { dustUsed = dust(); made.clear(); } const key = `${place}|${hour}`; if (!made.has(key)) made.set(key, W.witness(place, { hour: typeof hour === 'number' ? hour : W.HOURS.find((h) => h.key === hour).hour, tl, quake, dust: dustUsed, cloud })); return made.get(key); };
 
-    const laterFor = (place) => { const key = `${place}|years`; if (!made.has(key)) made.set(key, later(place, { tl })); return made.get(key); };
+    const laterFor = (place, { winter = S.winter, seasons = true } = {}) => { const key = `${place}|years|${winter}|${seasons}`; if (!made.has(key)) made.set(key, later(place, { tl, winter, seasons })); return made.get(key); };
 
     // ── what the reader sees written ──
     function note() {
-        if (!S.on) return; if (rise.up) { $('chx-stage-note').textContent = `above ${S.wit.place.short === 'India' ? 'the Deccan' : S.wit.place.short === 'Gulf shore' ? 'the Gulf shore' : S.wit.place.short}${S.playing ? '' : ' · the clock is held'}`; return; }
+        if (!S.on) return; if (rise.up) { $('chx-stage-note').textContent = `above ${S.wit.place.short === 'India' ? 'the Deccan' : S.wit.place.short === 'Gulf shore' ? 'the Gulf shore' : S.wit.place.short}${S.playing ? '' : ' · the clock is held'}${rise.leftOut ? ` · the ${S.winter === 'sulfur' ? 'haze' : S.winter} is left out so you can see the ground` : ''}`; return; }
         const p = S.wit.place, rate = clock.real ? 1 : S.wit.clock.rate(S.wit.clock.slider(S.t)) / clock.loopS;
         $('chx-stage-note').textContent = `${p.short} · ${round2(p.rKm)} km · facing ${compass(p.toCraterDeg + ground.state.yaw)}${Math.abs(((ground.state.yaw + 540) % 360) - 180) < 20 ? ', toward the crater' : ''} · ${rate < 1.5 ? 'real time' : S.era === 'years' ? `${rate / 86400 < 1.5 ? 'about a day' : `${round2(rate / 86400)} days`} a second` : `time ×${round2(rate)}`}`;
     }
@@ -61,7 +62,7 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
     }
     function write(small = false) {
         const up = rise.caption(), e = up ?? W.eventAt(S.wit, S.t), id = up ? `up-${e.id}${e.id === 'whole' ? S.t.toFixed(0) : ''}` : e.id;
-        $('chx-stage-clock').textContent = formatClock(S.t);
+        $('chx-stage-clock').textContent = formatClock(S.t) + (S.era === 'years' ? ` · ${monthName(S.t / YEAR)}` : '');
         if (id !== S.event) {
             S.event = id; $('chx-stage-phase').querySelector('b').textContent = e.title;
             $('chx-stage-phase').querySelector('span').innerHTML = `${esc(e.text)}${e.basis ? ` <i class="chx-basis">${esc(e.basis)}</i>` : ''}`;
@@ -92,7 +93,7 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
     /** The events as buttons under the slider, in up to three rows by how wide their words are, the turning points placed first; one that fits in no row keeps its tick only. */
     function marks() {
         const el = $('chx-stand-marks'), wide = el.clientWidth || 900, xOf = (e) => S.wit.clock.slider(e.t) * wide;
-        const at = markRows(S.wit.events.map((e) => ({ id: e.id, label: e.label, x: xOf(e) })), wide, ['sunout', 'sky', 'blast', 'fire', 'sea', 'impact', 'surge', 'cloud', 'r', 'hail', 'light', 'year', 'sun', 'freeze', 'green', 'glimmer']);
+        const at = markRows(S.wit.events.map((e) => ({ id: e.id, label: e.label, x: xOf(e) })), wide, ['sunout', 'sky', 'blast', 'fire', 'sea', 'impact', 'surge', 'cloud', 'r', 'hail', 'coldest', 'year', 'again', 'summer', 'light', 'sun', 'freeze', 'green', 'thaw', 'glimmer']);
         el.innerHTML = S.wit.events.map((e) => { const x = xOf(e), row = at.get(e.id), show = row >= 0; return `<button type="button" data-ev="${e.id}" data-t="${e.t + 0.01}" data-row="${show ? row : 0}"${show ? '' : ` data-bare="1" aria-label="${esc(e.label)}"`} style="left:${(x / wide * 100).toFixed(2)}%" title="${esc(e.title)}, ${esc(formatClock(e.t))}">${show ? esc(e.label) : ''}</button>`; }).join('');
     }
     /** Five thin curves on the slider's own axis, each on its own scale: light and glass on log scales. */
@@ -113,7 +114,7 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
         $('chx-stand-place').innerHTML = W.PLACES.map((p) => `<button type="button" data-v="${p.key}" aria-pressed="${p.key === S.place}" title="${esc(p.name)}, ${round2(p.rKm)} km from the impact">${esc(p.short)}<span class="km"> · ${round2(p.rKm)} km</span></button>`).join('');
         $('chx-stand-hour').innerHTML = W.HOURS.map((h) => `<button type="button" data-v="${h.key}" aria-pressed="${h.key === S.hour}" title="${Math.floor(h.hour)}:${String(Math.round(h.hour % 1 * 60)).padStart(2, '0')} at the crater">${h.label}</button>`).join('');
     }
-    /** Which span of time: the hour, the pace and the rise belong to the first day only. */
+    /** Which span of time: the hour and the pace belong to the first day only. */
     function eraButtons() {
         const y = S.era === 'years'; for (const b of $('chx-stand-era').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.era)); $('chx-stand-hour').hidden = $('chx-stand-pace').hidden = y; $('chx-watch').dataset.era = S.era;
     }
@@ -121,13 +122,13 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
     function card(show) {
         const c = $('chx-stand-card'); c.hidden = !show; if (!show) return; const p = S.wit.place, h = W.localHour(p, S.wit.hour ?? 12), first = S.wit.events.find((e) => e.t > 1);
         c.querySelector('h3').textContent = `Stand at ${p.key === 'gulf' ? 'the Gulf shore' : p.key === 'deccan' ? 'the Deccan Traps' : 'Tanis'}`;
-        if (S.era === 'years') { c.querySelector('h3').textContent += ', in the years after'; c.querySelector('p').textContent = `From the second day to the twelfth year. It is always noon here; for two years you could not tell. How dark and how cold it gets, and when that ends, is calculated from published climate models. The landscape, the lamp and the plants are invented.`; return; }
+        if (S.era === 'years') { c.querySelector('h3').textContent += ', in the years after'; c.querySelector('p').textContent = `From the second day to the ${S.winter === 'dust' ? 'sixth' : 'twelfth'} year. It is always noon here${S.winter === 'soot' ? '; for two years you could not tell' : ''}. How dark and how cold each month is comes from a published climate model that was given one thing at a time: ${S.winter === 'soot' ? 'this is the soot' : `this is the ${S.winter}`}. The landscape${S.winter === 'soot' ? ', the lamp' : ''} and the plants are invented.`; return; }
         c.querySelector('p').textContent = `${round2(p.rKm)} km from the impact, ${W.sunAt(p, S.wit.hour).altDeg > 0 ? 'in daylight' : 'at night'}, about ${Math.floor(h)}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')} local time. What reaches you, and when, is calculated. The landscape is invented. ${first ? `You will see or feel nothing for the first ${spell(first.t)}.` : ''}${ground.state.still ? ' Your device asks for less motion, so the view will not shake.' : ' The view shakes when the ground does.'}`;
     }
     /** Put the reader somewhere. Slow enough (a third of a second) that the button says so first. */
-    function go(place = S.place, hour = S.hour, era = S.era) {
-        S.place = place; S.hour = hour; S.era = era; S.wit = era === 'years' ? laterFor(place) : witnessFor(place, hour); S.event = null; S.t = clock.startS; S.shown = null; eraButtons();
-        ground.enter(S.wit); ground.setTime(S.t); ground.lookAt(era === 'years' ? S.wit.events[0].id : 'before', { instant: true }); ground.renderNow(); hooks.onMoment(S.t); rise.reset(); buttons(); marks(); strip(); check(); hooks.onPlace(S.wit.place);
+    function go(place = S.place, hour = S.hour, era = S.era, at = null) {
+        S.place = place; S.hour = hour; S.era = era; S.wit = era === 'years' ? laterFor(place) : witnessFor(place, hour); S.event = null; S.t = at == null ? clock.startS : Math.max(clock.startS, Math.min(clock.endS, at)); S.shown = null; eraButtons();
+        ground.enter(S.wit); ground.setTime(S.t); ground.lookAt(era === 'years' ? W.eventAt(S.wit, S.t).id : 'before', { instant: true }); ground.renderNow(); hooks.onMoment(S.t); rise.reset(); buttons(); marks(); strip(); check(); hooks.onPlace(S.wit.place);
         const u = new URL(location.href); u.searchParams.set('stand', place); if (era === 'years') { u.searchParams.set('then', 'years'); u.searchParams.delete('hour'); } else { u.searchParams.set('hour', hour); u.searchParams.delete('then'); } history.replaceState(null, '', u);
     }
     /** The independent check, in words, beside the numbers of the place it is about. */
@@ -161,7 +162,9 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
         async setSound(on) { if (on) { const ok = await sound.start(); if (ok) { sound.play(S.playing); if (S.wit) hear(); } S.noAudio = !ok; } else sound.stop(); soundButton(); if (S.noAudio && on) $('chx-stand-sound').textContent = 'No sound here'; },
         setPace(p) { S.pace = p; note(); },
         choose({ place, hour, era }) { go(place ?? S.place, hour ?? S.hour, era ?? S.era); card(false); },
-        get state() { return { on: S.on, place: S.place, hour: S.hour, era: S.era, pace: S.pace, event: S.event, t: S.t, stripReady: !!S.stripReady, sound: sound.state, view: ground.state, rise: rise.state }; },
+        /** Another winter, at the same place and the same moment: that is what makes the three worth comparing. */
+        setWinter(key) { if (key === S.winter) return; S.winter = key; if (S.on && S.era === 'years' && !S.film) { const t = S.t, u = rise.u; go(S.place, S.hour, S.era, t); card(false); if (u > 0) rise.goTo(u, { instant: true }); } },      // (from the same height: that is the comparison)
+        get state() { return { on: S.on, place: S.place, hour: S.hour, era: S.era, winter: S.winter, pace: S.pace, event: S.event, t: S.t, stripReady: !!S.stripReady, sound: sound.state, view: ground.state, rise: rise.state }; },
         get wit() { return S.wit; },
     };
     return api;

@@ -8,9 +8,12 @@
  */
 import * as A from './ascent.js';
 import * as W from './witness.js';
+import { YEAR } from './after.js';
+import { monthName } from './seasons.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const RANK = ['whole', 'stand', 'burn', 'out', 'haze', 'sight', 'rock', 'left', 'hot', 'air', 'space', 'land'];
 const share = (f) => (f < 0.005 ? 'less than 1 %' : `${Math.round(100 * f)} %`);
 
 /** `now()`: { wit, t, event } of the view from the ground; `hold()`: stop the page's clock; `onChange()`: the words beside the picture need writing. */
@@ -23,22 +26,32 @@ export function createRise({ stage, ground, canvas, now, hold, onChange, onStart
     /** The planet under the same Sun, at the same moment. Called when the clock moves or the place changes; `fine` when the rock is about to be seen from above. */
     function moment(force = false, fine = up()) {
         const { wit, t } = now(); if (!wit) return; S.at = stage.placeOnGlobe(wit.place);
-        const key = `${wit.place.key}|${wit.hour}|${t.toFixed(1)}|${S.at.dDeg.toFixed(3)}|${fine}`; if (key === S.moment && !force) return; S.moment = key;
-        if (t > 0) wit.cloud.at(t);
-        S.sun = A.sunInStage(wit.place, wit.hour, t, S.at);
-        stage.setMoment({ sun: S.sun, at: S.at, kind: wit.place.scene, key: `${wit.place.key}|${S.at.dDeg.toFixed(3)}`, cloud: wit.cloud, fine });
+        const key = `${wit.place.key}|${wit.era ?? ''}|${wit.winter?.key ?? ''}|${wit.hour}|${t.toFixed(1)}|${S.at.dDeg.toFixed(3)}|${fine}`; if (key === S.moment && !force) return; S.moment = key;
+        // in the years after: the Sun of that date, no rock in flight, and the haze that hides it (ascent.js hazeAt)
+        const late = wit.era === 'years', a = late ? wit.at(t) : null, yr = t / YEAR; S.haze = late ? A.hazeAt(wit.winter, yr) : null;
+        if (t > 0 && wit.cloud) wit.cloud.at(t);
+        S.sun = A.sunInStage(wit.place, wit.hour, t, S.at, a?.sun);
+        stage.setMoment({ haze: S.haze, years: a?.years ?? null, murkPerM: a?.beads.blockPerM ?? 0, sun: S.sun, at: S.at, kind: wit.place.scene, key: `${wit.place.key}|${S.at.dDeg.toFixed(3)}`, cloud: wit.cloud, fine });
         S.marks = null; S.planet = null; S.rescale = S.dirty = true;
     }
     const facts = () => (S.planet ??= A.fromOutside(now().t, { shadow: stage.climb?.shadowMap(), sun: S.sun, ...stage.climb?.shadowGrid }));
-    const marks = () => (S.marks ??= A.milestones(now().wit, now().t, { at: S.at, top: S.top }));
+    const marks = () => (S.marks ??= now().wit.era === 'years' ? A.milestonesAfter(now().wit, { top: S.top, haze: S.haze, month: monthName(now().t / YEAR), ...((y) => ({ snow: y.snow, dead: y.bare * (1 - y.ferns) }))(now().wit.at(now().t).years) }) : A.milestones(now().wit, now().t, { at: S.at, top: S.top }));
     /** The words for the top: this one moment, from outside. */
     function fromOutside() {
-        const { wit, t, event } = now(), f = facts(), place = wit.place.short === 'Gulf shore' ? 'on the Gulf shore' : `at ${wit.place.short === 'India' ? 'the Deccan' : wit.place.short}`;
+        const { wit, t, event } = now(); if (wit.era === 'years') return afterOutside(wit, t); const f = facts(), place = wit.place.short === 'Gulf shore' ? 'on the Gulf shore' : `at ${wit.place.short === 'India' ? 'the Deccan' : wit.place.short}`;
         if (t < 0) return `The asteroid will strike in ${Math.max(1, Math.round(-t))} seconds. Down there ${place} there is no sign of it.`;
         const out = [];
         if (f.hot > 0.002) out.push(`Over ${share(f.hot)} of the planet the heat from the sky is stronger than full sunlight.`);
         if (f.dark > 0.01) out.push(`The rock in flight hides the Sun from ${share(f.dark)} of the side that has day.`);
         out.push(`Down there ${place}: ${/^(The|A|It|Now|Glass|Morning|Something|Nothing) /.test(event.title) ? event.title[0].toLowerCase() + event.title.slice(1) : event.title}.`);
+        return out.join(' ');
+    }
+
+    /** … and in the years after: how much of the land is frozen that month, how much light is left under the haze. */
+    function afterOutside(wit, t) {
+        const yr = t / YEAR, w = wit.winter, five = (f) => Math.round(20 * f) * 5, ice = five(w.frozenLand(yr, { seasons: true })), was = five(w.frozenLand(yr - Math.ceil(yr), { seasons: true })), L = w.clearing(yr), out = [];
+        out.push(ice > was ? `About ${ice} % of the land is frozen. In an ordinary ${monthName(yr)} it was about ${was} %.` : `About ${ice} % of the land is frozen, as in an ordinary ${monthName(yr)}.`);
+        out.push(S.haze ? `${L < 0.001 ? 'Less than a thousandth' : `${L < 0.095 ? (100 * L).toFixed(1) : Math.round(100 * L)} %`} of the sunlight gets down there. The ${{ soot: 'soot', sulfur: 'haze', dust: 'dust' }[w.key]} is left out of this picture; with it, the planet is a plain pale ball.` : 'The sky is clear, and the Sun reaches the ground again.');
         return out.join(' ');
     }
 
@@ -48,9 +61,11 @@ export function createRise({ stage, ground, canvas, now, hold, onChange, onStart
         return (S.pose = A.climbPose(height(), { at: S.at, top: S.top, aspect: aspect(), fovGroundDeg, look: S.look, off: S.off, turn: S.turn }));
     }
     function apply() {
-        if (!up()) { if (S.lifted) { S.lifted = false; ground.setRise(null); ground.look(S.look.yaw, S.look.pitch); S.off = { yaw: 0, pitch: 0 }; S.turn = [...A.NO_TURN]; } return; }
+        if (!up()) { if (S.lifted) { if (S.left) { S.left = 0; stage.setClear(0); } S.lifted = false; ground.setRise(null); ground.look(S.look.yaw, S.look.pitch); S.off = { yaw: 0, pitch: 0 }; S.turn = [...A.NO_TURN]; } return; }
         if (!S.lifted) { S.lifted = true; S.look = { yaw: listen().yaw, pitch: listen().pitch }; }
         const p = pose(), s = A.shares(height()); S.dirty = true;
+        // high up in the dark years the haze is taken away, or there would be nothing to see (display; the note over the picture says so)
+        if (S.haze || S.left) { const q = S.haze ? Math.round(20 * A.hazeLeftOut(p.hKm)) / 20 : 0; if (q !== S.left) { S.left = q; stage.setClear(q); onChange(true); } }
         ground.setRise({ hM: height(), pose: p, ground: S.force ?? s.ground, drawPlanet: (meet) => stage.drawClimb(p, meet), onDrag: drag });
     }
     /** Called before each frame of the ground view. */
@@ -88,7 +103,7 @@ export function createRise({ stage, ground, canvas, now, hold, onChange, onStart
     /** The scale: a mark at each height that means something, those that would touch left out. */
     function scale() {
         const box = $('chx-height-marks'), H = box.clientHeight || 300; S.rescale = false;
-        const rows = marks().map((m) => ({ ...m, y: (1 - A.uOf(m.hM, S.top)) * H })).sort((a, b) => ['whole', 'stand', 'burn', 'sight', 'rock', 'air', 'space', 'land'].indexOf(a.id) - ['whole', 'stand', 'burn', 'sight', 'rock', 'air', 'space', 'land'].indexOf(b.id)), kept = [];
+        const rows = marks().map((m) => ({ ...m, y: (1 - A.uOf(m.hM, S.top)) * H })).sort((a, b) => RANK.indexOf(a.id) - RANK.indexOf(b.id)), kept = [];
         for (const r of rows) { r.show = kept.every((k) => Math.abs(k.y - r.y) >= 15); if (r.show) kept.push(r); }
         rows.sort((a, b) => a.hM - b.hM);
         box.innerHTML = rows.map((m) => `<button type="button" data-id="${m.id}" data-h="${m.hM}" style="top:${m.y.toFixed(1)}px"${m.show ? '' : ' data-bare="1"'} title="${esc(m.title)}, ${esc(A.heightWords(m.hM))}" aria-label="${esc(m.label)}, ${esc(A.heightWords(m.hM))}">${m.show ? esc(m.label) : ''}</button>`).join('');
@@ -127,6 +142,8 @@ export function createRise({ stage, ground, canvas, now, hold, onChange, onStart
         const h = height() / 1000, { t } = now(), f = facts(), out = [['Height', A.heightWords(h * 1000)], ['Horizon', `${W.round2(A.horizonKm(h))} km away`]];
         if (h > 0.5) out.push(['Air below you', h > 45 ? 'more than 99 %' : `${Math.round(100 * A.airBelow(h))} % of it`]);
         if (h > 60) out.push(['In sight', `${share(A.planetInSight(h))} of the planet`]);
+        if (S.haze) out.push(['Sunlight up here', `${h >= S.haze.topKm ? 'all of it' : (() => { const q = A.hazeLight(S.haze, h); return q < 0.001 ? 'less than 0.1 %' : `${q < 0.095 ? (100 * q).toFixed(1) : Math.round(100 * q)} % of it`; })()}`]);
+        if (S.haze) out.push(['The haze', `from ${W.round2(S.haze.baseKm)} to ${W.round2(S.haze.topKm)} km up${S.haze.key === 'soot' ? '' : ' (how fast it sank is assumed)'}`]);
         if (t > 0 && f.dark > 0.005) out.push(['Rock in flight', `hides the Sun from ${share(f.dark)} of the day side`]);
         if (t > 0 && f.hot > 0.002) out.push(['Burning sky', `over ${share(f.hot)} of the planet`]);
         return out;
@@ -142,7 +159,8 @@ export function createRise({ stage, ground, canvas, now, hold, onChange, onStart
         reset() { S.quiet = false; S.flight = null; S.goal = null; S.u = 0; apply(); S.lifted = false; S.moment = ''; S.words = ''; S.mark = null; if (now().wit) { moment(true); scale(); } else { S.at = null; S.marks = null; stage.setMoment(null); } tell(true); },
         /** For the film: this high (share of the scale), looking the way the view from the ground does; no words, no scale. */
         place(u) { S.quiet = true; S.flight = null; S.goal = null; S.off = { yaw: 0, pitch: 0 }; S.turn = [...A.NO_TURN]; if (u > 0) moment(false, true); S.u = u; if (u > 0 && S.lifted) S.look = { yaw: listen().yaw, pitch: listen().pitch }; apply(); },
-        leave() { S.quiet = false; S.flight = null; S.goal = null; S.u = 0; S.lifted = false; ground.setRise(null); stage.setMoment(null); S.moment = ''; $('chx-watch').dataset.up = '0'; },
+        leave() { if (S.left) { S.left = 0; stage.setClear(0); } S.quiet = false; S.flight = null; S.goal = null; S.u = 0; S.lifted = false; ground.setRise(null); stage.setMoment(null); S.moment = ''; $('chx-watch').dataset.up = '0'; },
+        get leftOut() { return S.left > 0.5; }, get u() { return S.u; },
         get up() { return up(); }, get hKm() { return up() ? height() / 1000 : 0; },
         /** test hook: this much of the ground view, whatever the height (null = as it should be). */
         forceShare(x) { S.force = x; apply(); },

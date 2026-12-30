@@ -21,6 +21,10 @@
 #                   month, land and sea by latitude) against the same run off a
 #                   review's figure; the two models it replaced as controls; the
 #                   same places from the ground, later.
+#   chicxulub-seasons.mjs  the same years month by month, in three winters (soot, sulfur,
+#                   dust): the published runs' own months must come back (half a year
+#                   out and no seasons at all are the controls); snow as a budget; the
+#                   haze the climb to orbit goes up through.
 #   chicxulub-today.mjs  the crater today: the ring in the ground found by a search that
 #                   is told nothing about a crater (and a shuffled ground as the
 #                   control), the wells, how the hole filled, the drill core.
@@ -53,7 +57,7 @@
 #
 # The browser gates (tests/chicxulub-page.spec.js, tests/chicxulub-stand.spec.js,
 # tests/chicxulub-rise.spec.js, tests/chicxulub-layout.spec.js,
-# tests/chicxulub-opening.spec.js, tests/chicxulub-years.spec.js, tests/chicxulub-today.spec.js,
+# tests/chicxulub-opening.spec.js, tests/chicxulub-years.spec.js, tests/chicxulub-winters.spec.js, tests/chicxulub-today.spec.js,
 # tests/chicxulub-film.spec.js,
 # tests/deep-time-earth.spec.js)
 # are not run here.
@@ -75,6 +79,7 @@ on:
       - 'tests/chicxulub-ascent.mjs'
       - 'tests/chicxulub-wave.mjs'
       - 'tests/chicxulub-after.mjs'
+      - 'tests/chicxulub-seasons.mjs'
       - 'tests/chicxulub-today.mjs'
       - 'tests/chicxulub-film.mjs'
       - 'js/galaxy-flight.js'         # (the film's cameras)
@@ -139,6 +144,8 @@ jobs:
         run: node tests/chicxulub-wave.mjs
       - name: The years after, on the planet and from the ground
         run: node tests/chicxulub-after.mjs
+      - name: The years after month by month, in three winters
+        run: node tests/chicxulub-seasons.mjs
       - name: the crater today, the ring in the ground, the wells and the core
         run: node tests/chicxulub-today.mjs
       - name: The film (running order, words, cameras, silences)

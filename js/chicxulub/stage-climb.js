@@ -11,6 +11,9 @@
  *  2. THE ROCK IN FLIGHT (`rock`): witness.js's cloud, marched as calculated: a sight-line adds up the rock's own opacity,
  *     lit by the Sun through the rest of it (ascent.js rockSun, a small 3-D table), dark in the Earth's shadow. Its colour is a
  *     guess; its thickness is not turned down.
+ *  3. THE HAZE OF THE YEARS AFTER (`haze`): the layer that hides the Sun from day two on, marched along each sight-line between the heights
+ *     ascent.js hazeAt gives, as bright at each height as hazeLight says. Its colour, its billows and how it glows round the Sun are drawn.
+ *     The land under it gets its snow, its ice and its dead woods from the view on the ground (`uCapYears`).
  * No backticks inside the GLSL.
  */
 import * as THREE from 'three';
@@ -25,11 +28,12 @@ export const CLIMB_DISPLAY = Object.freeze({
     capKm: 2600,                       // how far the finer piece reaches
     rockRgb: Object.freeze([1.0, 0.93, 0.83]),
     rockGain: 1.7,                    // sunlit rock, × what the reckoning gives (display)
+    hazeRgb: Object.freeze({ soot: Object.freeze([0.74, 0.52, 0.30]), dust: Object.freeze([0.74, 0.52, 0.30]), sulfur: Object.freeze([0.87, 0.84, 0.76]) }), hazeGain: 0.72, hazeGrey: Object.freeze([0.003, 0.12]),      // the layer's colour (the veil's, stage.js) and how bright its sunlit top is drawn; in this little light the eye sees no colour, and the view from the ground is grey too
 });
 
 /** The invented detail. `lnQ` = km from the place (x to the right of the crater's direction, y away from it); `lnPx` = a pixel, km. Every layer fades as a pixel grows past it. */
 const LAND_GLSL = /* glsl */`
-varying vec2 vCapQ; uniform float uCapKind; uniform float uCapOn; uniform vec3 uCapX; uniform vec3 uCapY; float lnPx; float lnShade; float lnFine;
+varying vec2 vCapQ; uniform float uCapKind; uniform float uCapOn; uniform vec3 uCapX; uniform vec3 uCapY; uniform vec4 uCapYears; uniform vec3 uCapSnow; float lnPx; float lnShade; float lnFine;
 float lnSeen(float size) { return 1.0 - smoothstep(0.22, 0.7, lnPx / size); }
 vec2 lnHash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 float lnNoise(vec2 p) { return chxNoise(vec3(p, 0.5)); }
@@ -52,6 +56,8 @@ vec2 lnRivers(vec2 q, float apart, float turn, float wide, float seed) {
 float lnWater(vec2 r) { float aa = max(0.004, 0.8 * lnPx); return (1.0 - smoothstep(r.y - aa, r.y + aa, r.x)) * min(1.0, 1.6 * r.y / max(lnPx, 1e-5)); }
 vec3 lnLand(vec3 base, vec2 q, vec2 toSun) {
     float r = length(q); lnShade = 1.0; lnFine = 0.0;
+    // the years after: (snow, ice on the water, dead woods, ferns) as they are on the ground there; the snow goes over into the map's own frost
+    float snow = uCapYears.x, dead = uCapYears.z; base = mix(base, uCapSnow, snow * (1.0 - smoothstep(700.0, 2000.0, r)));
     // the lie of the land: woods and open ground, from tens of km down to a hundred metres; each layer goes when a pixel outgrows it
     float a = lnFbm(q / 26.0 + 3.0) - 0.5, b = lnFbm(q / 5.5 + 13.0) - 0.5, c = lnFbm(q / 1.2 + 29.0) - 0.5, e = lnNoise(q / 0.19 + 41.0) - 0.5;
     float w = 1.5 * a * lnSeen(9.0) + 1.5 * b * lnSeen(2.0) + 1.3 * c * lnSeen(0.5) + 0.55 * e * lnSeen(0.1), fine = lnSeen(1.0);
@@ -63,12 +69,13 @@ vec3 lnLand(vec3 base, vec2 q, vec2 toSun) {
         float open = uCapKind < 0.5 ? 1.0 - smoothstep(0.055, 0.17, r) : 1.0 - smoothstep(0.012, 0.06, q.y);      // (where the reader stood is clear of trees)
         float wood = smoothstep(-0.13, 0.05, w + 0.10 - 0.16 * wetland * fine - open - 0.14 * (1.0 - smoothstep(0.6, 3.5, r)) * lnSeen(0.3));
         vec3 trees = base * vec3(0.50, 0.62, 0.46), glade = mix(base * vec3(1.35, 1.30, 1.10), vec3(0.125, 0.125, 0.060), 0.5), marsh = vec3(0.095, 0.125, 0.045);
+        if (dead + snow > 0.0) { trees = mix(trees, vec3(0.112, 0.096, 0.078), dead); glade = mix(glade, vec3(0.20, 0.17, 0.115), dead); marsh = mix(marsh, vec3(0.15, 0.125, 0.085), dead); glade = mix(glade, vec3(0.115, 0.150, 0.055), 0.75 * uCapYears.w); marsh = mix(marsh, vec3(0.095, 0.140, 0.050), uCapYears.w); trees = mix(trees, uCapSnow * mix(0.62, 0.74, dead), 0.85 * snow); glade = mix(glade, uCapSnow, snow); marsh = mix(marsh, uCapSnow, snow); }
         vec3 near = mix(mix(glade, marsh, 0.7 * wetland) * (1.0 + 0.7 * c + 0.4 * e), trees * (1.0 + 0.9 * c + 0.5 * a), wood);
         col = mix(base * (1.0 + 0.9 * w), near, lnSeen(3.0));
         float cr = lnSeen(0.016); if (cr > 0.0) lnShade = mix(1.0, lnCrowns(q / 0.0098, toSun), cr * wood);
         // a bar of sand along the water, on one side and then the other
         float bar = (1.0 - smoothstep(r1.y + 0.02, r1.y + 0.05, r1.x)) * step(0.52, lnNoise(q / 0.55 + 90.0)) * lnSeen(0.08); col = mix(col, vec3(0.30, 0.255, 0.18), 0.8 * bar * (1.0 - open * 0.0));
-        lnShade = mix(lnShade, 1.0, max(bar, water)); col = mix(col, vec3(0.020, 0.034, 0.030), water); lnFine = water;
+        lnShade = mix(lnShade, 1.0, max(bar, water)); col = mix(col, mix(vec3(0.020, 0.034, 0.030), uCapSnow * vec3(0.80, 0.84, 0.88), uCapYears.y), water); lnFine = water * (1.0 - uCapYears.y);
     } else {
         // lava country: broad steps, dark at their edges, thin scrub on them
         float z = lnFbm(q / 11.0 + 5.0) * 7.0 + 0.5 * lnNoise(q / 1.7), f = fract(z), k = floor(z);
@@ -117,6 +124,33 @@ void main() {
     #include <colorspace_fragment>
 }`;
 
+const HAZE_FRAG = /* glsl */`
+precision highp float;
+varying vec2 vNdc;
+uniform mat4 uInvVP; uniform vec3 uCamWorld; uniform vec3 uCentre; uniform vec3 uSun; uniform vec4 uHaze; uniform vec3 uHazeC; uniform float uMurk; uniform float uGain; uniform float uFade;
+${EARTH_SKY_GLSL}
+${NOISE_GLSL}
+void main() {
+    vec4 far = uInvVP * vec4(vNdc, 1.0, 1.0); vec3 d = normalize(far.xyz / far.w), c = uCamWorld - uCentre;
+    float base = uHaze.x, top = uHaze.y, R1 = ES_R + top, rc = length(c), t0 = 0.0, t1;
+    if (rc > R1) { t0 = esRaySphere(c, d, R1); if (t0 < 0.0) discard; }
+    t1 = esRaySphereFar(c, d, R1); float g = esRaySphere(c, d, ES_R); if (g > 0.0) t1 = min(t1, g);
+    float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), Tr = 1.0, tp = t0, sunward = pow(max(dot(d, uSun), 0.0), 24.0); vec3 col = vec3(0.0);
+    for (int i = 1; i <= HZ_STEPS; i++) {
+        float u = (float(i) - 0.5 + 0.8 * (jit - 0.5)) / float(HZ_STEPS), u1 = float(i) / float(HZ_STEPS), t = t0 + (t1 - t0) * u * u, tn = t0 + (t1 - t0) * u1 * u1;
+        vec3 p = c + d * t; float r = length(p), h = r - ES_R, dt = tn - tp; tp = tn; vec3 n = p / r;
+        // billows along its top (drawn), and an edge a few kilometres deep
+        float bil = chxFbm(n * 38.0, 3), lid = top - 5.0 * bil, k = uHaze.z / (top - base) * smoothstep(base - 3.0, base + 3.0, h) * (1.0 - smoothstep(lid - 4.0, lid, h)) * (0.75 + 0.5 * bil) + uMurk * exp(-max(h, 0.0) / 1.6);
+        if (k * dt < 1e-6) continue;
+        // the Sun's light at this height: a straight line in its logarithm between the top and the ground
+        float mu = dot(n, uSun), day = smoothstep(-0.10, 0.12, mu) * (0.35 + 0.65 * max(mu, 0.0)), light = exp(uHaze.w * clamp((top - h) / (top - base), 0.0, 1.0));
+        float take = Tr * (1.0 - exp(-k * dt)); col += take * light * day * (0.62 + 0.8 * bil) * (1.0 + 1.6 * sunward); Tr *= exp(-k * dt); if (Tr < 0.003) break;
+    }
+    gl_FragColor = vec4(col * uHazeC * uGain * uFade, (1.0 - Tr) * uFade);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+}`;
+
 const half = (data, w, h) => { const o = new Uint16Array(data.length); for (let i = 0; i < o.length; i++) o[i] = THREE.DataUtils.toHalfFloat(Math.min(6e4, data[i])); const n = data.length / w / h, t = new THREE.DataTexture(o, w, h, n === 4 ? THREE.RGBAFormat : THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
 
 /**
@@ -124,7 +158,7 @@ const half = (data, w, h) => { const o = new Uint16Array(data.length); for (let 
  * @param o.planet  the planet's own patch for applyAir (stage.js), given the small waves of a sea seen from close by
  */
 export function createClimb({ scene, air, centre, planet, low = false }) {
-    const U = { uCapKind: { value: 0 }, uCapOn: { value: 1 }, uCapX: { value: new THREE.Vector3(1, 0, 0) }, uCapY: { value: new THREE.Vector3(0, 0, 1) } }, tab = A.hourTable(), nD = low ? 60 : 90, nB = low ? 36 : 48;
+    const U = { uCapKind: { value: 0 }, uCapOn: { value: 1 }, uCapX: { value: new THREE.Vector3(1, 0, 0) }, uCapY: { value: new THREE.Vector3(0, 0, 1) }, uCapYears: { value: new THREE.Vector4(0, 0, 0, 0) }, uCapSnow: { value: new THREE.Vector3(0.8, 0.83, 0.88) } }, tab = A.hourTable(), nD = low ? 60 : 90, nB = low ? 36 : 48;
     air.uniforms.uHourTab.value = half(tab.data, tab.w, tab.h);
     const map = new Float32Array(nD * nB).fill(1), shadowTex = half(map, nD, nB); shadowTex.wrapT = THREE.RepeatWrapping; air.uniforms.uRockTab.value = shadowTex;
     const S = { on: false, at: null, kind: 0, topKm: 0, aloft: 0, rockOn: true };
@@ -178,6 +212,18 @@ export function createClimb({ scene, air, centre, planet, low = false }) {
         transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, fog: false });
     const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     const rock = new THREE.Mesh(tri, rockMat); rock.frustumCulled = false; rock.renderOrder = 5; rock.visible = false; scene.add(rock);
+    // ── 3. the haze of the years after ──
+    const hazeMat = new THREE.ShaderMaterial({
+        defines: { HZ_STEPS: low ? 14 : 30 },
+        uniforms: { ...air.view, uCentre: air.uniforms.uAirCentre, uSun: air.uniforms.uAirSun, uHaze: { value: new THREE.Vector4(15, 60, 1, 0) }, uHazeC: { value: new THREE.Vector3(1, 1, 1) }, uMurk: { value: 0 }, uGain: { value: 1.5 }, uFade: { value: 1 } },
+        vertexShader: 'varying vec2 vNdc; void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: HAZE_FRAG,
+        transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, fog: false });
+    const hazeMesh = new THREE.Mesh(tri, hazeMat); hazeMesh.frustumCulled = false; hazeMesh.renderOrder = 5; hazeMesh.visible = false; scene.add(hazeMesh);
+    /** `haze`: ascent.js hazeAt (null = none); `years`: later.js's scenery at that moment (null = the first day). */
+    function setYears(haze, years, murkPerM = 0) {
+        S.haze = haze; U.uCapYears.value.set(years?.snow ?? 0, years?.ice ?? 0, years?.bare ?? 0, years?.ferns ?? 0); const dirt = 0.55 * (years?.dirt ?? 0); U.uCapSnow.value.set(0.80 - 0.50 * dirt, 0.83 - 0.54 * dirt, 0.88 - 0.60 * dirt);
+        if (haze) { hazeMat.uniforms.uHaze.value.set(haze.baseKm, haze.topKm, haze.tau, Math.log(Math.max(haze.light, 1e-6))); hazeMat.uniforms.uMurk.value = 1000 * murkPerM; }
+    }
     const refill = (tex, src) => { const d = tex.image.data; for (let i = 0; i < d.length; i++) d[i] = THREE.DataUtils.toHalfFloat(Math.min(6e4, src[i])); tex.needsUpdate = true; };
     /** The moment the climb is held at: the Sun (stage axes) and witness.js's cloud, already put at that time. */
     function setMoment({ sun, cloud, t, fine = true }) {
@@ -192,14 +238,15 @@ export function createClimb({ scene, air, centre, planet, low = false }) {
         A.rockSun(cloud, sun, S.topKm, { ...G3, out: inside, steps: fine ? 12 : 7 }); refill(sunTex, inside);
     }
     return {
-        cap, rock, setPlace, setMoment,
-        clear() { S.on = false; cap.visible = rock.visible = false; air.uniforms.uHourOn.value = air.uniforms.uRockOn.value = 0; },
+        cap, rock, haze: hazeMesh, setPlace, setMoment, setYears,
+        clear() { S.on = false; setYears(null, null); cap.visible = rock.visible = hazeMesh.visible = false; air.uniforms.uHourOn.value = air.uniforms.uRockOn.value = 0; },
         /** What is drawn from height hKm: the rock not from under the air it is thrown over (the view from the ground draws that). */
-        show(hKm, { opened = 1 } = {}) { cap.visible = S.on && !!S.at; rock.visible = S.on && S.shown > 0; rockMat.uniforms.uGain.value = air.uniforms.uAirGain.value * opened; },
-        hide() { cap.visible = rock.visible = false; },
+        show(hKm, { opened = 1, haze = 1 } = {}) { cap.visible = S.on && !!S.at; hazeMesh.visible = S.on && !!S.haze && haze > 0.002; hazeMat.uniforms.uFade.value = haze; hazeMat.uniforms.uGain.value = air.uniforms.uAirGain.value * opened;
+            if (hazeMesh.visible) { const c = CLIMB_DISPLAY.hazeRgb[S.haze.key], l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], [a, b] = CLIMB_DISPLAY.hazeGrey, L = A.hazeLight(S.haze, hKm), g = 1 - smooth(Math.log(a), Math.log(b), Math.log(L)), dim = 0.45 + 0.55 * (1 - g); hazeMat.uniforms.uHazeC.value.set(...[0.90, 0.99, 1.12].map((q, k) => (c[k] + (q * l - c[k]) * g) * CLIMB_DISPLAY.hazeGain * dim)); } rock.visible = S.on && S.shown > 0; rockMat.uniforms.uGain.value = air.uniforms.uAirGain.value * opened; },
+        hide() { cap.visible = rock.visible = hazeMesh.visible = false; },
         /** test hooks: the invented detail, and the rock with its shadow, off (the browser gate's controls). */
         setDetail(on) { U.uCapOn.value = on ? 1 : 0; }, setRock(on) { S.rockOn = !!on; },
-        get state() { return { on: S.on, at: S.at, kind: S.kind, rock: !!S.drawRock, rockTopKm: S.topKm, aloft: S.aloft, detail: U.uCapOn.value }; },
+        get state() { return { on: S.on, at: S.at, kind: S.kind, rock: !!S.drawRock, rockTopKm: S.topKm, aloft: S.aloft, haze: S.haze, years: U.uCapYears.value.toArray(), detail: U.uCapOn.value }; },
         shadowAt: (n) => A.shadowAt(map, n, { nD, nB }), shadowMap: () => (S.drawRock ? map : null), shadowGrid: { nD, nB },
     };
 }

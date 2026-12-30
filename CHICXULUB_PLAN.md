@@ -17,6 +17,7 @@
 | How the hole opens and falls in: the published iSALE-3D runs of Collins et al. 2020, read frame by frame, with the rock in section | built 2026-12-27 (§Z) — replaces the sketch |
 | Climate: the output of a published soot run, by latitude, land and sea apart (§AI) | built 2026-12-29 — replaces the one-reservoir box; one run, one amount of soot |
 | The years after on the planet and from the ground (§AI) | built — software-rendered only |
+| … month by month, in three winters (soot, sulfur, dust), and the rise to orbit out of them (§AL) | built 2026-12-30 — software-rendered only |
 | Earthquake (`seismic.js`): PREM arrival times, surface-wave ground motion and dynamic stress, antipodal focus, ripple on the stage | built 2026-12-14 — order of magnitude, coefficients from memory |
 | Volcanism (`volcanism.js`): where the Deccan was, how hard it shook, the energy budget, three readings | built 2026-12-14 — interpretive; Deccan numbers from memory |
 
@@ -33,8 +34,9 @@ with 5–20 % of its iridium in the global layer.
    inner rim (outer ring −2.5σ), resting on two sections.
 4. **The trajectory uses today's geography**: site latitude, obliquity, and
    present-day distances to every ejecta site.
-5. **The climate is one published soot run** (§AI): 15,000 Tg, which other evidence
-   puts lower; yearly means by latitude, no carbon cycle.
+5. **The climate is one published model** (§AI, §AL), given soot, sulfur or dust one
+   at a time; the story is told by 15,000 Tg of soot, which other evidence puts
+   lower. By latitude, no weather, no carbon cycle, and never all three together.
 6. The collapse is no longer a sketch (§Z), but it is one slice per angle at one
    speed, and the whole stage has never been seen on a GPU.
 
@@ -1048,3 +1050,35 @@ now waits on A (see its entry).
 2. Is the page for the public showcase or a research tool first? (Sets how
    much of F and E is worth doing.)
 3. Open the PR now, or after step A?
+
+### AL. The dark years, longer: seasons, three winters, and the way up — *built 2026-12-30*
+
+**Asked for:** "Extend the dark years": real seasons at the places, a choice between soot, dust and sulfur, and the rise to orbit after the first day.
+
+**Data.** PANGAEA 909529 holds four files; the dust and the SO₂ run are read now too (`scripts/build-chicxulub-soot-run.py --dir … [--check]`, sha-pinned, one reduction for all three;
+`soot-run-data.js` came out byte for byte as before; new `winter-runs-data.js`). Per run: light by month; land and sea by belt; what each calendar month adds to the yearly mean (0.4 °C steps, int8); rain and
+evaporation at the three places' latitudes.
+
+**Months** (`seasons.js`, PURE; `after.js seasonAdds`). The runs start on 1 January, the impact was in spring (about 20 April: the page's older choice, assumed). A month is the yearly mean at that moment plus what that calendar
+month adds, read at the two times the run passed it, before and after, and joined. **The gate**: started in January the rule must give the run's own months back — it does, to 0.20 °C over 60 months; half a year out it misses
+by 4.5 °C on average, without seasons by 2.4. The soot winter's yearly numbers did not change (65,302 compared, none different).
+
+**Three winters** (`after.js makeWinter`, `WINTERS`): soot (dark 20 months, −15.9 °C, within 2 °C after 9.4 years), sulfur (never under 23 % of the light, −14.0, 10.1 years), dust (1.4 % at worst, −4.3, 1.6 years; its grains
+clumped and fell — the other team's, the same mass, did not). Each is held to its own curve in the review's figure and not to another's. One switch for the page (`setWinter`, `?winter=`), beside both views and in Step 4, where Tanis is drawn month
+by month in all three. The film stays with the soot and with yearly means (it crosses six years in nine seconds).
+
+**On the ground** (`later.js`): the noon Sun of the date; snow and river ice as a day-by-day budget from the runs' rain and temperature with degree-day rules from memory (`PACK`, `verified: false`); a white sky under sulfur (the beam's
+light moved into the sky, the total unchanged, drawn). At Tanis under soot: first July 1 °C (was 26), the river frozen from October of the first year to June of the sixth, snow in July of the second, −30 °C in the third winter, first real summer
+in the sixth year. India: the rains fail (0.7 against 6.5 mm a day).
+
+**On the planet**: while the clock stands still the picture is of that month (white to that month's frost, the Sun over its latitude); while it plays, the year's mean. Eased over half a second.
+
+**Up out of it** (`ascent.js hazeAt`, `milestonesAfter`; `stage-climb.js` haze pass). **Bardeen et al. 2017 could be read at last** (PMC): soot put in at the tropopause (15 km), lifted to as much as 90 km, the air at 45–60 km more than 200 °C
+warmer, below 48 km by year three; ozone down to 20 %, ultraviolet about three times normal in the sixth to eighth year (now in the caption where the Sun returns). Toon, Bardeen & Garcia 2016 (ACP 16, 13185) was read last, once its site was allowed: most of the sulfur and all of the dust come back with the hot debris near 70 km (Gaussian, half width 6.6 km) and may soon have sunk below 50 km, the rest is mixed above the tropopause; so both layers now start at 15 to 50 km (they had been guessed at 16 to 32 and 12 to 45) and how fast they sank is ASSUMED. The same paper sets the dust's mass, 2 × 10¹⁸ g, as an UPPER limit (the lower is zero), and the page says so. Light inside the layer is linear in its
+logarithm. From 2,500 km up the layer is left out of the picture (display; the note and a mark on the scale say so). Changing the winter keeps the height: that is the comparison.
+
+**Speed** (software renderer, 1280 × 720, median frame, live version → this): ground 180 → 165 ms, planet 204 → 209, a step of the clock 43 → 39. The climb through the haze is 414 ms.
+
+**Tests**: `tests/chicxulub-seasons.mjs` (52), `tests/chicxulub-after.mjs` §6 rewritten, `tests/chicxulub-winters.spec.js` (4), `tests/chicxulub-years.spec.js` updated.
+
+**Not done.** The three together (nobody ran them in this data set). Light by latitude (the poles clear about a year earlier in Bardeen et al. 2017). Night. Weather. Nobody has seen any of it on a real graphics card.

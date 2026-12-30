@@ -18,7 +18,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeou
 
 /** `stand`, `today`: the page's kits (null: that part of the film is left out). `hooks`: { hold() } stops the clock. */
 export function createFilm({ stage, canvas, tl, stand = null, today = null, hasCut = false, low = false, hooks }) {
-    const wit = stand?.witnessFor(FILM.place, FILM.hour) ?? null, years = stand?.laterFor(FILM.place) ?? null;
+    const wit = stand?.witnessFor(FILM.place, FILM.hour) ?? null, years = stand?.laterFor(FILM.place, { winter: 'soot', seasons: false }) ?? null;      // (six years in nine seconds: no time for seasons)
     const F = makeFilm({ tl, wit, years, now: today ? { map: today.map, head: today.head, ring: today.ring, along: today.along } : null }), sound = stand?.sound ?? createSound();
     const S = { on: false, f: 0, id: null, group: null, playing: false, loose: false, ready: false, loud: false, still: matchMedia('(prefers-reduced-motion: reduce)').matches, said: '', grabs: 0, blasts: 0 };
     const veil = $('chx-film-veil'), dark = $('chx-film-dark'), ink = veil.getContext('2d');

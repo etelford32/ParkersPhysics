@@ -203,7 +203,7 @@ test('3-D stage: play runs the clock forward and the slider takes it back', asyn
     const end = await page.evaluate(() => ({ t: window.__chicxulub.state.W.t, end: window.__chicxulub.SM.LONG_END_S }));
     expect(end.t / end.end).toBeCloseTo(1, 6);
     await expect(page.locator('#chx-stage-phase b')).toHaveText('Warm again, not the same');
-    await expect(page.locator('#chx-stage-clock')).toHaveText('T+30.0 years');
+    await expect(page.locator('#chx-stage-clock')).toHaveText('T+30.0 years · April');
     await expect(page.locator('#chx-stage-kv')).toContainText('gone');
 });
 

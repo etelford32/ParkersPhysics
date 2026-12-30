@@ -27,7 +27,8 @@
  * speed in real time, however fast the clock is running.
  *
  * THE YEARS AFTER (later.js): the same places from the second day to the twelfth year. The kernel says how light and how cold it is;
- * `years()` turns that into snow, ice, bare trees, ferns and a lamp, all of them drawn, and undoes it for the first day.
+ * `years()` turns that into snow, ice, bare trees, ferns and a lamp, all of them drawn, and undoes it for the first day. Deep snow buries what is
+ * low (`uDeep`): the viewer stands on top of it, so everything that grows is drawn that much lower.
  *
  * RISING (ascent.js): `setRise` lifts the eye. The land curves away with the Earth here too (a horizon that stays at eye level
  * is the first thing one would notice), and through the hand-over the picture is laid over the planet's, drawn from the same eye.
@@ -57,7 +58,7 @@ export const GROUND_DISPLAY = Object.freeze({
 });
 /** Where to look as the story goes on: degrees right of the crater, degrees up. One turn of the head per event; any drag stops it. */
 const LOOK = Object.freeze({ before: [0, 9], impact: [0, 9], cloud: [0, 15], fire: [0, 7], sunout: 'sun', p: [0, 8], glow: [0, 11], s: [4, 6], r: [6, 0], sky: [-6, 30], surge: [16, -7], first: [6, -8], hail: [0, 1], blast: [54, 4], sea: [0, 5], dawn: [0, 12],
-    lamp: [-14, -4], summer: [18, 4], coldest: [-10, 2], week: [22, 6], freeze: [-20, -9], year: [10, -2], glimmer: [0, 12], light: [-12, 4], sun: 'sunback', thaw: [-18, -8], six: [20, 3], green: [14, -3] });
+    lamp: [-14, -4], summer: [18, 4], snowjuly: [-6, -6], again: [16, -2], coldest: [-10, 2], week: [22, 6], freeze: [-20, -9], year: [10, -2], glimmer: [0, 12], light: [-12, 4], sun: 'sunback', thaw: [-18, -8], six: [20, 3], green: [14, -3] });
 
 // ── the painted plants ──────────────────────────────────────────────────────
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -192,7 +193,7 @@ vec3 gwGlow(vec3 f, float detail) {
 const SKYLUT_FRAG = /* glsl */`
 precision highp float;
 varying vec2 vUv;
-uniform vec3 uSun; uniform sampler2D uCloud; uniform sampler2D uShade; uniform float uVeil; uniform float uGain; uniform float uLitShow; uniform int uSteps; uniform vec3 uVeilTint;
+uniform vec3 uSun; uniform sampler2D uCloud; uniform sampler2D uShade; uniform float uVeil; uniform float uGain; uniform float uLitShow; uniform int uSteps; uniform vec3 uVeilTint; uniform vec3 uVeilMilk;
 ${EARTH_SKY_GLSL}
 ${NOISE_GLSL}
 // the kernel's grid of directions through a quadratic B-spline (four bilinear reads), so its cells do not show
@@ -221,6 +222,8 @@ void main() {
     float solid = smoothstep(0.30, 0.62, k.r);
     vec3 rock = vec3(1.0, 0.95, 0.87) * k.g * k.g * uLitShow * mix(0.35, 1.0, solid) * (0.92 + 0.5 * (chxFbm(d * 21.0, 4) - 0.35));
     vec3 col = (air * shade + T * rock) * uVeil * uVeilTint;
+    // the part of the Sun's beam that a fine haze has spread over the whole sky, brighter round the Sun (0 without one)
+    col += uVeilMilk * uVeilTint * (0.78 + 1.5 * pow(max(dot(d, uSun), 0.0), 7.0));
     gl_FragColor = vec4(col * uGain, max(k.r, 1.0 - uVeil));
 }`;
 
@@ -278,7 +281,7 @@ void main() {
 const LIGHT = /* glsl */`
 uniform vec3 uSunL; uniform vec3 uSunE; uniform vec3 uSkyE; uniform vec3 uGlowE; uniform vec3 uFireE; uniform vec3 uFloorE; uniform vec3 uFogCol; uniform float uFogPerM; uniform float uAirPerM; uniform float uCover;
 // the years after (later.js): a lamp beside the viewer (candela over the light unit, times the eye's gain), and what the land has come to: snow, ice, bare, ferns; soot, browning
-uniform vec3 uLamp; uniform vec4 uYears; uniform vec2 uSoot;
+uniform vec3 uLamp; uniform vec4 uYears; uniform vec2 uSoot; uniform float uDeep;
 vec3 gwLamp(vec3 world, vec3 n) { vec3 v = cameraPosition + vec3(0.45, -0.35, -0.5) - world; float d2 = dot(v, v) + 0.35; return uLamp * max(0.18, dot(n, v / sqrt(d2))) / d2; }
 vec3 gwSnow(float n1, float n3) { return mix(vec3(0.80, 0.83, 0.88), vec3(0.235, 0.225, 0.215), uSoot.x * (0.45 + 0.5 * n1)) * (0.88 + 0.24 * n3); }
 vec3 gwLit(vec3 n) { float up = 0.5 + 0.5 * n.y; return uSunE * max(dot(n, uSunL), 0.0) + (uSkyE + uGlowE) * up + uFireE * max(0.25, -n.z * 0.8 + 0.3) + uFloorE * (0.6 + 0.4 * up); }
@@ -362,7 +365,7 @@ void main() {
         vec3 w = vW * vec3(0.09, 1.0, 0.16); float i1 = chxNoise(w + 3.0); float i2 = chxNoise(vW * vec3(0.9, 1.0, 1.3)); float i3 = chxNoise(vW * vec3(6.0, 1.0, 8.0));
         float ice = smoothstep(1.0 - 1.15 * uYears.y, 1.25 - 1.15 * uYears.y, 0.6 * i1 + 0.4 * i2 + 0.12);
         float crack = 1.0 - smoothstep(0.0, 0.035, abs(chxNoise(vW * vec3(0.33, 1.0, 0.5) + 11.0) - 0.5));
-        vec3 up = vec3(0.0, 1.0, 0.0); vec3 face = mix(vec3(0.075, 0.095, 0.105), gwSnow(i2, i3), smoothstep(0.34, 0.60, 0.55 * i1 + 0.45 * i2)) * (1.0 - 0.45 * crack);
+        vec3 up = vec3(0.0, 1.0, 0.0); vec3 face = mix(vec3(0.075, 0.095, 0.105), gwSnow(i2, i3), smoothstep(0.34, 0.60, 0.55 * i1 + 0.45 * i2 + 0.55 * min(1.0, 1.6 * uDeep))) * (1.0 - 0.45 * crack * (1.0 - min(1.0, 3.0 * uDeep)));
         col = mix(col, face * (gwLit(up) + gwLamp(vW, up)) + 0.35 * fr * sky, ice);
     }
     gl_FragColor = vec4(gwRoll(gwHaze(col, vW)), 1.0);
@@ -373,7 +376,7 @@ void main() {
 const PLANT_VERT = /* glsl */`
 attribute vec3 iPos; attribute vec3 iSize; attribute vec2 iRand;
 varying vec2 vUv2; varying vec3 vW; varying float vV; varying float vU; varying vec3 vR; varying vec3 vTo; varying float vSh; varying float vKind;
-uniform float uWind; uniform float uGust; uniform float uShakeA; uniform float uDown; uniform float uTimeW; uniform vec4 uYears;
+uniform float uWind; uniform float uGust; uniform float uShakeA; uniform float uDown; uniform float uTimeW; uniform vec4 uYears; uniform float uDeep;
 void main() {
     // plants that come up in the years after (iRand.x over 1): each in its own time, from nothing
     float young = step(1.0, iRand.x); vec2 size = iSize.xy * mix(1.0, smoothstep(0.0, 1.0, uYears.w * 1.7 - 0.7 * iRand.y), young);
@@ -388,7 +391,7 @@ void main() {
     vec3 off = right * position.x * size.x + right * (sw * v * v * size.y);
     float h = v * size.y;
     float bend = mix(v, 1.0, fall);
-    vec3 p = iPos + off + vec3(0.0, cos(ang * bend) * h - dot(iPos.xz, iPos.xz) / 12742000.0, sin(ang * bend) * h);
+    vec3 p = iPos - vec3(0.0, uDeep, 0.0) + off + vec3(0.0, cos(ang * bend) * h - dot(iPos.xz, iPos.xz) / 12742000.0, sin(ang * bend) * h);
     vKind = iSize.z + 8.0 * young;
     vUv2 = vec2((iSize.z - 4.0 * floor(iSize.z / 4.0) + clamp(position.x + 0.5, 0.004, 0.996)) / 4.0, 1.0 - (floor(iSize.z / 4.0) + 1.0 - clamp(v, 0.002, 0.996)) / 2.0);
     vW = p; vV = v; vU = position.x * 2.0; vR = right; vTo = to; vSh = 0.78 + 0.44 * iRand.y;
@@ -462,7 +465,7 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
     // ── the sky picture (azimuth × height), drawn when the clock moves; the dome, the water and the haze read it ──
     const lut = new THREE.WebGLRenderTarget(low ? 384 : 768, low ? 112 : 224, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, depthBuffer: false });
     const lutMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: SKYLUT_FRAG,
-        uniforms: { uSun: { value: new THREE.Vector3(0, 0, 1) }, uCloud: { value: cloudTex }, uShade: { value: shadeTex }, uVeil: { value: 1 }, uGain: { value: 1 }, uLitShow: { value: W.VIEW.litShow }, uSteps: { value: low ? 9 : 18 }, uVeilTint: { value: new THREE.Vector3(1, 1, 1) } } });
+        uniforms: { uSun: { value: new THREE.Vector3(0, 0, 1) }, uCloud: { value: cloudTex }, uShade: { value: shadeTex }, uVeil: { value: 1 }, uGain: { value: 1 }, uLitShow: { value: W.VIEW.litShow }, uSteps: { value: low ? 9 : 18 }, uVeilTint: { value: new THREE.Vector3(1, 1, 1) }, uVeilMilk: { value: new THREE.Vector3() } } });
     const lutScene = new THREE.Scene(), lutCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), tri = new THREE.PlaneGeometry(2, 2); lutScene.add(Object.assign(new THREE.Mesh(tri, lutMat), { frustumCulled: false }));
     const V = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) }), N = (v = 0) => ({ value: v });
     const col = (T) => { const c = blackbodyRgb(T).rgb, y = lumOf(c); return new THREE.Vector3(c[0] / y, c[1] / y, c[2] / y); };
@@ -473,7 +476,7 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
         uInvVP: { value: new THREE.Matrix4() }, uSunF: V(0, 0, 1), uSunCol: V(1, 1, 1), uSunShow: N(), uStars: N(),
         uLevel: N(-11), uSea: N(), uBore: { value: new THREE.Vector4(-1e6, 1, 0, 88) }, uDrift: { value: new THREE.Vector2() }, uRough: N(0.5), uWaterAlb: V(0.05, 0.065, 0.05), uFoam: N(), uWetY: N(-11),
         uWind: N(), uGust: N(0.3), uShakeA: N(), uDown: N(), uPlants: { value: null }, uDead: { value: null },
-        uLamp: V(), uYears: { value: new THREE.Vector4(0, 0, 0, 0) }, uSoot: { value: new THREE.Vector2(0, 0) },
+        uLamp: V(), uYears: { value: new THREE.Vector4(0, 0, 0, 0) }, uSoot: { value: new THREE.Vector2(0, 0) }, uDeep: { value: 0 },
         uBox: V(16, 11, 16), uTravel: V(), uVel: V(0, -7, 0), uShow: N(), uLen: N(1 / 40), uCol: V(),
     };
     const glowCold = col(GLOW.spheruleK - 180), glowHot = col(GLOW.spheruleK + 220);
@@ -604,18 +607,20 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
         const v = br.kgM2S > 0 ? Math.min(20, W.terminalSpeed(Math.sqrt(pl.grainMm[0] * pl.grainMm[1]))) : 1.5; S.vel = under ? [0.4, -0.5, W.GULF_ROW.flowMs * 0.05] : a.years ? [0.35 * Math.sin(S.wall * 0.31), -0.9, 0.55] : [0, -v, wind * 0.42]; if (a.years) { U.uShow.value = S.flakes; rain.visible = S.flakes > 0.02; } U.uVel.value.set(...S.vel); if (under) { U.uShow.value = 0.7; rain.visible = true; }
     }
     /** The years after (later.js): snow, ice, dead wood, ferns, the lamp, and light coloured by what still hangs in the air (drawn). */
-    const lampCol = new THREE.Vector3(), tint = new THREE.Vector3();
+    const lampCol = new THREE.Vector3(), tint = new THREE.Vector3(), milk = new THREE.Vector3();
     function years(a, g) {
-        const y = a.years; U.uYears.value.set(y?.snow ?? 0, y?.ice ?? 0, y?.bare ?? 0, y?.ferns ?? 0); U.uSoot.value.set(y?.soot ?? 0, y?.brown ?? 0); lutMat.uniforms.uVeilTint.value.set(1, 1, 1); U.uLamp.value.set(0, 0, 0); S.iced = y?.ice ?? 0; lands.get(S.kind).meadow.visible = (y?.ferns ?? 0) > 0.02;
+        const y = a.years; U.uYears.value.set(y?.snow ?? 0, y?.ice ?? 0, y?.bare ?? 0, y?.ferns ?? 0); U.uSoot.value.set(y?.dirt ?? 0, y?.brown ?? 0); U.uDeep.value = y?.snowM ?? 0; lutMat.uniforms.uVeilTint.value.set(1, 1, 1); lutMat.uniforms.uVeilMilk.value.set(0, 0, 0); U.uLamp.value.set(0, 0, 0); S.iced = y?.ice ?? 0; lands.get(S.kind).meadow.visible = (y?.ferns ?? 0) > 0.02;
         if (!y) { U.uLen.value = 1 / 40; U.uNightSky.value.set(...GROUND_DISPLAY.nightSky); U.uFloorE.value.set(...GROUND_DISPLAY.nightGround); return; }
         lampCol.copy(S.lampCol ??= col(SCENE.lampK)); const flick = S.still ? 1 : 1 + 0.05 * Math.sin(S.wall * 9.1) + 0.04 * Math.sin(S.wall * 13.7 + 1); U.uLamp.value.copy(lampCol).multiplyScalar(SCENE.lampCd * y.lamp * flick / W.LUX_PER_UNIT * g);
-        const v = 1 - y.light; tint.set(1, 1 - GROUND_DISPLAY.dustTint[0] * v, 1 - GROUND_DISPLAY.dustTint[1] * v); lutMat.uniforms.uVeilTint.value.copy(tint); for (const u of [U.uSunE, U.uSkyE, U.uSunCol]) u.value.multiply(tint);
+        // a haze that scatters takes from the beam and gives to the sky; the light that arrives is the same (later.js WINTER_SCENE.milk, drawn)
+        if (y.milk > 0) { const mu = Math.max(0, S.L[2]); milk.copy(U.uSunE.value).multiplyScalar(mu * y.milk); U.uSunE.value.multiplyScalar(1 - y.milk); U.uSkyE.value.add(milk); lutMat.uniforms.uVeilMilk.value.copy(milk).multiplyScalar(1 / (Math.PI * g)); }
+        const v = 1 - y.light; tint.set(1 - (1 - y.tint[0]) * v, 1 - (1 - y.tint[1]) * v, 1 - (1 - y.tint[2]) * v); lutMat.uniforms.uVeilTint.value.copy(tint); for (const u of [U.uSunE, U.uSkyE, U.uSunCol]) u.value.multiply(tint);
         // the Sun's disc through the dust: dull until much of the light is back
         U.uSunShow.value = y.light ** 1.6;
         // in the dark the faint even light that is always drawn is turned well down: the lamp is what one sees by
         const floor = 1 - 0.72 * y.lamp; U.uNightSky.value.set(...GROUND_DISPLAY.nightSky).multiplyScalar(floor * (1 - 0.5 * y.lamp)); U.uFloorE.value.set(...GROUND_DISPLAY.nightGround).multiplyScalar(floor);
         // what falls: thin snow and soot while it is freezing, ash-grey (the amount is drawn)
-        S.flakes = y.yr < 7 ? 0.10 + 0.45 * y.snow * (1 - ramp(0.5, 0.95, y.light)) : 0; U.uLen.value = 1 / 22;
+        S.flakes = !S.wit.seasons ? (y.yr < 7 ? 0.10 + 0.45 * y.snow * (1 - ramp(0.5, 0.95, y.light)) : 0) : Math.max(y.winter === 'sulfur' ? 0 : 0.10 * (1 - ramp(0.5, 0.95, y.light)), 0.42 * (1 - ramp(-2, 2, y.tempC))); U.uLen.value = 1 / 22;
     }
     const ramp = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
     const clampPitch = (p) => Math.max(-55, Math.min(88, p));
@@ -623,7 +628,7 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
     function lookAt(id, { instant = false } = {}) {
         if (!S.wit || S.look === id) return; S.look = id;
         let to = LOOK[id] ?? LOOK.before;
-        if (to === 'sunback') to = [((S.wit.sun0.azDeg - S.wit.place.toCraterDeg + 540) % 360 - 180) * 0.8, Math.max(10, Math.min(27, S.wit.sun0.altDeg - 20))];      // the Sun and the ground under it, both in the picture
+        if (to === 'sunback') { const s = S.wit.at(S.t).sun; to = [((s.azDeg - S.wit.place.toCraterDeg + 540) % 360 - 180) * 0.8, Math.max(10, Math.min(27, s.altDeg - 20))]; }      // the Sun and the ground under it, both in the picture
         if (to === 'sun') { const s = W.sunAt(S.wit.place, S.wit.hour, S.t), az = ((s.azDeg - S.wit.place.toCraterDeg + 540) % 360) - 180; to = [Math.max(-70, Math.min(70, az * 0.75)), Math.max(12, Math.min(38, s.altDeg - 14))]; }
         if (instant || S.still) { S.yaw = to[0]; S.pitch = to[1]; S.turn = null; } else S.turn = { from: [S.yaw, S.pitch], to, t0: null, s: 2.2 };
         S.redraw = true;
@@ -721,7 +726,7 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
         setCloud(on) { S.cloud = !!on; S.dirty = true; }, setGlow(on) { S.glow = !!on; S.dirty = true; },
         /** test hook: where a direction (degrees right of the crater, degrees up) lands on the canvas, in CSS px; null behind the viewer. */
         screenAt(azRel, el) { const a = azRel * Math.PI / 180, e = el * Math.PI / 180, v = new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a)).multiplyScalar(5000).add(camera.position); const f = v.clone().sub(camera.position).applyQuaternion(camera.quaternion.clone().invert()); if (f.z > 0) return null; v.project(camera); return { x: (v.x + 1) / 2 * canvas.clientWidth, y: (1 - v.y) / 2 * canvas.clientHeight }; },
-        get state() { return { on: S.on, place: S.wit?.place.key ?? null, hour: S.wit?.hour ?? null, t: S.t, yaw: S.yaw, pitch: S.pitch, turning: !!S.turn, frames: S.frames, eye: S.eye, fov: camera.fov, still: S.still, shake: S.shake ?? 0, waterY: U.uLevel.value, wind: U.uWind.value, down: U.uDown.value, rain: rain.visible ? U.uShow.value : 0, sunShow: U.uSunShow.value, glowMax: U.uGlowMax.value, stars: U.uStars.value, cover: U.uCover.value, tilt: [camera.rotation.x, camera.rotation.z], years: S.now?.years ? { snow: U.uYears.value.x, ice: U.uYears.value.y, bare: U.uYears.value.z, ferns: U.uYears.value.w, lamp: U.uLamp.value.x, flakes: rain.visible ? S.flakes : 0 } : null, under: !!S.wit && S.wit.era !== 'years' && W.waterAt(S.wit.place, S.wit.w, S.t).m + lands.get(S.kind).L.waterY > lands.get(S.kind).eyeY }; },
+        get state() { return { on: S.on, place: S.wit?.place.key ?? null, hour: S.wit?.hour ?? null, t: S.t, yaw: S.yaw, pitch: S.pitch, turning: !!S.turn, frames: S.frames, eye: S.eye, fov: camera.fov, still: S.still, shake: S.shake ?? 0, waterY: U.uLevel.value, wind: U.uWind.value, down: U.uDown.value, rain: rain.visible ? U.uShow.value : 0, sunShow: U.uSunShow.value, glowMax: U.uGlowMax.value, stars: U.uStars.value, cover: U.uCover.value, tilt: [camera.rotation.x, camera.rotation.z], years: S.now?.years ? { snow: U.uYears.value.x, ice: U.uYears.value.y, bare: U.uYears.value.z, ferns: U.uYears.value.w, deep: U.uDeep.value, lamp: U.uLamp.value.x, flakes: rain.visible ? S.flakes : 0 } : null, under: !!S.wit && S.wit.era !== 'years' && W.waterAt(S.wit.place, S.wit.w, S.t).m + lands.get(S.kind).L.waterY > lands.get(S.kind).eyeY }; },
         get now() { return S.now; },
     };
 }

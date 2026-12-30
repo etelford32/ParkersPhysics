@@ -150,7 +150,7 @@ export const DUST = Object.freeze({
     removedBelowKm: 15,                           // SKETCH: below the tropopause rain washes it out in days
     bins: 24,
     verified: false,
-    note: 'Mass and size range from search results (Senel et al. 2023 and the same group\'s EGU 2024 abstract); the density, Q, the even spread in log size and the injection layer are assumptions.',
+    note: 'The mass is the upper limit of Toon et al. 2016 (the lower limit is zero); the size range is from search results (Senel et al. 2023); the density, Q, the even spread in log size and the injection layer are assumptions.',
 });
 
 export function airDensity(zM) { return AIR.rho0 * Math.exp(-zM / AIR.scaleHeightM); }

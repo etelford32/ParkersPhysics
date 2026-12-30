@@ -63,6 +63,7 @@ import { groundRock, createBlocks, blockColour, createAsteroid } from './stage-r
 import { createClimb } from './stage-climb.js';
 import * as AS from './ascent.js';
 import * as AF from './after.js';
+import { declination, monthAt } from './seasons.js';
 
 // ground mesh: uniform 0.5 km rings across the crater and its rim (the terraces are a few km wide), stretching beyond
 const INNER_KM = 112, INNER_RINGS = 224, RINGS = INNER_RINGS + 70, SEGS = 288;
@@ -589,6 +590,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     scene.add(plumeHead);
     // the dust veil: a shell about the crater, opacity per vertex = the kernel's veil × a soft edge at the cap
     const VEIL_LIFT = 60, VEIL_MIN = 12;    // km: the shell's own radius; and the lowest it is drawn, so it clears the ground as the last dust settles
+    const VEIL_TINT = { soot: [1, 1, 1], dust: [1, 1, 1], sulfur: [1.18, 1.62, 2.55] };      // (display: a sulfur haze is white, not tan)
     const veilGeo = new THREE.SphereGeometry(R_KM + VEIL_LIFT, 128, 96);
     const veilMottle = new Float32Array(veilGeo.attributes.position.count), veilTheta = new Float32Array(veilGeo.attributes.position.count), veilCol = new Float32Array(veilGeo.attributes.position.count * 4);
     { const vp = veilGeo.attributes.position; for (let i = 0; i < vp.count; i++) { veilTheta[i] = Math.acos(Math.max(-1, Math.min(1, vp.getY(i) / (R_KM + VEIL_LIFT)))); const m = 1; /* the mottle is noise in the shader */ veilMottle[i] = 1; veilCol[4 * i] = 0.74 * m; veilCol[4 * i + 1] = 0.52 * m; veilCol[4 * i + 2] = 0.30 * m; } }
@@ -602,13 +604,13 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     // ball with a day side and a night side, not a grey one. A soft terminator (the layer is ~40 km thick, so the
     // twilight band is a few degrees) and a faint earthshine-level floor on the night side are display choices.
     const veilMat = new THREE.ShaderMaterial({
-        uniforms: { uSunDir: { value: sun.position.clone().normalize() }, uOpacity: { value: 1 } },
+        uniforms: { uSunDir: { value: sun.position.clone().normalize() }, uOpacity: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
         vertexShader: `
             attribute vec4 color;
             varying vec4 vCol; varying vec3 vN; varying vec3 vW;
             void main() { vCol = color; vN = normalize(position); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `
-            uniform vec3 uSunDir; uniform float uOpacity;
+            uniform vec3 uSunDir; uniform float uOpacity; uniform vec3 uTint;
             varying vec4 vCol; varying vec3 vN; varying vec3 vW;
             ${NOISE_GLSL}
             void main() {
@@ -621,7 +623,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
                 // a slanting line of sight crosses more of the layer: what gets through is the vertical share to the power 1/cos
                 float slant = 1.0 / max(0.12, abs(dot(nq, normalize(cameraPosition - vW))));
                 float a = 1.0 - pow(1.0 - clamp(vCol.a * (0.7 + 0.45 * mot), 0.0, 0.995), slant);
-                gl_FragColor = vec4(vCol.rgb * lit * mot, a * uOpacity);
+                gl_FragColor = vec4(vCol.rgb * uTint * lit * mot, a * uOpacity);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
             }`,
@@ -676,7 +678,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     scene.traverse((o) => { if (o.isSprite && o.userData.px) labels.push(o); });
 
     // ── state ────────────────────────────────────────────────────────────────
-    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false, land: true, tsunami: true, air: !!airOn, rock: true, clear: 0, clearWant: 0 };
+    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false, land: true, tsunami: true, air: !!airOn, rock: true, clear: 0, clearWant: 0, winter: AF.WINTERS.soot, season: 0, seasonWant: 0 };
     const dim = new THREE.Color();
     const c3 = new THREE.Color();
     const field = SM.groundField(tl, vr, va), H = new Float64Array(nV), Hd = new Float64Array(nV);
@@ -877,20 +879,30 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     }
     // THE YEARS AFTER (after.js): what is frozen, what has died, and the dust taken away so that it can be seen. `S.clear` (0–1) is
     // how far the dust is left out: the veil goes, and the ground is lit as if the Sun still reached it (the page says so while it is).
+    // `S.winter`: which of the three published runs. `S.season` (0–1): how much of the time of year is in the picture: the Sun over that
+    // month's latitude and that month's frost; none while the years race by, all of it when the clock stands still.
     let zoneKey = '';
+    function frostNow(t) {
+        const yr = t / SM.YEAR_S, on = t > 86400, w = S.winter, k = S.season; PGU.uPgYears.value.set(on ? 1 : 0, on ? w.withered(yr) : 0);
+        const c = on ? w.changeAt(yr) : null, key = on ? `${w.key}${c.land.toFixed(1)}${c.sea.toFixed(1)}${k > 0 ? `|${k.toFixed(2)}|${monthAt(yr).toFixed(1)}` : ''}` : '';
+        if (key !== zoneKey) { zoneKey = key; if (on) { if (PGU.uPgZone.value !== blank) PGU.uPgZone.value.dispose(); PGU.uPgZone.value = halfTex(w.zoneTable(yr, 64, undefined, { seasons: k }), 1, 64); } }
+    }
+    /** The picture goes over to that month, or back to the year's average, in half a second. */
+    function seasonStep(now) {
+        const d = S.seasonWant - S.season; if (!d) { S.seasonAt = now; return; }
+        S.season += Math.sign(d) * Math.min(Math.abs(d), Math.min(0.25, (now - (S.seasonAt || now)) / 1000) / 0.5); S.seasonAt = now; frostNow(S.t); shine(); S.dirty = over.dirty = true;
+    }
     function yearsAfter(t) {
-        const yr = t / SM.YEAR_S, on = t > 86400; PGU.uPgYears.value.set(on ? 1 : 0, on ? AF.withered(yr) : 0);
-        const key = on ? AF.changeAt(yr).land.toFixed(1) + AF.changeAt(yr).sea.toFixed(1) : '';
-        if (key !== zoneKey) { zoneKey = key; if (on) { if (PGU.uPgZone.value !== blank) PGU.uPgZone.value.dispose(); PGU.uPgZone.value = halfTex(AF.zoneTable(yr), 1, 64); } }
+        const on = t > 86400; frostNow(t);
         S.clear = on ? S.clearWant * Math.min(1, (t - 86400) / 86400) : 0;
         if (S.clear > 0) for (let i = 0; i < S.lit.n; i++) S.lit.sun[i] += S.clear * (1 - S.lit.sun[i]);
     }
     function apply() {
         const t = S.t, st = SM.impactorState(tl, t);
-        shadeDim = SM.skyShade(t).dim;
+        shadeDim = SM.skyShade(t, S.winter).dim; if (S.season > 0 || S.seasoned) shine();
         // THE LIGHT, before anything is drawn with it (light.js): the fire, and what is left on the ground at every distance
         const fl = LT.fireAt(tl, t); FL.light = fl.light; FL.radiusKm = Math.max(0.5, fl.coreKm); FL.heightKm = fl.heightKm; FL.colour = LT.hotColour(fl.temperatureK); S.cutOn = cutNow();
-        S.lit = LT.groundLight(tl, t, { dust: DM, out: S.lit }); yearsAfter(t);
+        S.lit = LT.groundLight(tl, t, { dust: DM, winter: S.winter, out: S.lit }); yearsAfter(t);
         S.reentryOn = air.setGroundLight(S.lit, LT.GLOW_UNIT.whole, LT.softened(LT.hotColour(LT.meltAt(tl, t).temperatureK)));
         updateGround();
         globe.position.y = centre.y - deepEdgeKm * S.exaggeration;
@@ -998,7 +1010,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         S.reentry = t > 0 ? GL.reentryPeakAt(t) : { wm2: 0, rKm: 0, solar: 0 };
         const vs = AT.veilState(DM, t, SM.frontsAt(t).debris.km);
         // the veil clears as the light on the ground comes back: at the published pace (after.js), not this page's dust alone
-        const cleared = t > 0 ? AF.clearing(t / SM.YEAR_S) : 0; vs.alpha *= 1 - cleared; vs.left = 1 - cleared;
+        const soot = t > 0 ? AF.clearing(t / SM.YEAR_S) : 0, cleared = t > 0 && S.winter.key !== 'soot' ? soot + (S.winter.clearing(t / SM.YEAR_S) - soot) * AF.takesOver(t) : soot; vs.alpha *= 1 - cleared; vs.left = 1 - cleared;
         // with the column, the veil sits at the dust's own mean height, at true scale (it was drawn 20 times higher until 2026-12, and read as a bubble)
         vs.heightKm = DM.centroidAt ? DM.centroidAt(t) : null;
         vs.drawnLiftKm = vs.heightKm != null ? Math.max(VEIL_MIN, vs.heightKm) : VEIL_LIFT;
@@ -1060,7 +1072,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
             st.dot.material.color.set(on ? '#ffffff' : st.key === 'antipode' ? '#f3f5ff' : '#ffb070');
         }
         // darkness dims the ground; never to black, so the scene stays readable (the readout carries the number)
-        const shade = SM.skyShade(t);
+        const shade = SM.skyShade(t, S.winter);
         S.light = shade.light; S.frontKm = SM.frontsAt(t).debris.km;
         globeMat.emissive.setRGB(0.02 * shade.cold, 0.05 * shade.cold, 0.09 * shade.cold);      // a cold cast as the oceans give up heat
         // the steam where the returning sea lands on the melt (sea-air.js): how wide, how high, how strong are the kernel's
@@ -1078,7 +1090,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         let light = S.light, under = null;
         if (S.air && dCam < 5000) {
             const x = Math.max(0, Math.min(1, (dCam - 2500) / 2500)), w = 1 - x * x * (3 - 2 * x);
-            under = SA.underVeil(DM, S.t, S.frontKm ?? 0, S.climbing ? S.climbing.arcKm : Math.min(SM.SCENE_RADIUS_KM, Math.hypot(cam.position.x, cam.position.z)));
+            under = SA.underVeil(DM, S.t, S.frontKm ?? 0, S.climbing ? S.climbing.arcKm : Math.min(SM.SCENE_RADIUS_KM, Math.hypot(cam.position.x, cam.position.z)), S.winter);
             light *= 1 - w * (1 - under.light);
         }
         S.localLight = light; S.under = under; const d = SM.shadeDim(S.light); S.tint = d;
@@ -1086,8 +1098,15 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     }
 
     /** Where the Sun stands (a unit vector): the lamp, the veil's light and the air's all from the one direction. */
-    const HOME_SUN = sun.position.clone(), sunNow = HOME_SUN.clone().normalize();
-    function turnSun(dir) { sunNow.copy(dir); sun.position.copy(dir).multiplyScalar(HOME_SUN.length()); sun.castShadow = dir.y > 0.03; veilMat.uniforms.uSunDir.value.copy(S.veilSun ?? dir); air.uniforms.uAirSun.value.copy(dir); }
+    const HOME_SUN = sun.position.clone(), sunNow = HOME_SUN.clone().normalize(), sunBase = sunNow.clone(), sunEq = new THREE.Vector3();
+    function turnSun(dir) { sunBase.copy(dir); shine(); }
+    /** The view's own Sun, moved north or south to where it stands at that time of year (in the years after; a reader's own hour already has it). */
+    function shine() {
+        S.seasoned = S.season > 0 && !S.moment && S.t > SM.YEARS_FROM_S; if (!S.seasoned) { lightFrom(sunBase); return; }
+        const s0 = sunBase.dot(pole), s = s0 + (Math.sin(declination(S.t / SM.YEAR_S) * Math.PI / 180) - s0) * S.season;
+        lightFrom(sunEq.copy(sunBase).addScaledVector(pole, -s0).normalize().multiplyScalar(Math.cos(Math.asin(s))).addScaledVector(pole, s));
+    }
+    function lightFrom(dir) { sunNow.copy(dir); sun.position.copy(dir).multiplyScalar(HOME_SUN.length()); sun.castShadow = dir.y > 0.03; veilMat.uniforms.uSunDir.value.copy(S.veilSun ?? dir); air.uniforms.uAirSun.value.copy(dir); }
     // ── camera ───────────────────────────────────────────────────────────────
     const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const R = tl.diameterKm / 2;
@@ -1140,7 +1159,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         const to = name === 'approach' && S.t <= 0 ? openingPose() : p.afloat ? seaPose() : p.globe ? globePose(camera, { fill: 0.8, lift: 0.08, ...(p.from ?? {}) }) : { pos: new THREE.Vector3(...p.pos), target: new THREE.Vector3(...p.target) };      // (lifted a little: the caption lies over the foot of the picture)
         // on a narrow (phone) stage stand farther back, so the crater still fits across it
         if (p.fitKm) { const across = to.pos.distanceTo(to.target) * Math.tan(camera.fov * Math.PI / 360) * camera.aspect; if (across < p.fitKm) to.pos.sub(to.target).multiplyScalar(p.fitKm / across).add(to.target); }
-        const sun0 = sunNow.clone(), sun1 = p.sun ? new THREE.Vector3(...p.sun).normalize() : HOME_SUN.clone().normalize();
+        const sun0 = sunBase.clone(), sun1 = p.sun ? new THREE.Vector3(...p.sun).normalize() : HOME_SUN.clone().normalize();
         if (instant) { camera.position.copy(to.pos); controls.target.copy(to.target); controls.update(); tween = null; if (!S.moment) turnSun(sun1); S.dirty = true; return; }
         tween = { sun0, sun1, from: { pos: camera.position.clone(), target: controls.target.clone() }, to, t0: performance.now(), ms: 900 };
         S.dirty = true;
@@ -1163,7 +1182,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     function closeIris(cam = camera) {
         camP[0] = cam.position.x; camP[1] = cam.position.y; camP[2] = cam.position.z;
         const up = new THREE.Vector3().copy(cam.position).sub(centre), r = up.length(), h = r - R_KM, rKm = Math.acos(Math.max(-1, Math.min(1, up.y / r))) * R_KM;
-        const l = LT.lightAtKm(S.lit, rKm), cl = LT.cameraLight(tl, S.t, camP), above = LT.aboveDust(h);
+        const l = LT.lightAtKm(S.lit, rKm), cl = LT.cameraLight(tl, S.t, camP), above = S.climbing && S.moment?.haze ? AS.hazeAbove(S.moment.haze, h) : LT.aboveDust(h);
         // (on the climb the Sun is the reader's hour's, and the rock in flight may be in front of it)
         const shadow = S.climbing ? S.climbing.shadow : 1, day = S.climbing ? S.climbing.days : 1, seenDay = S.climbing ? 1 + (day - 1) * S.climbing.open : 1, sunHere = l.sun * shadow + (1 - l.sun * shadow) * above;
         // (… and the camera closes for a high Sun as the eye does on the ground (witness.js eyeGain), so the two views meet at one brightness)
@@ -1247,7 +1266,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     let climb = null; const climbCam = new THREE.PerspectiveCamera(60, 1, 0.1, 60000), cv3 = new THREE.Vector3(); climbCam.layers.enable(1); climbCam.layers.enable(2);
     function setMoment(m) {
         S.moment = m; turnSun(m ? cv3.set(...m.sun).normalize() : cv3.copy(HOME_SUN).normalize());
-        if (m) { climb ??= createClimb({ scene, air, centre, planet: planetPatch, low: lowTier }); if (climb.key !== m.key) { climb.setPlace(m.at, m.kind); climb.key = m.key; } climb.setMoment({ sun: m.sun, cloud: m.cloud, t: S.t, fine: !!m.fine }); climb.hide(); }
+        if (m) { climb ??= createClimb({ scene, air, centre, planet: planetPatch, low: lowTier }); if (climb.key !== m.key) { climb.setPlace(m.at, m.kind); climb.key = m.key; } climb.setMoment({ sun: m.sun, cloud: m.cloud, t: S.t, fine: !!m.fine }); climb.setYears(m.haze ?? null, m.years ?? null, m.murkPerM ?? 0); climb.hide(); }
         else climb?.clear();
         S.dirty = over.dirty = true;
     }
@@ -1261,9 +1280,10 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
     }
     function climbShow(cam, dCam) {
         const h = S.climbing.hKm, up = Math.max(0, Math.min(1, (h - 90) / 500));
-        veil.visible = !!S.veil && S.veil.alpha > 0.005 && up > 0; veilMat.uniforms.uOpacity.value = up;
+        veil.visible = !!S.veil && S.veil.alpha > 0.005 && up > 0; veilMat.uniforms.uOpacity.value = up * (S.moment?.haze ? 1 - 0.97 * (S.clear ?? 0) : 1);
+        if (S.moment?.haze) veil.scale.setScalar((R_KM + S.moment.haze.topKm) / (R_KM + VEIL_LIFT));      // (one layer, whichever way it is drawn)
         rings.visible = false; water.material.specular.setScalar(0); if (h < 150) for (const f of frontObjs) f.line.visible = false;
-        climb.show(h, { opened: LT.aboveDust(h) + (1 - LT.aboveDust(h)) * (S.climbOpened ?? 1) });
+        climb.show(h, { opened: LT.aboveDust(h) + (1 - LT.aboveDust(h)) * (S.climbOpened ?? 1), haze: 1 - up });
         hemi.position.copy(cam.position).sub(centre).normalize();
     }
     /** Draw one frame of the climb. `pose`: ascent.js climbPose; `meet`: how bright the view from the ground is at this moment, so that the two meet: { gain: what it multiplies the sky model's unit by, white: white ground there, glow: the glowing sky over its reckoned brightness }. */
@@ -1282,7 +1302,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         air.uniforms.uHourOpen.value = S.climbing.open;
         air.uniforms.uDimK.value = mixTo(AS.meetShare(r - R_KM), meet ? 0.11 : 1);
         uBend.value = S.bendOff ? 0 : 1;
-        return () => { frontObjs.forEach((f, i) => { f.line.visible = lines[i]; }); climb.hide(); hemi.position.set(0, 1, 0); water.material.specular.set(WATER_SHINE); uBend.value = 0; air.uniforms.uDimK.value = 1; air.setShell(1, 0, 0); S.climbing = null; };
+        return () => { frontObjs.forEach((f, i) => { f.line.visible = lines[i]; }); climb.hide(); if (S.veil) veil.scale.setScalar((R_KM + S.veil.drawnLiftKm) / (R_KM + VEIL_LIFT)); hemi.position.set(0, 1, 0); water.material.specular.set(WATER_SHINE); uBend.value = 0; air.uniforms.uDimK.value = 1; air.setShell(1, 0, 0); S.climbing = null; };
     }
     const mixTo = (w, low) => 1 + (low - 1) * w;
     // ── the second view: the same scene at the other scale ───────────────────
@@ -1329,6 +1349,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         requestAnimationFrame(frame);
         if (S.moved && !tween && now - S.moved > 250) { S.moved = 0; onSettle?.(); }        // the camera has come to rest somewhere else: the words beside the picture may depend on where
         if (S.guest) { if (S.visible) { const drew = drawOverview(now); S.guest.frame(now, drew); } return; }        // the view from the ground (stage-ground.js) has the canvas
+        seasonStep(now);
         if (tween) {
             const u = Math.min(1, (now - tween.t0) / tween.ms), e = u * u * (3 - 2 * u);
             camera.position.lerpVectors(tween.from.pos, tween.to.pos, e);
@@ -1375,6 +1396,10 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         setLand(on) { S.land = !!on; S.dirty = over.dirty = true; },
         /** The dust left out of the picture (0–1), so that the ground under it can be seen; from the second day on. */
         setClear(x) { const v = Math.max(0, Math.min(1, x)); if (v === S.clearWant) return; S.clearWant = v; apply(); S.dirty = over.dirty = true; },
+        /** Which published winter the years after follow (after.js WINTERS): its light, its cold, and (drawn) the colour of its haze. */
+        setWinter(w) { if (w === S.winter) return; S.winter = w; zoneKey = veilKey = ''; veilMat.uniforms.uTint.value.set(...(VEIL_TINT[w.key] ?? VEIL_TINT.soot)); apply(); S.dirty = over.dirty = over.hurry = true; },
+        /** How much of the time of year is in the picture (0: the year's average, 1: that month), eased unless `instant`. */
+        setSeason(x, { instant = false } = {}) { S.seasonWant = x; if (instant && S.season !== x) { S.season = x; frostNow(S.t); shine(); S.dirty = over.dirty = true; } },
         /** Lay the 66 Ma map on the globe: the decoded PaleoDEM (paleodem-66.json.gz) and how its axes meet the stage's (paleo-globe.js frameOf). */
         setPlanet(dem, frame) { buildPlanet(dem, frame); apply(); S.dirty = over.dirty = over.hurry = true; },
         /** test hooks: the local disc's old hard edge (off = the bug), and labels drawn through the planet as they were. */
@@ -1411,7 +1436,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, onSe
         get lens() { return { fovDeg: camera.fov, aspect: camera.aspect }; },
         /** capture hook: put the camera somewhere by hand (a one-shot, like a preset). */
         pose(pos, target) { tween = null; camera.position.set(...pos); controls.target.set(...target); controls.update(); S.dirty = true; },
-        get state() { return { t: S.t, clear: S.clear ?? 0, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0, sea: S.sea, land: S.land, air: S.air, airQuality: air.quality, reentry: S.reentry ?? null, filled: seaF.sea.filled(S.t), cut: !!S.cutOn, rock: S.rock, blocks: S.blocks ?? 0, iris: S.iris ?? 1, cameraDays: S.air ? LT.cameraLight(tl, S.t, camera.position.toArray()).L : 1 }; },
+        get state() { return { t: S.t, clear: S.clear ?? 0, winter: S.winter.key, season: S.season, sun: sunNow.toArray(), exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0, sea: S.sea, land: S.land, air: S.air, airQuality: air.quality, reentry: S.reentry ?? null, filled: seaF.sea.filled(S.t), cut: !!S.cutOn, rock: S.rock, blocks: S.blocks ?? 0, iris: S.iris ?? 1, cameraDays: S.air ? LT.cameraLight(tl, S.t, camera.position.toArray()).L : 1 }; },
         /** test hook: world positions and sizes of what is drawn (no physics). */
         probe() {
             const p = gGeo.attributes.position.array;
