@@ -1079,6 +1079,6 @@ logarithm. From 2,500 km up the layer is left out of the picture (display; the n
 
 **Speed** (software renderer, 1280 × 720, median frame, live version → this): ground 180 → 165 ms, planet 204 → 209, a step of the clock 43 → 39. The climb through the haze is 414 ms.
 
-**Tests**: `tests/chicxulub-seasons.mjs` (51), `tests/chicxulub-after.mjs` §6 rewritten, `tests/chicxulub-winters.spec.js` (4), `tests/chicxulub-years.spec.js` updated.
+**Tests**: `tests/chicxulub-seasons.mjs` (52), `tests/chicxulub-after.mjs` §6 rewritten, `tests/chicxulub-winters.spec.js` (4), `tests/chicxulub-years.spec.js` updated.
 
 **Not done.** The three together (nobody ran them in this data set). Light by latitude (the poles clear about a year earlier in Bardeen et al. 2017). Night. Weather. Nobody has seen any of it on a real graphics card.

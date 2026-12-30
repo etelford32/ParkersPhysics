@@ -143,7 +143,7 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
-    { id: 'chicxulub-three-winters', date: '2026-12-30', pr: null,
+    { id: 'chicxulub-three-winters', date: '2026-12-30', pr: 1142,
       title: 'Chicxulub: the dark years month by month, in three winters', kind: 'layer',
       section: 'earth-orbit', icon: 'volcano',
       summary: 'What hid the Sun after the impact: soot, sulfur or dust? Choose one, and the planet, the ground at Tanis and the charts follow a published climate run that was given that one alone, now with real seasons.',
