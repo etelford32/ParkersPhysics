@@ -166,11 +166,13 @@ test.describe('EarthView glacier layer', () => {
         await page.waitForTimeout(2500);
         const probe = await page.evaluate(() => {
             const c = document.getElementById('c'), r = c.getBoundingClientRect(), E = window.__evIceSheets();
+            // an even patch: at the sheet's edge a few pixels hold several speeds, and a mean of them is no speed's colour
+            const even = (x, y, v) => [[-6, 0], [6, 0], [0, -6], [0, 6], [-5, -5], [5, 5], [-5, 5], [5, -5]].every(([a, b]) => { const n = E.at(x + a, y + b); return n && Math.abs(Math.log(n.v / v)) < 0.4; });
             for (let dy = -120; dy <= 120; dy += 20) for (let dx = -200; dx <= 200; dx += 20) {
                 const x = r.left + r.width / 2 + dx, y = r.top + r.height / 2 + dy;
                 if (document.elementFromPoint(x, y) !== c) continue;
                 const h = E.at(x, y);
-                if (h && h.sheet === 'antarctica' && Number.isFinite(h.v) && h.v < 30) return { x, y, v: h.v, kernel: E.layer.sample(h.lat, h.lon).v, lat: h.lat };
+                if (h && h.sheet === 'antarctica' && Number.isFinite(h.v) && h.v < 30 && even(x, y, h.v)) return { x, y, v: h.v, kernel: E.layer.sample(h.lat, h.lon).v, lat: h.lat };
             }
             return null;
         });
