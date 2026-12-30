@@ -45,7 +45,7 @@ export const lensShown = (span) => soft01(...LENS_FROM, span);
 
 /** box: the element that holds the lens (a canvas and [data-l] texts). */
 export function createMagnifier(box, { detail } = {}) {
-    const canvas = box.querySelector('canvas'), say = (k, t) => { const e = box.querySelector(`[data-l="${k}"]`); if (e.textContent !== t) e.textContent = t; }, M = { t: 0, on: 0, at: null, times: 0, rate: LENS_RATE.own, run: null, best: false, failed: false, gl: null };
+    const canvas = box.querySelector('canvas'), say = (k, t) => { const e = box.querySelector(`[data-l="${k}"]`); if (e.textContent !== t) e.textContent = t; }, M = { t: 0, on: 0, at: null, times: 0, rate: LENS_RATE.own, run: null, best: false, failed: false };
     let INDEX = null, asked = 0, last = 0, slow = 0, drawn = '', seen = null, tried = false;
     function get(name) { // the run for this spin, once its list is here
         if (!INDEX) { if (performance.now() < asked) return null; asked = performance.now() + 15000; loadIndex().then((j) => { INDEX = j; M.failed = false; }).catch(() => { M.failed = true; }); return null; }
@@ -60,14 +60,14 @@ export function createMagnifier(box, { detail } = {}) {
         keepOut: () => (M.on > 0 && M.at ? [[M.at.x - M.at.d / 2 - 6, M.at.y - M.at.d / 2 - 6, M.at.d + 12, M.at.d + CAPTION_H + 10]] : []),
         /** Lay it out for this view and draw its lead-in lines from the hole into the stars' overlay. */
         mark(cx, W, H, span, show, note) {
-            M.on = show ? lensShown(span) : 0; box.hidden = !(M.on > 0); if (box.hidden) return; const p = M.at = placeLens(W, H, note); box.style.opacity = M.on; box.style.left = `${p.x - p.d / 2}px`; box.style.top = `${p.y - p.d / 2}px`; box.style.width = `${p.d}px`; canvas.style.height = `${p.d}px`; M.times = enlargement(span, H, p.d);
+            const was = M.on; M.on = show && !(tried && !seen) ? lensShown(span) : 0; box.hidden = !(M.on > 0); if (box.hidden) return; if (!was) drawn = ''; const p = M.at = placeLens(W, H, note); box.style.opacity = M.on; box.style.left = `${p.x - p.d / 2}px`; box.style.top = `${p.y - p.d / 2}px`; box.style.width = `${p.d}px`; canvas.style.height = `${p.d}px`; M.times = enlargement(span, H, p.d);
             const r0 = Math.max(12, LENS_RG * RG_MUAS / 2 * H / span); cx.save(); cx.globalAlpha = M.on; cx.lineWidth = 1; cx.strokeStyle = 'rgba(255,190,130,.75)'; cx.beginPath(); cx.arc(W / 2, H / 2, r0, 0, 7); cx.stroke(); cx.strokeStyle = 'rgba(255,190,130,.42)'; for (const [a, b, c, d] of tangents([W / 2, H / 2, r0], [p.x, p.y, p.d / 2])) { cx.beginPath(); cx.moveTo(a, b); cx.lineTo(c, d); cx.stroke(); } cx.restore();
         },
         /** Draw moment t (GM/c³) now, whatever the pace (tests, stills). Resolves true once it is on the lens. */
         async still(t, v) { const q = frameAt(M.run, t); await M.run.want(q.k); await M.run.want(q.next); M.t = t; drawn = ''; return paint(M.run, v); },
         /** v: {axes: camera right, up, toward in the hole's frame, u: 1/distance (c²/GM), spin, rate: the page's seconds per second, frozen} */
         tick(now, v) {
-            const dt = Math.min(0.25, (now - last) / 1000 || 0); last = now; if (!(M.on > 0) || now < slow) return; if (!tried) { tried = true; try { seen = createSeen(canvas, { detail }); } catch { seen = null; } if (seen) { M.gl = seen.renderer; seen.fine = seen.soft ? 0.6 : 1; } } if (!seen) { box.hidden = true; M.on = 0; return; }
+            const dt = Math.min(0.25, (now - last) / 1000 || 0); last = now; if (!(M.on > 0) || now < slow) return; if (!tried) { tried = true; try { seen = createSeen(canvas, { detail }); } catch { seen = null; } if (seen) seen.fine = seen.soft ? 0.6 : 1; } if (!seen) { box.hidden = true; M.on = 0; return; }
             const r = get(v.spin === 0 ? 'still' : 'fast'), rate = M.rate = lensRate(v.rate); say('times', `enlarged ${timesText(M.times)} times${M.at.d > 200 ? `, ${LENS_AU.toFixed(1)} AU across` : ''}`); if (!r) { say('pace', M.failed ? 'It did not load. Trying again soon.' : 'Loading…'); return; } M.run = r;
             const q = frameAt(r, M.t); feed(r, q.k); if (!r.get(q.k)) { say('pace', r.failed ? 'It did not load. Trying again soon.' : 'Loading…'); return; } if (!v.frozen) { const t = M.t + dt * rate / TG_S, n = frameAt(r, t); if (r.get(n.k) && r.get(n.next)) M.t = t % (r.frames * r.every); } say('pace', v.frozen ? 'paused' : `${rateText(rate)} pass each second`);
             const key = `${r.name}|${M.t.toFixed(4)}|${v.axes.flat().map((x) => x.toFixed(5))}|${M.at.d.toFixed(1)}`; if (key === drawn) return; const t0 = performance.now(); if (paint(r, v)) drawn = key; if (seen.soft) slow = now + (performance.now() - t0) * 3;
