@@ -91,10 +91,10 @@ test('films: five of them, nothing downloaded until played', async ({ page, requ
 });
 
 test('charts, tables and the sky panel fill in; a dead data file says so', async ({ page, browser }) => {
-    const errors = await boot(page, 'view=ring', { init: () => localStorage.setItem('ppx_user_location', JSON.stringify({ lat: -23.03, lon: -67.75, city: 'San Pedro' })) }); await expect(page.locator('#sg-eht circle').first()).toBeAttached(); expect(await page.locator('#sg-eht circle').count()).toBeGreaterThan(400); await expect(page.locator('#sg-curves path')).toHaveCount(2, { timeout: 40_000 }); await expect(page.locator('#sg-stars tr')).toHaveCount(39); await expect(page.locator('#sg-sky')).toContainText('San Pedro'); await expect(page.locator('#sg-sites li')).toHaveCount(6); await expect(page.locator('#sg-ehtscore tr')).toHaveCount(6);
+    const errors = await boot(page, 'view=ring', { init: () => localStorage.setItem('ppx_user_location', JSON.stringify({ lat: -23.03, lon: -67.75, city: 'San Pedro' })) }); await expect(page.locator('#sg-eht circle').first()).toBeAttached(); expect(await page.locator('#sg-eht circle').count()).toBeGreaterThan(400); await expect(page.locator('#sg-curves path')).toHaveCount(2, { timeout: 40_000 }); await expect(page.locator('#sg-stars tr')).toHaveCount(40); await expect(page.locator('#sg-sky')).toContainText('San Pedro'); await expect(page.locator('#sg-sites li')).toHaveCount(6); await expect(page.locator('#sg-ehtscore tr')).toHaveCount(6);
     // ALMA and the visitor stand in the same place here, so both must agree on up or down
     const alma = await page.locator('#sg-sites li').first().innerText(), sky = await page.locator('#sg-sky').innerText(); if (/below/.test(alma)) expect(sky).toContain('below the horizon'); else expect(sky).toContain(`${alma.match(/(\d+)° up/)[1]}° up`); expect(errors).toEqual([]);
-    const p2 = await browser.newPage(); await p2.route('**/eht-2017.json', (r) => r.fulfill({ status: 503, body: '' })); await p2.goto('/sagittarius.html?view=ring'); await expect(p2.locator('#sg-eht')).toContainText('did not load', { timeout: 30_000 }); await expect(p2.locator('#sg-stars tr')).toHaveCount(39); await p2.close();
+    const p2 = await browser.newPage(); await p2.route('**/eht-2017.json', (r) => r.fulfill({ status: 503, body: '' })); await p2.goto('/sagittarius.html?view=ring'); await expect(p2.locator('#sg-eht')).toContainText('did not load', { timeout: 30_000 }); await expect(p2.locator('#sg-stars tr')).toHaveCount(40); await p2.close();
 });
 
 test('phone: nothing overflows sideways and the picture is drawn', async ({ browser }) => {
@@ -124,7 +124,7 @@ test('each star shines where it is and in its own colour, with the hole among th
     });
     const lum = (c) => c[0] + c[1] + c[2]; expect(r.names.length).toBeGreaterThan(20); for (let i = 0; i < r.names.length; i++) expect(lum(r.lit[i]), r.names[i]).toBeGreaterThan(120); expect(r.not.filter((c) => lum(c) < 60).length).toBeGreaterThan(r.names.length * 0.6); // control: the mirrored places are mostly dark
     expect(r.S38[0]).toBeGreaterThan(r.S38[2] + 15); expect(r.hole[0]).toBeGreaterThan(r.hole[2] + 15); const hot = r.names.indexOf('S9'); expect(r.lit[hot][2]).toBeGreaterThan(r.lit[hot][0] + 15); // the giant and the hole orange, a 22,000 K star blue
-    await expect(page.locator('#sg-star')).toContainText('It shines as brightly as'); await expect(page.locator('#sg-light tr')).toHaveCount(40); await expect(page.locator('#sg-gastable tr')).toHaveCount(4); expect(errors).toEqual([]);
+    await expect(page.locator('#sg-star')).toContainText('It shines as brightly as'); await expect(page.locator('#sg-light tr')).toHaveCount(41); await expect(page.locator('#sg-gastable tr')).toHaveCount(4); expect(errors).toEqual([]);
 });
 
 test('the giant stars, the gas switch, and no gas at all when its files fail', async ({ page }) => {
