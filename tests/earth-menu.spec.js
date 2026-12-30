@@ -144,7 +144,12 @@ test('phone: the verdict line under the clock opens the whole menu, and nothing 
     await pill.click();
     await expect(page.locator('#layer-panel')).toHaveClass(/panel-open/);
     await expect(page.locator('#ev-verdict-card')).toBeVisible();
-    await page.locator('#evm-tab-map').click();
+    // On a phone the toolbar IS the tabs, and the planet stays in sight above the sheet.
+    await page.locator('#mobile-toolbar [data-tab="map"]').click();
+    await expect(page.locator('#evm-pane-map')).toBeVisible();
+    await expect(page.locator('#evm-tabs')).toBeHidden();
+    const free = await page.evaluate(() => document.getElementById('layer-panel').getBoundingClientRect().top - document.getElementById('app').getBoundingClientRect().top);
+    expect(free, 'globe left above the sheet').toBeGreaterThan(150);
     await page.locator('.evm-settings .evm-more').click();
     // The camera instrument has no room here, so its modes are in Settings.
     await expect(page.locator('#evm-o-settings #ev-cam-mode')).toBeVisible();

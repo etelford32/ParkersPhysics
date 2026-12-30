@@ -141,16 +141,14 @@ body.theme-light #loc-panel::before {
    the `.sw-card.active` highlight glow (its 0 0 10px is calibrated
    for a dark backdrop), and the slider track gradient (hard-coded
    stops can't be tokenised continuously). */
-html.theme-light #storm-watch-panel .sw-card.active,
-body.theme-light #storm-watch-panel .sw-card.active {
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-card.active {
     /* Lighter active-highlight glow on a light surface — the dark-theme
        0.20 alpha drowned out the card content. */
     box-shadow: 0 0 8px rgba(var(--c-storm-rgb), .14);
 }
 /* Storm-watch slider track — keep the same hue ramp but bump the
    alpha so the gradient survives on a light backdrop. */
-html.theme-light #storm-watch-panel .sw-scrub-row2 input[type=range],
-body.theme-light #storm-watch-panel .sw-scrub-row2 input[type=range] {
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub-row2 input[type=range] {
     background: linear-gradient(90deg,
         rgba(58, 138, 203, .75) 0%,
         rgba(245, 159,  59, .75) 60%,
@@ -158,8 +156,7 @@ body.theme-light #storm-watch-panel .sw-scrub-row2 input[type=range] {
 }
 /* Storm-watch slider thumb on light — the white-to-cream gradient
    loses contrast against a light track. Darken slightly. */
-html.theme-light #storm-watch-panel .sw-scrub-row2 input[type=range]::-webkit-slider-thumb,
-body.theme-light #storm-watch-panel .sw-scrub-row2 input[type=range]::-webkit-slider-thumb {
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub-row2 input[type=range]::-webkit-slider-thumb {
     background: linear-gradient(180deg, #fff 0%, #ffba88 100%);
     border-color: rgba(217, 106, 26, .65);
     box-shadow: 0 0 4px rgba(217, 106, 26, .45), inset 0 1px 0 rgba(255, 255, 255, .80);
@@ -169,29 +166,29 @@ body.theme-light #storm-watch-panel .sw-scrub-row2 input[type=range]::-webkit-sl
    #ffd9b8 "now" label, #7a6757 ticks) — on the light panel they read as
    disabled. Deep amber on a pale amber chip; the selected day is the
    solid storm colour with white text. */
-html.theme-light #storm-watch-panel .sw-scrub {
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub {
     background: linear-gradient(180deg, rgba(217,106,26,.08) 0%, rgba(217,106,26,.02) 100%);
     border-color: rgba(217,106,26,.28);
 }
-html.theme-light #storm-watch-panel .sw-scrub-row1 { color: #8f4c00; }
-html.theme-light #storm-watch-panel .sw-scrub-h { color: #7a3f00; }
-html.theme-light #storm-watch-panel .sw-scrub-time { color: #5a6a7a; }
-html.theme-light #storm-watch-panel .sw-scrub-row2 { color: #6b5a4c; }
-html.theme-light #storm-watch-panel .sw-scrub-reset {
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub-row1 { color: #8f4c00; }
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub-h { color: #7a3f00; }
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub-time { color: #5a6a7a; }
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub-row2 { color: #6b5a4c; }
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub-reset {
     background: rgba(217,106,26,.10); color: #8f4c00; border-color: rgba(217,106,26,.40);
 }
-html.theme-light #storm-watch-panel .sw-scrub-reset:hover { background: rgba(217,106,26,.20); color: #6a3500; }
-html.theme-light #storm-watch-panel .sw-scrub-chip {
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub-reset:hover { background: rgba(217,106,26,.20); color: #6a3500; }
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub-chip {
     background: #fff7ef; color: #8f4c00; border-color: rgba(217,106,26,.38);
 }
-html.theme-light #storm-watch-panel .sw-scrub-chip:hover {
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub-chip:hover {
     background: #ffe9d4; color: #6a3500; border-color: rgba(217,106,26,.6);
 }
-html.theme-light #storm-watch-panel .sw-scrub-chip.active {
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-scrub-chip.active {
     background: #a9520f; color: #fff; border-color: #a9520f;
     box-shadow: 0 1px 3px rgba(169,82,15,.35);
 }
-html.theme-light #storm-watch-panel .sw-card .sw-scrub-line { color: #8f4c00; }
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-card .sw-scrub-line { color: #8f4c00; }
 
 /* AurOracle cross-sell chip in the SW HUD — teal to match the AurOracle
    brand and stand out from the blue HUD as a "go deeper" affordance. */
@@ -205,10 +202,11 @@ html.theme-light #storm-watch-panel .sw-card .sw-scrub-line { color: #8f4c00; }
 .ip-aur-txt{flex:1;font-size:10px;line-height:1.3;color:#bfeede}
 .ip-aur-txt b{color:#eafff7;font-weight:700;letter-spacing:.01em}
 .ip-aur-go{color:#5fffd0;font-size:13px;font-weight:700;flex-shrink:0}
-html.theme-light .ip-auroracle-cta,body.theme-light .ip-auroracle-cta{
+html.theme-light:not(.evm-dark) .ip-auroracle-cta{
     background:linear-gradient(100deg,rgba(0,150,120,.12),rgba(0,140,180,.08));border-color:rgba(0,150,120,.4)}
-html.theme-light .ip-aur-txt{color:#1a6b58}
-html.theme-light .ip-aur-txt b{color:#0a4a3a}
+html.theme-light:not(.evm-dark) :is(.ip-aur-ico, .ip-aur-go){color:#0a7a5c;filter:none}
+html.theme-light:not(.evm-dark) .ip-aur-txt{color:#1a6b58}
+html.theme-light:not(.evm-dark) .ip-aur-txt b{color:#0a4a3a}
 
 /* Aurora-power "fc-chip" intensity backgrounds inside the SW HUD
    are tuned for a dark surface (low-alpha rgba over near-black).
@@ -217,8 +215,7 @@ html.theme-light .ip-aur-txt b{color:#0a4a3a}
    (pastel text on a low-alpha tint). On light the TINT still encodes the
    intensity bucket and reads well; the pastel TEXT does not, so it goes
    navy with a hairline edge. */
-html.theme-light #ip-aurora-forecast > span,
-body.theme-light #ip-aurora-forecast > span {
+html.theme-light:not(.evm-dark) #ip-aurora-forecast > span {
     color: #12395c !important;
     box-shadow: inset 0 0 0 1px rgba(10,30,50,.10);
 }
@@ -262,7 +259,7 @@ html.theme-light #tc-loop-range {
 html.theme-light .tc-btn:hover { background: rgba(0,133,176,.15); color: #073f57; }
 html.theme-light .tc-btn.active,
 html.theme-light .tc-btn#tc-loop[aria-pressed="true"] {
-    background: #0085b0; color: #fff; border-color: #006a8e;
+    background: #00719a; color: #fff; border-color: #006a8e;
 }
 html.theme-light .tc-sep { background: rgba(10,30,50,.14); }
 html.theme-light .tc-display { border-left-color: rgba(10,30,50,.14); }
@@ -398,23 +395,23 @@ html.theme-light .lyr-src[data-source="ovation"] { color: #0a7a4a; }
    INLINE and tags each value with a data-* tone; dark keeps the inline
    colour, light re-inks by tone (!important beats the inline style).
    Same meaning, shades that pass 4.5:1 on the light panel. */
-html.theme-light #ip-g-badge { background: #e8f6ee !important; border-color: #8fd0aa !important; color: #00704a !important; }
-html.theme-light #ip-g-badge:is([data-kp="3"], [data-kp="4"]) { background: #fff4dc !important; border-color: #e2b65a !important; color: #7d5800 !important; }
-html.theme-light #ip-g-badge:is([data-kp="5"], [data-kp="6"]) { background: #fff0e3 !important; border-color: #eba06a !important; color: #a04d00 !important; }
-html.theme-light #ip-g-badge:is([data-kp="7"]) { background: #fdecee !important; border-color: #e98a96 !important; color: #b8152d !important; }
-html.theme-light #ip-g-badge:is([data-kp="8"], [data-kp="9"]) { background: #f6eafb !important; border-color: #c48ad8 !important; color: #7a1c99 !important; }
-html.theme-light :is(#ip-bz, #ip-bz-arrow)[data-tone="south3"] { color: #b8152d !important; }
-html.theme-light :is(#ip-bz, #ip-bz-arrow)[data-tone="south2"] { color: #a04d00 !important; }
-html.theme-light :is(#ip-bz, #ip-bz-arrow)[data-tone="south1"] { color: #7d5800 !important; }
-html.theme-light :is(#ip-bz, #ip-bz-arrow)[data-tone="north"]  { color: #006a91 !important; }
-html.theme-light :is(#ip-bz, #ip-bz-arrow)[data-tone="flat"]   { color: #3d5872 !important; }
-html.theme-light #ip-xray[data-cls="A"] { color: #00704a !important; background: #e8f6ee !important; border-color: #8fd0aa !important; }
-html.theme-light #ip-xray[data-cls="B"] { color: #006a91 !important; background: #e5f3fa !important; border-color: #8cc8e2 !important; }
-html.theme-light #ip-xray[data-cls="C"] { color: #7d5800 !important; background: #fff4dc !important; border-color: #e2b65a !important; }
-html.theme-light #ip-xray[data-cls="M"] { color: #a04d00 !important; background: #fff0e3 !important; border-color: #eba06a !important; }
-html.theme-light #ip-xray[data-cls="X"] { color: #b8152d !important; background: #fdecee !important; border-color: #e98a96 !important; }
-html.theme-light #ip-hf[data-tone="normal"]   { color: #4a5f75 !important; }
-html.theme-light #ip-hf[data-tone="blackout"] { color: #b8152d !important; }
+html.theme-light:not(.evm-dark) #ip-g-badge { background: #e8f6ee !important; border-color: #8fd0aa !important; color: #00704a !important; }
+html.theme-light:not(.evm-dark) #ip-g-badge:is([data-kp="3"], [data-kp="4"]) { background: #fff4dc !important; border-color: #e2b65a !important; color: #7d5800 !important; }
+html.theme-light:not(.evm-dark) #ip-g-badge:is([data-kp="5"], [data-kp="6"]) { background: #fff0e3 !important; border-color: #eba06a !important; color: #a04d00 !important; }
+html.theme-light:not(.evm-dark) #ip-g-badge:is([data-kp="7"]) { background: #fdecee !important; border-color: #e98a96 !important; color: #b8152d !important; }
+html.theme-light:not(.evm-dark) #ip-g-badge:is([data-kp="8"], [data-kp="9"]) { background: #f6eafb !important; border-color: #c48ad8 !important; color: #7a1c99 !important; }
+html.theme-light:not(.evm-dark) :is(#ip-bz, #ip-bz-arrow)[data-tone="south3"] { color: #b8152d !important; }
+html.theme-light:not(.evm-dark) :is(#ip-bz, #ip-bz-arrow)[data-tone="south2"] { color: #a04d00 !important; }
+html.theme-light:not(.evm-dark) :is(#ip-bz, #ip-bz-arrow)[data-tone="south1"] { color: #7d5800 !important; }
+html.theme-light:not(.evm-dark) :is(#ip-bz, #ip-bz-arrow)[data-tone="north"]  { color: #006a91 !important; }
+html.theme-light:not(.evm-dark) :is(#ip-bz, #ip-bz-arrow)[data-tone="flat"]   { color: #3d5872 !important; }
+html.theme-light:not(.evm-dark) #ip-xray[data-cls="A"] { color: #00704a !important; background: #e8f6ee !important; border-color: #8fd0aa !important; }
+html.theme-light:not(.evm-dark) #ip-xray[data-cls="B"] { color: #006a91 !important; background: #e5f3fa !important; border-color: #8cc8e2 !important; }
+html.theme-light:not(.evm-dark) #ip-xray[data-cls="C"] { color: #7d5800 !important; background: #fff4dc !important; border-color: #e2b65a !important; }
+html.theme-light:not(.evm-dark) #ip-xray[data-cls="M"] { color: #a04d00 !important; background: #fff0e3 !important; border-color: #eba06a !important; }
+html.theme-light:not(.evm-dark) #ip-xray[data-cls="X"] { color: #b8152d !important; background: #fdecee !important; border-color: #e98a96 !important; }
+html.theme-light:not(.evm-dark) #ip-hf[data-tone="normal"]   { color: #4a5f75 !important; }
+html.theme-light:not(.evm-dark) #ip-hf[data-tone="blackout"] { color: #b8152d !important; }
 /* The rest of the panel's values. `.iv` defaults to pale cyan (#a0d8f0,
    ~1.6:1 on the light panel); the model code then colours many of them
    INLINE by severity (FAC, Dst, substorm, plasma β …) with on-black
@@ -422,21 +419,16 @@ html.theme-light #ip-hf[data-tone="blackout"] { color: #b8152d !important; }
    colour arrives — hue (= meaning) kept, lightness dropped to ~4.5:1 —
    so a new or retuned severity colour stays readable with no edit here.
    #ip-bz carries its own tone rule above and is excluded. */
-html.theme-light #info-panel .iv { color: #12395c; }
-html.theme-light #info-panel .iv.warn  { color: #8f4c00; }
-html.theme-light #info-panel .iv.alert { color: #b8152d; }
-html.theme-light #info-panel .ik { color: #3d5872; }
-html.theme-light #info-panel .iv[style*="color"]:not(#ip-bz) { filter: brightness(.5) saturate(1.6); }
+html.theme-light:not(.evm-dark) #info-panel .iv { color: #12395c; }
+html.theme-light:not(.evm-dark) #info-panel .iv.warn  { color: #8f4c00; }
+html.theme-light:not(.evm-dark) #info-panel .iv.alert { color: #b8152d; }
+html.theme-light:not(.evm-dark) #info-panel .ik { color: #3d5872; }
+html.theme-light:not(.evm-dark) #info-panel .iv[style*="color"]:not(#ip-bz) { filter: brightness(.5) saturate(1.6); }
 /* Ionospheric rows (js/magnetosphere-engine.js renderIonoHTML, shared,
    literal inline colours — matched by value here, bars keep their hue). */
-html.theme-light #ip-iono-layers span[style*="background:#111"] { background: #dfe7f1 !important; }
-html.theme-light #ip-iono-layers [style*="color:#aac"] { color: #12395c !important; }
-html.theme-light #ip-iono-layers [style*="color:#778"] { color: #3d5872 !important; }
-html.theme-light #ip-iono-layers [style*="color:#556"] { color: #50698b !important; }
-html.theme-light #info-panel [style*="color:#2a4a5a"] { color: #50698b !important; }
 /* Storm Watch feed-health disclosure text (injected sheet, dark-tuned). */
-html.theme-light #storm-watch-panel .sw-health.partial { color: #6b5300; }
-html.theme-light #storm-watch-panel .sw-health.down    { color: #9a2a1a; }
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-health.partial { color: #6b5300; }
+html.theme-light:not(.evm-dark) #storm-watch-panel .sw-health.down    { color: #9a2a1a; }
 html.theme-light .lyr input[type=checkbox]:not(:checked){
     background: linear-gradient(180deg, rgba(20,40,70,.20) 0%, rgba(20,40,70,.08) 100%);
     border-color: rgba(10,30,50,.20);
@@ -663,13 +655,19 @@ nav {
 }
 
 /* ─── App shell ──────────────────────────────────────────────── */
-#app { position:relative; width:100%; height:calc(100vh - 50px); overflow:hidden; }
+/* --ev-above: the site bar (50px) and the space-weather strip (32px) over it. */
+#app { --ev-above:82px; position:relative; width:100%; height:calc(100vh - var(--ev-above)); height:calc(100svh - var(--ev-above)); min-height:420px; overflow:hidden; }
 @media (max-width: 768px) {
     /* `hidden` still permits focus/automation-driven programmatic scrolling,
        which can drag absolutely-positioned bottom sheets above the viewport.
        `clip` keeps the globe stage stationary; each panel body owns its own
        intentional scrolling. */
-    #app { height: 78svh; overflow:hidden; overflow:clip; }
+    /* PLANET FIRST: under the site bar the phone's screen is the globe. The
+       space-weather strip is the Space tab's own numbers, so it goes; 22 px of the
+       page below show that there is more, and are where a finger can scroll. */
+    #lsb-bar { display:none !important; }
+    body > nav:has(+ #lsb-bar) > .pp-theme-switch { top:calc(100% + 11px); }
+    #app { --ev-above:72px; overflow:hidden; overflow:clip; }
 }
 #canvas-wrap { position:absolute; inset:0; background:#000; }
 #canvas-wrap, #canvas-wrap canvas { touch-action: none; }
@@ -1007,24 +1005,25 @@ body.theme-light .layer-tools {
 #ev-gimbal {
     /* left: the lower-left corner of the FREE stage — --ev-gm-left is measured (_gmPlace)
        so the instrument stands beside an open left-hand panel, never under one. */
-    position:absolute; left:var(--ev-gm-left, 14px); bottom:46px; z-index:56;   /* 46: the stage runs 32 px under the fold */
+    position:absolute; left:var(--ev-gm-left, 14px); bottom:14px; z-index:56;
     display:grid; grid-template-columns:132px 88px; column-gap:8px; align-items:center;
     color:#cfe6ff; font:500 9.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing:.06em;
-    user-select:none; -webkit-user-select:none; opacity:.5; transition:opacity .25s, left .25s;
+    user-select:none; -webkit-user-select:none; transition:left .25s;
 }
-#ev-gimbal:hover, #ev-gimbal:focus-within, #ev-gimbal[data-live="true"] { opacity:1; }
-#ev-gm-ball { display:block; width:132px; height:132px; cursor:grab; touch-action:none; border-radius:50%; outline:none; }
+/* Resting, only the ball is dim: an opacity on the group would switch off the shade behind the text. */
+#ev-gimbal:not(:hover, :focus-within, [data-live="true"]) #ev-gm-ball { opacity:.55; }
+#ev-gm-ball { transition:opacity .25s; display:block; width:132px; height:132px; cursor:grab; touch-action:none; border-radius:50%; outline:none; }
 #ev-gm-ball:active { cursor:grabbing; }
 #ev-gm-ball:focus-visible { box-shadow:0 0 0 1px rgba(120,200,255,.7); }
 #ev-gimbal .gm-side { min-width:0; }
 #ev-gm-read { display:grid; grid-template-columns:auto 1fr; gap:0 6px; margin:0; text-shadow:0 1px 3px #000, 0 0 6px #000; font-variant-numeric:tabular-nums; }
-#ev-gm-read dt { color:rgba(170,205,240,.8); }
+#ev-gm-read dt { color:#a9c6e2; }
 #ev-gm-read dd { margin:0; text-align:right; white-space:nowrap; }
 #ev-gimbal .gm-btns { display:flex; justify-content:space-between; margin:3px 4px 0; }
 #ev-gimbal .gm-btns button {
     width:19px; height:19px; padding:0; border-radius:50%; cursor:pointer; color:inherit;
     background:rgba(6,12,26,.55); border:1px solid rgba(140,190,255,.22);
-    display:grid; place-items:center; backdrop-filter:blur(4px);
+    display:grid; place-items:center;
 }
 #ev-gimbal .gm-btns button:hover, #ev-gimbal .gm-btns button:focus-visible { border-color:rgba(140,210,255,.85); color:#fff; outline:none; }
 #ev-gimbal .gm-btns svg { width:11px; height:11px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
@@ -1032,7 +1031,7 @@ body.theme-light .layer-tools {
 #ev-gimbal .gm-aux { display:flex; gap:4px; align-self:start; margin-top:3px; }
 #ev-gimbal .gm-aux button {
     height:19px; min-width:19px; padding:0 6px; border-radius:10px; cursor:pointer; color:inherit; font:inherit; letter-spacing:.08em;
-    background:rgba(6,12,26,.55); border:1px solid rgba(140,190,255,.22); backdrop-filter:blur(4px);
+    background:rgba(6,12,26,.55); border:1px solid rgba(140,190,255,.22);
 }
 #ev-gimbal .gm-aux button:hover, #ev-gimbal .gm-aux button:focus-visible, #ev-gimbal .gm-aux button[aria-expanded="true"] { border-color:rgba(140,210,255,.85); color:#fff; outline:none; }
 #ev-gimbal .gm-move button { touch-action:none; }
@@ -1273,10 +1272,10 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
     cursor:pointer; user-select:none; padding:2px 2px 4px;
 }
 .lyr-section-hdr span {
-    font-size:.62rem; color:#556; font-weight:600; letter-spacing:.08em;
+    font-size:.62rem; color:var(--c-text-muted); font-weight:600; letter-spacing:.08em;
 }
 .lyr-section-hdr .lyr-chevron {
-    font-size:9px; color:#556; transition:transform .2s;
+    font-size:9px; color:var(--c-text-muted); transition:transform .2s;
 }
 .lyr-section.collapsed .lyr-chevron { transform:rotate(-90deg); }
 .lyr-section-body {
@@ -1521,32 +1520,17 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 }
 
 /* ─── Info panel ─────────────────────────────────────────────── */
-#info-panel {
-    position:absolute; bottom:52px; right:10px; z-index:50;
-    /* Token-driven surface — slightly higher contrast than the layer
-       panel since this panel houses live space-weather numbers and
-       benefits from a stronger visual frame. */
-    background:
-        radial-gradient(120% 90% at 100% 0%, var(--c-accent-bg-overlay), transparent 55%),
-        linear-gradient(180deg, var(--c-surface-1), var(--c-surface-2));
-    backdrop-filter: var(--blur-glass);
-    -webkit-backdrop-filter: var(--blur-glass);
-    border:1px solid var(--c-accent-border); border-radius: var(--r-xl);
-    padding: var(--sp-6) var(--sp-7); width:210px; font-size:11px;
-    max-height:calc(100vh - 120px); overflow-y:auto;
-    box-shadow: var(--shadow-panel);
-}
-#info-panel::-webkit-scrollbar { width:3px; }
-#info-panel::-webkit-scrollbar-thumb {
-    background: var(--c-accent-border-hi); border-radius:2px;
-}
-#info-panel h3 { color: var(--c-accent); font-size:10px; text-transform:uppercase;
-    letter-spacing:.8px; margin:0; }
+/* Space weather and Weather data are tabs of the menu (#layer-panel): their
+   text is the menu's, they have no box, no scroll and no header of their own. */
+#info-panel, #wx-panel { font-size:11.5px; color:var(--c-text-secondary); }
+.evm-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:8px 0 9px; }
+#layer-panel .evm-head h3 { font-size:13px; }
+#layer-panel .evm-head h3 #wx-status-dot { margin:0; }
 .ir { display:flex; justify-content:space-between; margin-bottom:5px; gap: var(--sp-3); align-items:center; }
-.ik { color:#4a6a80; }
-.iv { color:#a0d8f0; font-weight:600; text-align:right; }
+.ik { color:var(--c-text-muted); }
+.iv { color:var(--c-text-primary); font-weight:600; text-align:right; }
 .iv.warn  { color:#ffaa44; }
-.iv.alert { color:#ff4444; }
+.iv.alert { color:#ff8a70; }
 .ir-sep { border:none; border-top:1px solid var(--c-border-faint); margin: 7px 0; }
 
 /* ── Kp gauge cells */
@@ -1587,7 +1571,7 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
     position: absolute; top: calc(var(--ev-timebar-h, 96px) + 20px); left: 50%;
     transform: translateX(-50%);
     z-index: 58;
-    background: linear-gradient(90deg, rgba(255,68,34,.95), rgba(255,136,0,.9));
+    background: linear-gradient(90deg, #a52a10, #8f4a00);
     color: #fff;
     border: 1px solid rgba(255,68,34,.6);
     border-radius: 6px;
@@ -1613,6 +1597,11 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 #feed-error-banner .feb-close:hover { color: #fff; }
 
 /* ─── Space weather bar ──────────────────────────────────────── */
+/* NOT SHOWN since 2026-12-30: the strip above the stage carries the same five
+   numbers (on phones the Space tab does), and this copy only covered the globe.
+   It had been below the fold on every desktop. The element stays because the
+   feeds write to it. */
+#sw-bar { display:none !important; }
 #sw-bar {
     position:absolute; bottom:0; left:50%; transform:translateX(-50%);
     z-index:50; display:flex; align-items:center; gap:14px;
@@ -1640,7 +1629,7 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
     letter-spacing:.6px; font-weight:700; }
 #alert-tip .at-event { font-weight:700; margin:2px 0 3px; font-size:12px; }
 #alert-tip .at-area  { color:#7ab; font-size:10px; }
-#alert-tip .at-exp   { color:#555; font-size:10px; margin-top:4px; }
+#alert-tip .at-exp   { color:#93a3b5; font-size:10px; margin-top:4px; }
 
 /* ─── My Location panel ──────────────────────────────────────────
    Top-left primary affordance (set your location → personalised
@@ -1775,94 +1764,6 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 }
 #probe-panel .probe-foot { margin-top:7px; font-size:9px; color:#567; line-height:1.5; }
 
-#wx-panel {
-    position:absolute; bottom:52px; left:10px; z-index:50;
-    /* Layered glassy fill — subtle cyan in the top-left fading to a
-       deeper navy elsewhere so the panel reads as a 3D card pulling
-       light from above-left. Matches the storm-watch + featured-row
-       palette so the side-panel family looks like one design system. */
-    background:
-        radial-gradient(120% 90% at 0% 0%, var(--c-accent-bg-overlay), transparent 55%),
-        linear-gradient(180deg, var(--c-surface-1), var(--c-surface-2));
-    backdrop-filter: var(--blur-glass);
-    -webkit-backdrop-filter: var(--blur-glass);
-    border:1px solid var(--c-accent-border); border-radius: var(--r-xl);
-    padding: var(--sp-5) var(--sp-6) var(--sp-6); font-size:11px;
-    /* Default size — width is what users have always seen; min/max give
-       resize handles room without letting the user drag the panel into
-       a useless 1×1 sliver. */
-    width:240px;
-    min-width:200px;
-    max-width:min(420px, calc(100vw - 30px));
-    /* The panel grows up to ~70% of the viewport before scrolling its
-       inner body. Combining max-height + overflow:hidden on the root +
-       overflow:auto on .panel-body gives us "drag to resize, scroll
-       inside the body" instead of the previous "content escapes off
-       screen" behaviour. */
-    max-height:min(70vh, calc(100vh - 80px));
-    /* Native CSS resize. The drag handle appears bottom-right and
-       respects the min/max bounds above. Only enables when the panel
-       isn't minimised — see .panel-minimized override below. */
-    resize:both;
-    overflow:hidden;
-    box-shadow: var(--shadow-panel);
-}
-/* Inner body becomes the scroll container — keeps the header + drag
-   handle + minimise/close pinned while the dense weather content
-   scrolls. The body needs an explicit max-height that's panel-height
-   minus the header to wire the scroll cleanly. */
-#wx-panel .panel-body {
-    max-height:calc(70vh - 56px);
-    overflow-y:auto; overflow-x:hidden;
-    padding-right: var(--sp-2);     /* breathing room for the scrollbar */
-    /* Smooth-scroll inside the panel for keyboard PgUp/PgDn — feels
-       intentional rather than abrupt. */
-    scroll-behavior:smooth;
-}
-#wx-panel .panel-body::-webkit-scrollbar { width:4px; }
-#wx-panel .panel-body::-webkit-scrollbar-thumb {
-    background: var(--c-accent-border-hi); border-radius:2px;
-}
-#wx-panel .panel-body::-webkit-scrollbar-track { background:transparent; }
-/* Minimised panels shouldn't show the resize handle — body collapses
-   to 0, dragging the corner down would just stretch a header. */
-#wx-panel.panel-minimized {
-    resize:none;
-    max-height:none;
-    /* Native resize persists an inline height. Override it only while
-       minimized so the panel becomes its header instead of a tall empty
-       rectangle; removing the class restores the user's saved open size. */
-    height:auto !important;
-    min-height:0 !important;
-}
-#wx-panel.panel-minimized .panel-body {
-    max-height:0; padding:0; overflow:hidden;
-}
-/* The native CSS-resize handle is barely visible by default — paint a
-   small tactile diagonal in the corner so users find it. Only shown
-   on hover or when interacting; doesn't compete with the panel's
-   actual content for attention. */
-#wx-panel::after {
-    content:'';
-    position:absolute; right:3px; bottom:3px;
-    width:10px; height:10px;
-    background:
-        linear-gradient(135deg,
-            transparent 0%, transparent 45%,
-            rgba(var(--c-accent-rgb), .45) 45%,
-            rgba(var(--c-accent-rgb), .45) 55%,
-            transparent 55%, transparent 70%,
-            rgba(var(--c-accent-rgb), .30) 70%,
-            rgba(var(--c-accent-rgb), .30) 80%,
-            transparent 80%);
-    pointer-events:none;        /* the underlying CSS resize handle
-                                   does the real work; we just paint */
-    opacity:.5; transition:opacity var(--t-snap);
-}
-#wx-panel:hover::after { opacity:.95; }
-#wx-panel.panel-minimized::after { display:none; }
-#wx-panel h3 { color: var(--c-accent); font-size:10px; text-transform:uppercase;
-    letter-spacing:.8px; margin:0; }
 #wx-status-dot { width:7px; height:7px; border-radius:50%; background:#888;
     display:inline-block; margin-right:5px; flex-shrink:0; }
 #wx-status-dot.live    { background:#4dff80; box-shadow:0 0 5px #4dff80; }
@@ -1889,7 +1790,7 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
     background:rgba(var(--c-accent-rgb), .045);
 }
 .wx-feed-card-title {
-    margin:0 0 7px; color:#4f7896;
+    margin:0 0 7px; color:var(--c-text-muted);
     font-size:8.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase;
 }
 .wx-feed-card .wx-source-row {
@@ -1897,18 +1798,18 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
     border-bottom:1px solid rgba(255,255,255,.055);
 }
 .wx-feed-card .wx-source-row .wx-k {
-    display:block; margin-bottom:3px; color:#55758d;
+    display:block; margin-bottom:3px; color:var(--c-text-muted);
     font-size:8.5px; letter-spacing:.08em; text-transform:uppercase;
 }
 .wx-feed-card .wx-source-row .wx-v {
-    display:block; text-align:left; color:#b7eaff; font-size:10.5px; line-height:1.4;
+    display:block; text-align:left; color:var(--c-text-primary); font-size:10.5px; line-height:1.4;
 }
 .wx-feed-card .wx-row:not(.wx-source-row) { font-size:10px; margin-bottom:4px; }
 .wx-feed-card .wx-row:not(.wx-source-row):last-child { margin-bottom:0; }
 .wx-section-title {
     margin:10px 0 7px; padding-top:7px;
     border-top:1px solid rgba(255,255,255,.055);
-    color:#336a8a; font-size:9px; font-weight:700;
+    color:var(--c-text-secondary); font-size:9.5px; font-weight:700;
     letter-spacing:.1em; text-transform:uppercase;
 }
 
@@ -1917,36 +1818,36 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
    render as em-dashes so the layout doesn't reflow as the validator
    accumulates samples. Header row shares the same grid template so
    columns align with their MAE values below. */
-.wx-skill-grid { font-family: monospace; font-size: 10px; color: #88b; }
+.wx-skill-grid { font-family: monospace; font-size: 10px; color: var(--c-text-secondary); }
 .wx-skill-grid .skill-row {
     display: grid; grid-template-columns: 36px repeat(5, 1fr);
     gap: 4px; align-items: center;
     padding: 2px 0;
 }
-.wx-skill-grid .skill-head      { color: #557; font-size: 9px; padding-bottom: 2px; }
+.wx-skill-grid .skill-head      { color: var(--c-text-muted); font-size: 9px; padding-bottom: 2px; }
 .wx-skill-grid .skill-head span { text-align: right; }
-.wx-skill-grid .skill-ch        { color: #99a; }
-.wx-skill-grid .skill-cell      { text-align: right; color: #aac; }
+.wx-skill-grid .skill-ch        { color: var(--c-text-muted); }
+.wx-skill-grid .skill-cell      { text-align: right; color: var(--c-text-secondary); }
 
 /* ── Model skill leaderboard ─────────────────────────────────────
    One row per registered forecaster, ranked by Murphy skill vs the
    persistence baseline. The bar is centred at 0 skill: a green fill
    grows right for models that beat persistence, a red fill grows left
    for those that don't. This is the physics-first credibility surface. */
-.wx-leaderboard { font-family: monospace; font-size: 10px; color: #9ab;
+.wx-leaderboard { font-family: monospace; font-size: 10px; color: var(--c-text-secondary);
                   display: flex; flex-direction: column; gap: 3px; }
 .wx-lb-row  { display: grid; grid-template-columns: 82px 1fr 40px;
               align-items: center; gap: 6px; }
-.wx-lb-name { color: #bcd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-lb-name { color: var(--c-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wx-lb-name.lead { color: #7fe0c0; font-weight: 600; }
 .wx-lb-bar  { position: relative; height: 8px; border-radius: 2px;
               background: #161c2a; overflow: hidden; }
 .wx-lb-bar::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0;
                      width: 1px; background: #3a4358; }
 .wx-lb-fill { position: absolute; top: 0; bottom: 0; transition: width .3s; }
-.wx-lb-pct  { text-align: right; color: #aac; }
-.wx-lb-row.warming .wx-lb-name { color: #667; }
-.wx-lb-row.warming .wx-lb-pct  { color: #556; }
+.wx-lb-pct  { text-align: right; color: var(--c-text-secondary); }
+.wx-lb-row.warming .wx-lb-name { color: var(--c-text-muted); }
+.wx-lb-row.warming .wx-lb-pct  { color: var(--c-text-muted); }
 
 /* ── Wind-advection learner HUD ─────────────────────────────────
    Tiny bar chart showing α[h] per-horizon at a glance. Each bar is
@@ -1957,7 +1858,7 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
     display: grid; grid-template-columns: 36px 1fr;
     gap: 4px; align-items: center; padding-top: 2px;
 }
-.wx-flow-gain-label { color: #557; font-size: 9px; }
+.wx-flow-gain-label { color: var(--c-text-muted); font-size: 9px; }
 .wx-flow-gain-bars  {
     display: grid; grid-template-columns: repeat(5, 1fr);
     gap: 3px; align-items: end;
@@ -1977,12 +1878,12 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 .wx-flow-gain-h {
     /* Horizon label centered at the top of each bar. */
     position: absolute; top: 0; left: 0; right: 0;
-    text-align: center; font-size: 8px; color: #779;
+    text-align: center; font-size: 8px; color: var(--c-text-muted);
     pointer-events: none;
     letter-spacing: .04em;
 }
-.wx-k { color:#4a6a80; }
-.wx-v { color:#a0d8f0; font-weight:600; }
+.wx-k { color:var(--c-text-muted); }
+.wx-v { color:var(--c-text-primary); font-weight:600; }
 
 /* Storm-alerts row keeps the count and the Get Alerts CTA together. */
 .wx-row.alerts-row { align-items:center; }
@@ -2141,7 +2042,7 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 }
 #event-detail .ed-title { font-size: 13px; font-weight: 700; color: #e8f4ff; margin: 4px 0 3px; }
 #event-detail .ed-sub   { font-size: 10px; color: #8a9cb0; }
-#event-detail .ed-meta  { font-size: 9.5px; color: #556; margin-top: 6px; font-variant-numeric: tabular-nums; }
+#event-detail .ed-meta  { font-size: 9.5px; color: #93a3b5; margin-top: 6px; font-variant-numeric: tabular-nums; }
 #event-detail .ed-actions {
     display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap;
 }
@@ -2273,7 +2174,7 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 #eq-popup.show { opacity: 1; pointer-events: none; }
 .eq-mag  { font-size: 16px; font-weight: 700; margin-bottom: 2px; }
 .eq-place{ color: #aac; font-size: 10px; }
-.eq-meta { color: #556; font-size: 9px; margin-top: 3px; }
+.eq-meta { color: #93a3b5; font-size: 9px; margin-top: 3px; }
 
 /* Trip-mode HUD (shown when ?trip=… is in the URL) */
 #trip-hud {
@@ -2698,16 +2599,42 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
     #time-controls { left: 10px; }
 }
 /* Folded: the clock and its chevron, nothing else. */
-#time-controls.tc-min { min-width: 0; padding: 5px 6px 5px 10px; background: rgba(4,10,20,.45); cursor: pointer; }
+#time-controls.tc-min { min-width: 0; padding: 5px 6px 5px 10px; cursor: pointer; }
 #time-controls.tc-min > :not(#tc-buttons-row),
 #time-controls.tc-min #tc-buttons-row > :not(.tc-display):not(#tc-toggle) { display: none !important; }
 #time-controls.tc-min .tc-display { margin: 0; padding: 0; border: 0; min-width: 0; align-items: flex-start; }
 #time-controls.tc-min .tc-time { font-size: 13px; }
 /* Over black sky by day too: the folded clock keeps the dark palette. */
-html #time-controls.tc-min { background: rgba(4,10,20,.45); border-color: rgba(120,190,230,.24); box-shadow: none; }
+html #time-controls.tc-min { background: none; border-color: rgba(120,190,230,.24); box-shadow: none; }
 html #time-controls.tc-min .tc-time { color: #5fe9f0; }
-html #time-controls.tc-min .tc-offset[data-tc-mode="live"] { color: #8fa5ba; }
-html #time-controls.tc-min #tc-toggle { background: rgba(0,200,200,.10); border-color: rgba(0,200,200,.25); color: #9cdde6; }
+html #time-controls.tc-min .tc-offset[data-tc-mode="live"] { color: #b4c6d8; }
+html #time-controls.tc-min #tc-toggle { background: rgba(0,200,200,.10); border-color: rgba(0,200,200,.25); color: #b9eef4; }
+
+/* ─── CLEAR CELLS THAT STAY READABLE ─────────────────────────────────────
+   The cells over the globe have no plate (owner layout). Instead they turn
+   DOWN what is behind them: multiplied by --ev-dim, black sky stays exactly
+   black, so over space there is nothing to see, and only bright cloud is
+   darkened. Every colour used on them is ≥ 4.5 : 1 against pure white seen
+   through it (tests/earth-readable.spec.js measures it on a white planet).
+   The element that carries the filter must not sit inside one with opacity < 1:
+   that cuts it off from the globe and it silently does nothing. */
+:root { --ev-dim: .2; }
+#time-controls.tc-min, #evm-pill, #scroll-hint {
+    backdrop-filter: blur(7px) brightness(var(--ev-dim)) saturate(1.3);
+    -webkit-backdrop-filter: blur(7px) brightness(var(--ev-dim)) saturate(1.3);
+}
+/* The camera instrument has no edge at all: its shade fades out. */
+#ev-gimbal::before {
+    content:''; position:absolute; inset:-26px -34px -14px -14px; z-index:-1; pointer-events:none;
+    backdrop-filter: brightness(var(--ev-dim)); -webkit-backdrop-filter: brightness(var(--ev-dim));
+    -webkit-mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 34px), transparent), linear-gradient(transparent, #000 26px, #000 calc(100% - 14px), transparent);
+    -webkit-mask-composite: source-in;
+    mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 34px), transparent), linear-gradient(transparent, #000 26px, #000 calc(100% - 14px), transparent);
+    mask-composite: intersect;
+}
+@supports not ((backdrop-filter: brightness(.5)) or (-webkit-backdrop-filter: brightness(.5))) {
+    #time-controls.tc-min, #evm-pill, #scroll-hint, #layer-panel, #ev-gimbal::before { background: rgba(4,9,18,.8) !important; }
+}
 #tc-toggle { min-width: 24px; padding: 5px 6px; margin-left: 4px; }
 
 /* ─── EarthView's one menu (js/ev-menu.js + js/ev-menu-model.js) ───── */
@@ -2724,8 +2651,11 @@ html #time-controls.tc-min #tc-toggle { background: rgba(0,200,200,.10); border-
 #evm-hits button { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:32px; padding:0 9px; border:0; border-radius:7px; background:rgba(var(--c-accent-rgb), .08); color:var(--c-text-primary); font-size:12px; text-align:left; cursor:pointer; }
 #evm-hits button:is(:hover, :focus-visible) { background:rgba(var(--c-accent-rgb), .2); }
 #evm-hits small { flex:none; color:var(--c-text-muted); font-size:10.5px; }
-#evm-tabs { display:grid; grid-template-columns:1fr 1fr; gap:3px; margin-top:8px; padding:3px; border-radius:9px; background:rgba(var(--c-accent-rgb), .10); }
-#evm-tabs button { height:30px; border:0; border-radius:7px; background:none; color:var(--c-text-secondary); font-size:12.5px; font-weight:600; cursor:pointer; }
+#evm-tabs { display:grid; grid-template-columns:1.25fr .85fr 1.05fr 1fr .85fr; gap:2px; margin-top:8px; padding:3px; border-radius:9px; background:rgba(var(--c-accent-rgb), .10); }
+#evm-tabs button { position:relative; height:30px; padding:0; border:0; border-radius:7px; background:none; color:var(--c-text-secondary); font-size:12px; font-weight:600; cursor:pointer; }
+/* Something is going on under that tab (js/ev-menu.js setDot). */
+:is(#evm-tabs, #mobile-toolbar) [data-dot]::after { content:''; position:absolute; top:4px; right:3px; width:6px; height:6px; border-radius:50%; background:#ffb347; box-shadow:0 0 5px rgba(255,150,40,.8); }
+:is(#evm-tabs, #mobile-toolbar) [data-dot="danger"]::after { background:#ff6a5a; box-shadow:0 0 5px rgba(255,80,60,.8); }
 #evm-tabs button[aria-selected="true"] { background:#e6f1fa; color:#04121f; text-shadow:none; }
 .evm-pane { padding-top:4px; }
 /* While the search offers something, only that is on screen. */
@@ -2815,15 +2745,19 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
 /* The verdict in one line under a phone's clock; it opens the menu. */
 #evm-pill { display:none; }
 @media (max-width:768px) {
-    body.ev-verdict-solo #evm-pill { position:absolute; left:10px; top:calc(var(--ev-timebar-h, 44px) + 20px); z-index:58; display:inline-flex; align-items:center; gap:8px; max-width:calc(100vw - 20px); min-height:40px; padding:0 14px; border:1px solid rgba(120,190,230,.35); border-radius:20px; background:rgba(5,12,24,.62); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:#e6f0fa; font:700 13px/1 inherit; font-family:inherit; cursor:pointer; }
+    body.ev-verdict-solo #evm-pill { position:absolute; left:10px; top:calc(var(--ev-timebar-h, 44px) + 20px); z-index:58; display:inline-flex; align-items:center; gap:8px; max-width:calc(100vw - 20px); min-height:40px; padding:0 14px; border:1px solid rgba(120,190,230,.35); border-radius:20px; background:none; color:#e6f0fa; font:700 13px/1 inherit; font-family:inherit; cursor:pointer; }
     #evm-pill .evm-status { color:#c3d5e4; }
     #evm-pill .evm-status[data-level="warn"] { color:#ffce7a; }
     #evm-pill .evm-status[data-level="danger"] { color:#ff9a8a; }
-    #evm-tabs button, #ev-look button, #evm-fill-btn { height:40px; }
+    /* The toolbar under the sheet IS the tabs; the search stands with the two tabs it serves. */
+    #evm-tabs { display:none; }
+    #layer-panel:is([data-tab="storms"], [data-tab="space"], [data-tab="data"]) .layer-tools { display:none; }
+    #ev-look button, #evm-fill-btn { height:40px; }
     /* Beside the site's theme switch on the left and the sheet's ✕ on the right. */
     #layer-panel > .panel-header { min-height:30px; padding:0 40px 0 48px; }
     /* A feed warning stands under the pill, not on it. */
     body.ev-verdict-solo #feed-error-banner { top:calc(var(--ev-timebar-h, 44px) + 70px); }
+    #feed-error-banner { left:10px; right:10px; max-width:none; transform:none; }
     .evm-row, .evm-row .evm-switch, .evm-more { min-height:42px; }
     .evm-chips .lyr, #evm-natural { min-height:34px; }
     .evm-tile > .lyr, .evm-tile > .evm-switch { min-height:42px; }
@@ -2834,42 +2768,36 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
    tripled to outrank each panel's own home rule (up to body.class #id); a
    dragged panel loses the class, and its inline position rules again. */
 @media (min-width:769px) {
-    :is(#layer-panel, #info-panel, #wx-panel, #loc-panel, #storm-watch-panel, #hud).ev-docked.ev-docked.ev-docked {
+    :is(#layer-panel, #loc-panel, #hud).ev-docked.ev-docked.ev-docked {
         left: 10px; right: auto; bottom: auto; top: var(--dock-top, 38px);
         max-height: var(--dock-max, none);
     }
-    :is(#layer-panel, #info-panel, #wx-panel, #storm-watch-panel).ev-docked { width: 240px; }
     /* The menu is 316 px wide when open; the open timeline starts beside it. */
     #layer-panel:not(.panel-minimized) { width: 316px !important; padding: 8px 8px 8px 13px; }
     #layer-panel.ev-docked.panel-minimized { width: max-content; min-width: 240px; max-width: 316px; }
     /* The open time bar starts where the menu ends: MEASURED (js/ev-menu.js),
        because the folded menu is as wide as the forecast line it carries. */
     #time-controls:not(.tc-min) { left: max(260px, var(--ev-menu-r, 0px)); }
-    :is(#info-panel, #storm-watch-panel, #loc-panel).ev-docked:not(.panel-minimized) { overflow-y: auto; }
-    /* CLEAR CELLS. The folded headers, and the layer panel open or folded, have
-       no plate: the globe and the stars show through. What is behind them is
-       black sky whatever the site theme, so they keep the dark palette by day. */
-    :is(#layer-panel, #info-panel, #wx-panel, #storm-watch-panel).ev-docked.panel-minimized,
+    #loc-panel.ev-docked:not(.panel-minimized) { overflow-y: auto; }
+    /* A CLEAR CELL (see --ev-dim). What is behind it is black sky or a planet turned
+       down, whatever the site theme, so inside it the dark palette holds by day too. */
     #layer-panel {
         --c-accent: #4ddbff; --c-accent-rgb: 77,219,255; --c-storm: #ffb37a;
-        --c-text-primary: #e6f0fa; --c-text-secondary: #b9cbdc; --c-text-muted: #8fa5ba;
+        --c-text-primary: #e6f0fa; --c-text-secondary: #c6d6e6; --c-text-muted: #a9bccf; --c-text-faint: #a9bccf;
         --c-border-soft: rgba(255,255,255,.16); --c-border-faint: rgba(255,255,255,.10);
         background: none; box-shadow: none; color: #d6e4f0;
         border-color: rgba(120,190,230,.22);
-        text-shadow: 0 0 4px #000, 0 1px 2px #000;
+        text-shadow: 0 1px 2px rgba(0,0,0,.8);
+        backdrop-filter: blur(9px) brightness(var(--ev-dim)) saturate(1.3);
+        -webkit-backdrop-filter: blur(9px) brightness(var(--ev-dim)) saturate(1.3);
     }
-    :is(#layer-panel, #info-panel, #wx-panel, #storm-watch-panel).ev-docked.panel-minimized {
-        padding: 6px 10px; backdrop-filter: none; -webkit-backdrop-filter: none;
-    }
-    :is(#layer-panel, #info-panel, #wx-panel, #storm-watch-panel).ev-docked.panel-minimized > .panel-header { padding: 2px 0; margin: 0; border: 0; }
-    /* Open, the list only softens what is behind it so small type stays legible. */
-    #layer-panel:not(.panel-minimized) { background: rgba(5,12,24,.42); backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); }
-    html #layer-panel :is(.lyr label, .evm-inline) { color: #c3d6e4; }
-    html #layer-panel .lyr-section .lyr-section-hdr span { color: #c3d6e4; }
-    html #layer-panel :is(.aq-layer-note, .aq-layer-legend, .aq-heat-row, .lyr-vol-note) { color: #a3b8ca; }
+    #layer-panel.panel-minimized { padding: 6px 10px; }
+    #layer-panel.panel-minimized > .panel-header { padding: 2px 0; margin: 0; border: 0; }
+    html #layer-panel :is(.lyr label, .evm-inline) { color: #c6d6e6; }
+    html #layer-panel .lyr-section .lyr-section-hdr span { color: #c6d6e6; }
+    html #layer-panel :is(.aq-layer-note, .aq-layer-legend, .aq-heat-row, .lyr-vol-note) { color: #a9bccf; }
     html.evm-dark #layer-panel :is(.aq-layer-controls select, .evm-norad input) { background: rgba(8,16,28,.8); color: #d6e4f0; border-color: rgba(255,255,255,.18); }
-    html #info-panel.ev-docked.panel-minimized .panel-header [id] { text-shadow: none; }
-    /* Nearly opaque: a blur inside a blurred panel does nothing, and the list scrolls under it. */
+    /* Nearly opaque: the list scrolls under it. */
     html #layer-panel .layer-tools { background: rgba(6,14,26,.95); box-shadow: none; border-radius: 6px; }
     html #layer-panel #layer-feedback { background: rgba(60,42,12,.92); color: #ffdca6; text-shadow: none; }
     html #layer-panel #layer-feedback[data-kind="error"] { background: rgba(66,18,24,.92); color: #ffc2c2; }
@@ -2891,6 +2819,9 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
     transition: color .2s, background .2s;
 }
 .mtb-btn .mtb-icon { font-size: 18px; line-height: 1; }
+.mtb-btn { position: relative; }
+.mtb-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#mobile-toolbar .mtb-btn[data-dot]::after { top: 5px; right: calc(50% - 16px); }
 .mtb-btn.active, .mtb-btn:hover { color: var(--c-accent); background: rgba(var(--c-accent-rgb), .10); }
 
 /* ─── Panel backdrop (mobile) ────────────────────────────────────── */
@@ -2901,9 +2832,7 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
 
 /* ─── Responsive: mobile layout ─────────────────────────────────── */
 @media (max-width: 768px) {
-    /* Show mobile toolbar; hide the ⚡Weather floating button */
     #mobile-toolbar { display: flex; }
-    #btn-sw { display: none; }
 
     /* HUD: compact 2-column grid in top-left */
     #hud {
@@ -2916,7 +2845,7 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
     .hud-title { grid-column: 1 / -1; margin-bottom: 2px; }
 
     /* All side panels: slide up from bottom as sheets */
-    #layer-panel, #info-panel, #wx-panel, #loc-panel, #storm-watch-panel {
+    #layer-panel, #loc-panel {
         position: absolute; z-index: 75;
         left: 0; right: 0; bottom: 56px; top: auto;
         width: 100%; max-height: 72vh; overflow-y: auto;
@@ -2927,34 +2856,24 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
     }
     #layer-panel {
         display:flex; flex-direction:column;
-        /* The panel is positioned inside #app, whose mobile height is
-           intentionally shorter than the document viewport. Size the sheet
-           against that containing block so its header/search can never be
-           pushed above the visible globe by a tall phone viewport. */
+        /* Sized against #app, and never all of it: the planet stays in sight
+           above the sheet, so a switch in it can be seen working. */
         left:0 !important; right:0 !important;
         top:auto !important; bottom:56px !important;
         width:100% !important; max-width:100% !important;
-        height:calc(100% - 56px) !important;
-        max-height:calc(100% - 56px) !important;
+        height:min(62%, 620px) !important;
+        max-height:calc(100% - 56px - 150px) !important;
         overflow:hidden;
     }
-    /* Desktop resizing persists an inline width on Weather Analysis. The
-       mobile presentation is a sheet, so that saved desktop width must not
-       shrink it into a narrow floating column or crowd its header buttons. */
-    #wx-panel {
-        width:100% !important;
-        min-width:0 !important;
-        max-width:100% !important;
-        resize:none;
-    }
-    /* The generic mobile close button is absolutely positioned for panels
-       that lack a header action row. Weather Analysis has both minimize and
-       close controls, so keep them in normal flex flow instead of stacking
-       the close target on top of minimize. */
-    #wx-panel .panel-close {
-        position:static;
-        display:flex;
-    }
+    /* One plain sheet, so nothing inside it stands on a patch of another colour. */
+    #layer-panel, #layer-panel .layer-tools { background:#0a1120; }
+    html.theme-light #layer-panel, html.theme-light #layer-panel .layer-tools { background:#f5f9fd; }
+    html.theme-light :is(#layer-panel, #mobile-toolbar) { --c-accent:#006a91; --c-text-muted:#4a5a6a; }
+    #layer-panel .layer-tools { box-shadow:none; }
+    /* While it is open the globe stands in the middle of what is left above it. */
+    #canvas-wrap { transition:transform .3s cubic-bezier(.4,0,.2,1); }
+    #app:has(> #layer-panel.panel-open) > #canvas-wrap { transform:translateY(calc(-31% - 28px)); }
+    #app:has(> #layer-panel.panel-open) > #panel-backdrop, html.theme-light #app:has(> #layer-panel.panel-open) > #panel-backdrop { background:none; }
     #layer-panel > .panel-header { flex:0 0 auto; }
     #layer-panel > .panel-body {
         flex:1 1 auto; min-height:0; max-height:none;
@@ -2962,35 +2881,21 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
         padding-right:3px;
     }
     #layer-panel.panel-open,
-    #info-panel.panel-open,
-    #wx-panel.panel-open,
-    #loc-panel.panel-open,
-    #storm-watch-panel.panel-open { transform: translateY(0); }
+    #loc-panel.panel-open { transform: translateY(0); }
     /* On mobile the dock button drives panel-open; until tapped, the
        loc-panel stays off-screen so the globe is unobstructed. */
     #loc-panel:not(.panel-open) { transform: translateY(110%); }
-    /* Same default-hidden rule for storm-watch — power users tap the
-       🌀 dock button to surface it. NOTE: the AUTHORITATIVE mobile-sheet
-       rules for #storm-watch-panel live in js/storm-watch-panel.js's
-       injected stylesheet — that <style> is appended at mount time, so
-       it wins every equal-specificity tie against this static block
-       (which is exactly why its desktop rules used to break this sheet
-       layout). The rules here remain as a pre-mount fallback only. */
-    #storm-watch-panel:not(.panel-open) { transform: translateY(110%); }
 
     /* Show close button on mobile */
     .panel-close { display: block; }
     /* A sheet closes; folding it as well put a second button under the ✕. */
-    :is(#layer-panel, #info-panel, #wx-panel, #loc-panel) [data-minimize-btn] { display: none; }
+    :is(#layer-panel, #loc-panel) [data-minimize-btn] { display: none; }
 
     /* Touch-friendly checkbox rows */
     .lyr { min-height:38px; margin-bottom:2px; padding:5px 1px; }
     .lyr label { font-size: 12px; }
     .layer-search-wrap { height:38px; }
     #layer-feedback { top:82px; }
-
-    /* Info panel: remove hard max-height (sheet already scrolls) */
-    #info-panel { max-height: 72vh; }
 
     /* Space weather bar: tighter on mobile */
     #sw-bar {
@@ -3017,26 +2922,10 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
 @media (max-width: 768px) {
     body:not(.ev-verdict-solo) #hud { top: calc(var(--ev-timebar-h, 96px) + 20px); }
 }
-/* Storm Watch homes at top:130px from js/storm-watch-panel.js's injected
-   sheet — beside the card in solo mode, top-left with the card off.  It is
-   the one panel here that does NOT live inside #app: it mounts on <body>,
-   so its `top` is DOCUMENT-space and lands at y=130 while #app's own top
-   band starts at y=82 — i.e. 48 px higher than the other panels and right
-   inside the bar.  Measured overlap at every desktop width.  Hence
-   --ev-timebar-bottom (document-space) rather than --ev-timebar-h, and
-   `body #…` (0,1,0,1) rather than `#app #…`, which never matched at all.
-   Scoped to >640px because that sheet's own ≤640 rule turns the panel into
-   a bottom sheet (top:auto) this would otherwise override back into a
-   floating column. */
-@media (min-width: 641px) {
-    body #storm-watch-panel { top: calc(var(--ev-timebar-bottom, 130px) + 10px); }
-}
 /* The cookie-consent banner (js/cookie-consent.js, fixed bottom:0, z 9000)
    sat ON TOP of the phone toolbar, so a first visit could reach none of
-   the dock buttons — Storm Watch included — until it was answered
-   (measured 2026-12 at 390x844). On phones it docks just above the
-   toolbar via the same measured --ev-sheet-bottom the Storm Watch sheet
-   uses. `body .…` beats the banner's mount-time injected rule. */
+   its buttons until it was answered (measured 2026-12 at 390x844). On
+   phones it docks just above the toolbar via the measured --ev-sheet-bottom. `body .…` beats the banner's mount-time injected rule. */
 @media (max-width: 768px) {
     body .pp-consent-banner { bottom: var(--ev-sheet-bottom, 56px); max-height: 60vh; overflow-y: auto; }
 }
@@ -3206,14 +3095,14 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
 }
 .sim-link:hover { background: rgba(var(--c-accent-rgb), .18); border-color: rgba(var(--c-accent-rgb), .45); color: var(--c-accent); }
 #scroll-hint {
-    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
-    z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    z-index: 20; display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 14px;
     pointer-events: none; user-select: none; transition: opacity .4s;
 }
 #scroll-hint span { font-size: .62rem; font-family: monospace; letter-spacing: .08em;
-    color: rgba(var(--c-accent-rgb),.55); white-space: nowrap; }
+    color: #b9d2e6; white-space: nowrap; }
 @keyframes bounce-arrow { 0%,100%{transform:translateY(0)} 50%{transform:translateY(5px)} }
-#scroll-hint svg { opacity: .5; animation: bounce-arrow 1.6s ease-in-out infinite; }
+#scroll-hint svg { animation: bounce-arrow 1.6s ease-in-out infinite; }
 </style>
 <script type="application/ld+json">
 {
@@ -3337,10 +3226,7 @@ import './js/telemetry.js';
     <div id="scroll-hint">
         <span>scroll for more</span>
         <svg width="18" height="10" viewBox="0 0 18 10" fill="none">
-            <!-- SVG presentation attributes don't process CSS custom
-                 properties; using a `style` attribute lets the CSS
-                 cascade resolve var(--c-accent-rgb) on the stroke. -->
-            <polyline points="2,2 9,8 16,2" style="stroke: rgba(var(--c-accent-rgb), .7);" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <polyline points="2,2 9,8 16,2" stroke="#9fc4de" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
     </div>
     <div id="canvas-wrap" data-preview-stage="1"><canvas id="c"></canvas></div>
@@ -3476,7 +3362,6 @@ import './js/telemetry.js';
     </div>
 
     <!-- Layer controls -->
-    <a href="space-weather.html" class="cv-btn" id="btn-sw" title="Live Space Weather Data" style="bottom:16px;right:12px;">⚡ Weather</a>
 
     <button type="button" id="evm-pill" aria-label="Open the EarthView menu">EarthView <span class="evm-status">Live</span></button>
     <div id="layer-panel" class="panel-minimized">
@@ -3505,6 +3390,9 @@ import './js/telemetry.js';
 <div id="evm-tabs" role="tablist" aria-label="EarthView menu">
 <button type="button" role="tab" id="evm-tab-forecast" data-tab="forecast" aria-controls="evm-pane-forecast">Forecast</button>
 <button type="button" role="tab" id="evm-tab-map" data-tab="map" aria-controls="evm-pane-map">Map</button>
+<button type="button" role="tab" id="evm-tab-storms" data-tab="storms" aria-controls="evm-pane-storms">Storms</button>
+<button type="button" role="tab" id="evm-tab-space" data-tab="space" aria-controls="evm-pane-space">Space</button>
+<button type="button" role="tab" id="evm-tab-data" data-tab="data" aria-controls="evm-pane-data">Data</button>
 </div>
 </div>
 
@@ -3807,6 +3695,7 @@ import './js/telemetry.js';
 <div class="lyr" data-l="lyr-grid"><input type="checkbox" id="lyr-grid"><label for="lyr-grid">Lat/lon grid</label></div>
 <div class="lyr" data-l="lyr-tropic"><input type="checkbox" id="lyr-tropic"><label for="lyr-tropic">Tropics</label></div>
 <div class="lyr" data-l="lyr-subsolar" title="Debug: marker at the sub-solar point"><input type="checkbox" id="lyr-subsolar"><label for="lyr-subsolar">Overhead Sun</label></div>
+<div class="lyr" title="The planet turns as fast as it really does, by the wall clock. Off: it holds still, so the timeline moves only the weather and the sunlight."><input type="checkbox" id="ip-rotate"><label for="ip-rotate">Turn in real time</label></div>
 <div class="lyr" title="Read the numbers of the weather layers under the pointer"><input type="checkbox" id="evm-numbers"><label for="evm-numbers">Numbers under the pointer</label></div>
 </div>
 <!-- The nine per-layer readouts behind that one switch. -->
@@ -3817,40 +3706,14 @@ import './js/telemetry.js';
 
 <!-- The list of framed regions; the search box offers them by name. -->
 <select id="ev-region" hidden aria-label="Fly to a region"><option value="">Go to a region…</option></select>
-</div>
-</div>
 
-    <!-- Info panel — Space Weather HUD. Ships minimised so the globe is
-         the first thing a visitor sees; the restore logic in the JS at the
-         bottom of the file honours an explicit user toggle in either
-         direction via 'earth-panel-min-info-panel'. -->
-    <div id="info-panel" class="panel-minimized">
-        <div class="panel-header" data-minimize="info-panel">
-            <h3>Space Weather</h3>
-            <div class="panel-actions">
-                <span class="g-badge" id="ip-g-badge" style="margin-right:2px;">Quiet</span>
-                <button class="panel-btn" data-minimize-btn="info-panel" title="Minimise">▸</button>
-                <button class="panel-btn panel-close" data-close="info-panel" title="Close">✕</button>
-            </div>
-        </div>
-        <div class="panel-body">
+<!-- STORMS, SPACE, DATA: three panels until 2026-12-30 (Storm Watch, Space Weather,
+     Weather Analysis). Each keeps its element, ids and code; only its box went. -->
+<div id="evm-pane-storms" class="evm-pane" role="tabpanel" aria-labelledby="evm-tab-storms" hidden></div>
 
-        <!-- Planetary rotation toggle. OFF by default so the time slider
-             can scrub data (terminator, weather replay, satellites) across
-             a fixed globe — i.e. "watch the storm move across LA over the
-             last 24 h" without the geometry yanking around. ON makes the
-             Earth rotate at WALL-CLOCK time (real seconds → real degrees),
-             independent of the slider. State is persisted in localStorage
-             so a user's preference survives reload. -->
-        <div class="ir" style="margin-bottom:7px;">
-            <label for="ip-rotate" class="ik" style="cursor:pointer;user-select:none;">Planet rotation</label>
-            <input type="checkbox" id="ip-rotate"
-                   style="cursor:pointer;accent-color:#00c6ff;width:14px;height:14px;margin:0;"
-                   title="ON: Earth rotates at real time. OFF: Earth orientation locked; slider only moves data and the terminator.">
-        </div>
-
-        <hr class="ir-sep">
-
+<div id="evm-pane-space" class="evm-pane" role="tabpanel" aria-labelledby="evm-tab-space" hidden>
+<div class="evm-head"><h3>Space weather</h3><span class="g-badge" id="ip-g-badge">Quiet</span></div>
+<div id="info-panel">
         <!-- Kp gauge -->
         <div style="margin-bottom:7px;">
             <div class="ir" style="margin-bottom:1px;">
@@ -3859,11 +3722,11 @@ import './js/telemetry.js';
             </div>
             <div class="kp-cells" id="kp-cells"><!-- built by JS --></div>
             <div style="display:flex;justify-content:space-between;padding:0 1px;">
-                <span style="font-size:8px;color:#2a4a5a;">0</span>
-                <span style="font-size:8px;color:#2a4a5a;">3</span>
-                <span style="font-size:8px;color:#2a4a5a;">5</span>
-                <span style="font-size:8px;color:#2a4a5a;">7</span>
-                <span style="font-size:8px;color:#2a4a5a;">9</span>
+                <span style="font-size:9px;color:var(--c-text-secondary);">0</span>
+                <span style="font-size:9px;color:var(--c-text-secondary);">3</span>
+                <span style="font-size:9px;color:var(--c-text-secondary);">5</span>
+                <span style="font-size:9px;color:var(--c-text-secondary);">7</span>
+                <span style="font-size:9px;color:var(--c-text-secondary);">9</span>
             </div>
         </div>
 
@@ -3925,7 +3788,7 @@ import './js/telemetry.js';
         <hr class="ir-sep">
 
         <!-- Magnetosphere section -->
-        <div style="font-size:9px;color:#336a8a;letter-spacing:.07em;text-transform:uppercase;margin-bottom:5px;">Magnetosphere</div>
+        <div style="font-size:9px;color:var(--c-text-muted);letter-spacing:.07em;text-transform:uppercase;margin-bottom:5px;">Magnetosphere</div>
         <div class="ir"><span class="ik">Magnetopause</span><span class="iv" id="ip-mp">— Re</span></div>
         <div class="ir"><span class="ik">Bow Shock</span>   <span class="iv" id="ip-bs">— Re</span></div>
         <div class="ir"><span class="ik">Plasmapause</span> <span class="iv" id="ip-lpp">— Re</span></div>
@@ -3941,7 +3804,7 @@ import './js/telemetry.js';
         <hr class="ir-sep">
 
         <!-- Sun → Earth Coupling analytics -->
-        <div style="font-size:9px;color:#336a8a;letter-spacing:.07em;text-transform:uppercase;margin-bottom:5px;">Sun → Earth Coupling</div>
+        <div style="font-size:9px;color:var(--c-text-muted);letter-spacing:.07em;text-transform:uppercase;margin-bottom:5px;">Sun → Earth Coupling</div>
         <div class="ir" title="Akasofu (1981) solar wind–magnetosphere energy input: ε = l₀² v B² sin⁴(θ/2)">
             <span class="ik">Energy input ε</span>
             <span class="iv" id="ip-epsilon">— GW</span>
@@ -3986,7 +3849,7 @@ import './js/telemetry.js';
         <hr class="ir-sep">
 
         <!-- Ionospheric layers -->
-        <div style="font-size:9px;color:#336a8a;letter-spacing:.07em;text-transform:uppercase;margin-bottom:3px;">Ionospheric Layers</div>
+        <div style="font-size:9px;color:var(--c-text-muted);letter-spacing:.07em;text-transform:uppercase;margin-bottom:3px;">Ionospheric Layers</div>
         <div id="ip-iono-layers">—</div>
 
         <hr class="ir-sep">
@@ -3998,7 +3861,7 @@ import './js/telemetry.js';
         <hr class="ir-sep">
 
         <!-- Space Weather Impacts on Earth Systems -->
-        <div style="font-size:9px;color:#336a8a;letter-spacing:.07em;text-transform:uppercase;margin-bottom:5px;">Space Weather Impacts</div>
+        <div style="font-size:9px;color:var(--c-text-muted);letter-spacing:.07em;text-transform:uppercase;margin-bottom:5px;">Space Weather Impacts</div>
         <div class="ir" title="HF radio propagation conditions based on X-ray flux">
             <span class="ik">HF Radio</span>
             <span class="iv" id="ip-hfcond" style="font-size:10px;">—</span>
@@ -4023,17 +3886,17 @@ import './js/telemetry.js';
         <div style="margin-top:7px;padding:5px 7px;border-radius:4px;background:rgba(0,180,120,.07);
                     border:1px solid rgba(0,180,120,.12);display:none" id="ip-sw-alert">
             <div style="font-size:9px;color:#00bb88;font-weight:600;margin-bottom:2px" id="ip-sw-alert-title">—</div>
-            <div style="font-size:9px;color:#447;line-height:1.4" id="ip-sw-alert-body">—</div>
+            <div style="font-size:9px;color:var(--c-text-muted);line-height:1.4" id="ip-sw-alert-body">—</div>
         </div>
 
-        <div style="margin-top:6px;font-size:9px;color:#3a5a6a;">
-            <a href="space-weather.html" style="color:#00c6ff;text-decoration:none;">→ Full space weather dashboard</a>
+        <div style="margin-top:6px;font-size:9px;color:var(--c-text-muted);">
+            <a href="space-weather.html" style="color:var(--c-accent);text-decoration:none;">→ Full space weather dashboard</a>
         </div>
 
         <hr class="ir-sep">
 
         <!-- ── Solar Weather Time Analysis ─────────────────────────── -->
-        <div style="font-size:9px;color:#336a8a;letter-spacing:.07em;text-transform:uppercase;margin-bottom:6px;">
+        <div style="font-size:9px;color:var(--c-text-muted);letter-spacing:.07em;text-transform:uppercase;margin-bottom:6px;">
             Solar Forecast &amp; Time Analysis
         </div>
 
@@ -4069,13 +3932,300 @@ import './js/telemetry.js';
         </div>
         <div id="fp-bulletin"
              style="margin-top:5px;padding:5px 7px;border-radius:4px;font-size:8.5px;
-                    line-height:1.55;color:#8ab;white-space:pre-line;
+                    line-height:1.55;color:var(--c-text-secondary);white-space:pre-line;
                     background:rgba(0,80,130,.10);border:1px solid rgba(var(--c-accent-rgb),.09);">
             Initialising forecast…
         </div>
 
-    </div><!-- /panel-body -->
-    </div><!-- /info-panel -->
+    
+</div><!-- /info-panel -->
+</div>
+
+<div id="evm-pane-data" class="evm-pane" role="tabpanel" aria-labelledby="evm-tab-data" hidden>
+<div class="evm-head"><h3><span id="wx-status-dot" class="offline"></span>Weather data</h3></div>
+<div id="wx-panel">
+        <div class="wx-feed-card">
+        <div class="wx-feed-card-title">Active feed</div>
+        <div class="wx-row wx-source-row"><span class="wx-k">Source</span>   <span class="wx-v" id="wx-src">procedural</span></div>
+        <div class="wx-row"><span class="wx-k">Updated</span>  <span class="wx-v" id="wx-upd">—</span></div>
+        <div class="wx-row"><span class="wx-k">Data age</span> <span class="wx-v" id="wx-age">—</span></div>
+        <div class="wx-row" title="Coarse-grid resolution from the cron pull. Lower number = finer grid (5° is current; 10° was the legacy)."><span class="wx-k">Grid</span>     <span class="wx-v" id="wx-grid">—</span></div>
+        <div class="wx-row wx-source-row" title="Live satellite imagery layer feeding the cloud mosaic. Geostationary mosaic = ~10-min cadence, no orbiter swath gaps in the tropics."><span class="wx-k">Satellite mosaic</span><span class="wx-v" id="wx-sat">—</span></div>
+        <!-- Per-level / per-product provenance rows (Phase 4.4): one "data
+             age · source" line per ACTIVE pressure level, plus cloud-top
+             height and forecast-verification rows when those products are
+             live. Populated by _refreshProvRows(); empty divs collapse. -->
+        <div id="wx-prov-levels"></div>
+        <div class="wx-row" id="wx-research-row" style="display:none;color:#6cf;font-weight:600"><span class="wx-k">Mode</span>     <span class="wx-v">Research (measured-only)</span></div>
+        </div>
+        <div class="wx-section-title">Surface snapshot</div>
+        <div class="wx-row"><span class="wx-k">T° min</span>   <span class="wx-v" id="wx-tmin">—</span></div>
+        <div class="wx-row"><span class="wx-k">T° max</span>   <span class="wx-v" id="wx-tmax">—</span></div>
+        <div class="wx-row"><span class="wx-k">T° mean</span>  <span class="wx-v" id="wx-tmean">—</span></div>
+        <!-- Temperature colour key. Hidden until a temperature layer
+             (surface tint or 3-D volume) is on — see the lyr-weather /
+             lyr-tempvol listeners. The canvas is painted from the SAME
+             256×1 LUT pixels the surface and volume shaders sample
+             (js/temp-ramp.js), so this is a true key, not an
+             approximation. The dark notch marks 0 °C — the ramp's
+             diverging pivot and the freezing line highlighted on-globe.
+             Tick labels sit at their true fractions of the −60…+50 °C
+             encode domain (0 °C is NOT the geometric centre). -->
+        <div id="wx-temp-legend-box" style="display:none;">
+            <div style="margin:4px 0 4px;font-size:9px;color:var(--c-text-muted);text-transform:uppercase;letter-spacing:.06em">Temperature scale</div>
+            <canvas id="wx-temp-legend" width="200" height="8"
+                    style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
+            <div style="position:relative;height:12px;font-size:9px;color:var(--c-text-muted);margin-top:2px;margin-bottom:6px;">
+                <span style="position:absolute;left:0;">−60</span>
+                <span style="position:absolute;left:27.3%;transform:translateX(-50%);">−30</span>
+                <span style="position:absolute;left:54.5%;transform:translateX(-50%);color:var(--c-text-secondary);">0</span>
+                <span style="position:absolute;left:77.3%;transform:translateX(-50%);">25</span>
+                <span style="position:absolute;right:0;">50 °C</span>
+            </div>
+        </div>
+        <!-- Rain key, painted from js/rain-scale.js: one logarithmic scale for the
+             forecast and the satellites. Ticks are placed by the same function. -->
+        <div id="wx-rain-legend-box" style="display:none;">
+            <div style="margin:4px 0 4px;font-size:9px;color:var(--c-text-muted);text-transform:uppercase;letter-spacing:.06em">Rain, mm an hour</div>
+            <canvas id="wx-rain-legend" width="200" height="8" style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
+            <div id="wx-rain-ticks" style="position:relative;height:12px;font-size:9px;color:var(--c-text-muted);margin-top:2px;margin-bottom:6px;"></div>
+        </div>
+        <div class="wx-section-title">Pressure &amp; wind</div>
+        <div class="wx-row"><span class="wx-k">P low</span>    <span class="wx-v" id="wx-pmin">—</span></div>
+        <div class="wx-row"><span class="wx-k">P high</span>   <span class="wx-v" id="wx-pmax">—</span></div>
+        <hr class="ir-sep">
+        <div class="wx-row"><span class="wx-k">Max wind</span> <span class="wx-v" id="wx-wmax">—</span></div>
+        <!-- Wind colour key. Canvas is painted once on page load from
+             js/wind-palette.js at the 10 m shade — the SAME function the
+             particle trails and arrows read per vertex, so it's an exact
+             key, not an approximation. One blue family for every level:
+             brighter = faster, deeper = lower (the pressure-level rows
+             below are the same rule at their own altitude). Anchors at
+             0 / 30 / 60 m/s (= 0 / ~108 / ~216 km/h); MAX_WIND_MS is the
+             normalisation ceiling from weather-feed.js. -->
+        <div style="margin:0 0 6px;font-size:9px;color:var(--c-text-muted);text-transform:uppercase;letter-spacing:.06em">Wind scale · 10 m</div>
+        <canvas id="wx-wind-legend" width="180" height="8"
+                style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
+        <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--c-text-muted);margin-top:2px;margin-bottom:2px;">
+            <span>0</span><span>30</span><span>60 m/s</span>
+        </div>
+        <div id="wind-palette-note"
+             style="font-size:9px;color:var(--c-text-muted);line-height:1.35;margin:0 0 6px;"></div>
+        <!-- Per-level wind legends (850 / 500 / 250 hPa). Populated by
+             _mountWindLevelLegends() from the SAME ramp closures the
+             per-level particle trails use (js/wind-palette.js at each
+             level's altitude), so each swatch is an exact key.
+             Each row follows the dead-chrome rule: visible only while its
+             layer checkbox is on. -->
+        <div id="wx-windlvl-legends"></div>
+        <!-- Vertical exaggeration disclosure. The troposphere is 14 km on a
+             6371 km ball; drawn true to scale the whole wind stack is one
+             sphere, so it is stretched (js/atmo-scale.js) by a factor that
+             rides camera range. A stretched stack that doesn't SAY it is
+             stretched is a lie about altitude, and people read altitude off
+             this page — so this line is not optional chrome. Written by
+             _exagDisclosure() on every change. -->
+        <div id="wind-exag-note"
+             title="Layer altitudes are real (10 m / 1.5 km / 5.6 km / 10.4 km); the SPACING between them is exaggerated so the stack is legible. The factor grows as you zoom in. Pin it with ?vexag=N or window.setVerticalExaggeration(N)."
+             style="font-size:9px;color:var(--c-text-muted);line-height:1.35;margin:2px 0 6px;"></div>
+        <!-- Convergence / uplift legend. Hidden until the "Convergence / Uplift"
+             layer is toggled on (see the lyr-convergence listener). The canvas
+             mirrors the overlay shader's convergenceColor() exactly, so the
+             diverging swatch is a true key: amber = subsidence (sinking,
+             clearing), indigo→cyan = uplift (rising air, weather building).
+             Ends anchor at ±UPLIFT_FULL_SCALE (2.5×10⁻⁵ s⁻¹). -->
+        <div id="wx-convergence-legend-box" style="display:none;">
+            <div style="margin:0 0 4px;font-size:9px;color:var(--c-text-muted);text-transform:uppercase;letter-spacing:.06em">Convergence / uplift</div>
+            <canvas id="wx-convergence-legend" width="200" height="8"
+                    style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
+            <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--c-text-muted);margin-top:2px;margin-bottom:6px;">
+                <span>↓ subsidence</span><span>0</span><span>uplift ↑</span>
+            </div>
+        </div>
+        <!-- CAPE legend. Hidden until the "Convective Energy (CAPE)" layer
+             is toggled on (see the lyr-cape listener). The canvas mirrors
+             the overlay shader's capeColor() exactly — banded at the
+             operational thresholds (1000 / 2500 J/kg), labels at their true
+             fractions of the linear 0–4000 J/kg axis. -->
+        <div id="wx-cape-legend-box" style="display:none;">
+            <div style="margin:0 0 4px;font-size:9px;color:var(--c-text-muted);text-transform:uppercase;letter-spacing:.06em">Convective energy (CAPE)</div>
+            <canvas id="wx-cape-legend" width="200" height="8"
+                    style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
+            <div style="position:relative;height:12px;font-size:9px;color:var(--c-text-muted);margin-top:2px;margin-bottom:6px;">
+                <span style="position:absolute;left:0;">0</span>
+                <span style="position:absolute;left:25%;transform:translateX(-50%);">1k</span>
+                <span style="position:absolute;left:62.5%;transform:translateX(-50%);">2.5k</span>
+                <span style="position:absolute;right:0;">4k J/kg</span>
+            </div>
+        </div>
+        <!-- Vorticity legend. Mirrors the overlay shader's vorticityColor()
+             exactly; cyclonic is + in BOTH hemispheres (folded at compute
+             time). Ends anchor at ±VORT_FULL_SCALE (1.5×10⁻⁴ s⁻¹). -->
+        <div id="wx-vorticity-legend-box" style="display:none;">
+            <div style="margin:0 0 4px;font-size:9px;color:var(--c-text-muted);text-transform:uppercase;letter-spacing:.06em">Vorticity ζ (<span id="wx-vort-level-lbl">10 m</span>)</div>
+            <canvas id="wx-vorticity-legend" width="200" height="8"
+                    style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
+            <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--c-text-muted);margin-top:2px;margin-bottom:6px;">
+                <span>anticyclonic</span><span>0</span><span>cyclonic +</span>
+            </div>
+        </div>
+        <!-- Forecast-vs-truth residual legend. Mirrors residualColor().
+             Transparent centre = the model was right; that emptiness is the
+             point of the layer. -->
+        <div id="wx-residual-legend-box" style="display:none;">
+            <div style="margin:0 0 4px;font-size:9px;color:var(--c-text-muted);text-transform:uppercase;letter-spacing:.06em">Forecast − observed (precip)</div>
+            <canvas id="wx-residual-legend" width="200" height="8"
+                    style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
+            <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--c-text-muted);margin-top:2px;margin-bottom:6px;">
+                <span>model too dry</span><span>0</span><span>too wet</span>
+            </div>
+        </div>
+        <div class="wx-section-title">Synoptic analysis</div>
+        <!-- Isobar / pressure analysis -->
+        <div class="wx-row" style="align-items:flex-start;margin-bottom:2px;">
+            <span class="wx-k">Isobars</span>
+            <span class="wx-v" id="wx-iso-count">—</span>
+        </div>
+        <div class="wx-row">
+            <span class="wx-k">Max&nbsp;∇P</span>
+            <span class="wx-v" id="wx-grad">—</span>
+        </div>
+        <div class="wx-row" title="Geostrophic wind — mid-latitude approximation">
+            <span class="wx-k">Geo wind</span>
+            <span class="wx-v" id="wx-geo">—</span>
+        </div>
+        <div class="wx-row" title="Fastest 250 hPa wind in the current pressure-level frame — the real jet-stream core. Dash until the Jet Stream layer (or any pressure-level layer) has fetched its first frame.">
+            <span class="wx-k">Jet peak</span>
+            <span class="wx-v" id="wx-jet">—</span>
+        </div>
+        <div class="wx-row">
+            <span class="wx-k">Centers</span>
+            <span class="wx-v" id="wx-centers">—</span>
+        </div>
+        <div id="wx-centers-list" style="font-size:9px;color:var(--c-text-muted);margin-top:2px;margin-bottom:4px;line-height:1.6;"></div>
+        <div class="wx-row" title="Synoptic-front count by type (cold/warm/stationary), updated every weather refresh. Toggle the 'Fronts' layer to see them on the globe.">
+            <span class="wx-k">Fronts</span>
+            <span class="wx-v" id="wx-fronts">—</span>
+        </div>
+        <hr class="ir-sep">
+        <!-- Forecaster skill table (Phase 1: persistence baseline only).
+             Cells = pooled MAE per channel × horizon. Future ML models
+             register into the same table; the registry lets them compete
+             on Murphy skill against persistence. Values are dashes until
+             the validator has matched at least one forecast against a
+             ground-truth observation (≥ 1 cron interval after page load
+             on a fresh session). -->
+        <div style="font-size:9px;color:var(--c-text-muted);letter-spacing:.07em;text-transform:uppercase;margin-bottom:4px;"
+             title="Pooled mean absolute error per channel × horizon, baseline = persistence ('tomorrow looks like today').">
+            Forecast skill (MAE)
+        </div>
+        <div id="wx-skill-grid" class="wx-skill-grid">awaiting first forecast…</div>
+        <!-- Model leaderboard. Ranks every registered forecaster by Murphy
+             skill vs persistence (1 − MSE_model/MSE_persistence), averaged
+             over the channels × horizons each model actually scores. The
+             physics-first credibility surface: "our model beats 'tomorrow
+             looks like today' by N%". Rows warm up until ≥5 matched targets. -->
+        <div style="font-size:9px;color:var(--c-text-muted);letter-spacing:.07em;text-transform:uppercase;margin:8px 0 4px;"
+             title="Every registered forecaster ranked by Murphy skill vs the persistence baseline. Positive = beats 'tomorrow looks like today'; bar is centred at zero skill.">
+            Model skill vs persistence
+        </div>
+        <div id="wx-leaderboard" class="wx-leaderboard">awaiting first validation cycle…</div>
+        <!-- Precipitation deep-dive coverage HUD.
+             Two one-line readouts: climatology coverage (per-cell ×
+             local-hour bins with ≥3 samples) and the bias-tracker pair
+             count. Both grow as the page is left open / re-opened.
+             They're the user-visible signal that "more historical
+             analysis = better predictions" is materialising. -->
+        <div id="wx-precip-coverage"
+             style="margin-top:6px;font-family:monospace;font-size:9.5px;color:var(--c-text-muted);line-height:1.55;"
+             title="Long-memory diagnostics for the precipitation forecasters. Climatology improves the diurnal-cycle prior; bias pairings improve the Open-Meteo ↔ NASA fusion correction.">
+            <div id="wx-clim-cov">climatology: warming up…</div>
+            <div id="wx-bias-cov">fusion bias: awaiting NASA pairings…</div>
+        </div>
+        <!-- Wind-advection learner HUD strip.
+             Two readouts the validator-fed learners produce:
+               1. Current steadiness scalar from WindShearProxy ("how
+                  steady has the wind been the past few hours?"). Drives
+                  the runtime gain modulation.
+               2. Per-horizon learned gain α[h] from AdvectionGainTracker.
+                  Bar chart shows the trust the system has placed in the
+                  semi-Lagrangian step at each horizon, learned from
+                  validator MSE feedback.
+             Both update on storm-watch / forecast-validation events,
+             so a returning visitor sees the prior maturing visually. -->
+        <div id="wx-flow-learner"
+             style="margin-top:6px;font-family:monospace;font-size:9.5px;color:var(--c-text-muted);line-height:1.55;"
+             title="What the wind-advection learners have decided. Steadiness reflects current shear (1=calm, 0=turbulent). The bars are per-horizon trust in the physics step (1=full advection, 0=falls back to persistence).">
+            <div id="wx-flow-steadiness">flow steadiness: warming up…</div>
+            <div id="wx-flow-gain-row" class="wx-flow-gain-row" style="display:none;">
+                <span class="wx-flow-gain-label">α[h]</span>
+                <div class="wx-flow-gain-bars" id="wx-flow-gain-bars"></div>
+            </div>
+        </div>
+        <!-- Non-conserved microphysics status. Unlike the learner HUD above
+             (which matures over time), these are fixed properties of the
+             in-browser RK2 forecast: convergence growth forms new cloud + rain
+             where the wind converges; cloud→precip keeps the rain consistent
+             with its deck over the horizon. Populated once from the live
+             forecaster config (see _initMicrophysicsHud). -->
+        <div id="wx-microphysics"
+             style="margin-top:6px;font-family:monospace;font-size:9.5px;color:var(--c-text-muted);line-height:1.55;"
+             title="Non-conserved microphysics applied to the scrubbed forecast. Convergence growth = precip/cloud form where ∇·V<0 (rising air). Cloud→precip = rain relaxes toward its cloud deck so the two layers stay consistent.">
+            <div id="wx-microphysics-line">microphysics: …</div>
+        </div>
+        <hr class="ir-sep">
+        <!-- NWS alert summary. The 🔔 Get Alerts CTA is intentionally
+             promoted into the Storm Alerts row (instead of being buried
+             below the chrome) so a visitor noticing a live alert can
+             subscribe in one tap. Routes to /signup with a hint param so
+             the onboarding flow can pre-select alert prefs. -->
+        <div class="wx-row alerts-row">
+            <span class="wx-k" style="display:flex;align-items:center;gap:4px;">
+                <span id="nws-dot" style="width:7px;height:7px;border-radius:50%;background:#555;display:inline-block;flex-shrink:0"></span>
+                Storm Alerts
+            </span>
+            <span class="alerts-row-right">
+                <span class="wx-v" id="wx-alert-count">—</span>
+                <a href="signup.html?intent=alerts" id="wx-get-alerts" class="wx-cta-alerts" title="Get severe-weather + space-weather alerts for your saved locations">
+                    <span class="wx-cta-icon">🔔</span><span>Get Alerts</span>
+                </a>
+            </span>
+        </div>
+        <div id="wx-alert-badges" style="display:flex;flex-wrap:wrap;gap:3px;margin-top:4px;min-height:16px;"></div>
+        <button id="wx-refresh">↺ Refresh Data</button>
+
+        <hr class="ir-sep">
+        <!-- Sea Surface Temperature legend.
+             Mirrors the GIBS GHRSST_L4_MUR_Sea_Surface_Temperature palette so
+             the canvas swatch is a quantitative key for the textured globe,
+             not a decorative gradient. Range −2 °C → 32 °C is the published
+             colourmap span for the JPL MUR L4 product. -->
+        <div style="margin:0 0 4px;font-size:9px;color:var(--c-text-muted);text-transform:uppercase;letter-spacing:.06em">Sea-surface temp (°C)</div>
+        <canvas id="wx-sst-legend" width="200" height="8"
+                style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
+        <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--c-text-muted);margin-top:2px;margin-bottom:6px;">
+            <span>−2</span><span>10</span><span>20</span><span>32 °C</span>
+        </div>
+        <!-- Ocean-current speed legend. Same scale as the streamline overlay
+             (deep teal → cyan → white-yellow at ≥ 1.5 m/s = Gulf Stream core). -->
+        <div style="margin:0 0 4px;font-size:9px;color:var(--c-text-muted);text-transform:uppercase;letter-spacing:.06em">Surface current (m/s)</div>
+        <canvas id="wx-currents-legend" width="200" height="8"
+                style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
+        <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--c-text-muted);margin-top:2px;margin-bottom:6px;">
+            <span>0.0</span><span>0.5</span><span>1.0</span><span>1.8 m/s</span>
+        </div>
+        <hr class="ir-sep">
+        <!-- NASA Earth Observation status -->
+        <div style="font-size:.62rem;color:var(--c-text-muted);font-weight:600;letter-spacing:.08em;margin-bottom:4px">NASA EARTH OBSERVATIONS</div>
+        <div id="obs-status-list" style="font-size:10px;color:var(--c-text-muted);line-height:1.7"></div>
+
+        <!-- My Location section relocated to its own #loc-panel above. -->
+    
+</div><!-- /wx-panel -->
+</div>
+</div>
+</div>
+
 
     <!-- ── My Location panel ──────────────────────────────────────────
          Promoted to a dedicated top-left panel (was the last section of
@@ -4162,295 +4312,6 @@ import './js/telemetry.js';
         <div class="panel-body" id="probe-body"></div>
     </div>
 
-    <!-- Weather analysis panel -->
-    <div id="wx-panel" class="panel-minimized">
-        <div class="panel-header" data-minimize="wx-panel">
-            <h3><span id="wx-status-dot" class="offline"></span>Weather Analysis</h3>
-            <div class="panel-actions">
-                <button class="panel-btn" data-minimize-btn="wx-panel" title="Minimise"
-                        aria-label="Minimise Weather Analysis" aria-expanded="true">▾</button>
-                <button class="panel-btn panel-close" data-close="wx-panel" title="Close">✕</button>
-            </div>
-        </div>
-        <div class="panel-body">
-        <div class="wx-feed-card">
-        <div class="wx-feed-card-title">Active feed</div>
-        <div class="wx-row wx-source-row"><span class="wx-k">Source</span>   <span class="wx-v" id="wx-src">procedural</span></div>
-        <div class="wx-row"><span class="wx-k">Updated</span>  <span class="wx-v" id="wx-upd">—</span></div>
-        <div class="wx-row"><span class="wx-k">Data age</span> <span class="wx-v" id="wx-age">—</span></div>
-        <div class="wx-row" title="Coarse-grid resolution from the cron pull. Lower number = finer grid (5° is current; 10° was the legacy)."><span class="wx-k">Grid</span>     <span class="wx-v" id="wx-grid">—</span></div>
-        <div class="wx-row wx-source-row" title="Live satellite imagery layer feeding the cloud mosaic. Geostationary mosaic = ~10-min cadence, no orbiter swath gaps in the tropics."><span class="wx-k">Satellite mosaic</span><span class="wx-v" id="wx-sat">—</span></div>
-        <!-- Per-level / per-product provenance rows (Phase 4.4): one "data
-             age · source" line per ACTIVE pressure level, plus cloud-top
-             height and forecast-verification rows when those products are
-             live. Populated by _refreshProvRows(); empty divs collapse. -->
-        <div id="wx-prov-levels"></div>
-        <div class="wx-row" id="wx-research-row" style="display:none;color:#6cf;font-weight:600"><span class="wx-k">Mode</span>     <span class="wx-v">Research (measured-only)</span></div>
-        </div>
-        <div class="wx-section-title">Surface snapshot</div>
-        <div class="wx-row"><span class="wx-k">T° min</span>   <span class="wx-v" id="wx-tmin">—</span></div>
-        <div class="wx-row"><span class="wx-k">T° max</span>   <span class="wx-v" id="wx-tmax">—</span></div>
-        <div class="wx-row"><span class="wx-k">T° mean</span>  <span class="wx-v" id="wx-tmean">—</span></div>
-        <!-- Temperature colour key. Hidden until a temperature layer
-             (surface tint or 3-D volume) is on — see the lyr-weather /
-             lyr-tempvol listeners. The canvas is painted from the SAME
-             256×1 LUT pixels the surface and volume shaders sample
-             (js/temp-ramp.js), so this is a true key, not an
-             approximation. The dark notch marks 0 °C — the ramp's
-             diverging pivot and the freezing line highlighted on-globe.
-             Tick labels sit at their true fractions of the −60…+50 °C
-             encode domain (0 °C is NOT the geometric centre). -->
-        <div id="wx-temp-legend-box" style="display:none;">
-            <div style="margin:4px 0 4px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">Temperature scale</div>
-            <canvas id="wx-temp-legend" width="200" height="8"
-                    style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
-            <div style="position:relative;height:12px;font-size:9px;color:#668;margin-top:2px;margin-bottom:6px;">
-                <span style="position:absolute;left:0;">−60</span>
-                <span style="position:absolute;left:27.3%;transform:translateX(-50%);">−30</span>
-                <span style="position:absolute;left:54.5%;transform:translateX(-50%);color:#8ab;">0</span>
-                <span style="position:absolute;left:77.3%;transform:translateX(-50%);">25</span>
-                <span style="position:absolute;right:0;">50 °C</span>
-            </div>
-        </div>
-        <!-- Rain key, painted from js/rain-scale.js: one logarithmic scale for the
-             forecast and the satellites. Ticks are placed by the same function. -->
-        <div id="wx-rain-legend-box" style="display:none;">
-            <div style="margin:4px 0 4px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">Rain, mm an hour</div>
-            <canvas id="wx-rain-legend" width="200" height="8" style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
-            <div id="wx-rain-ticks" style="position:relative;height:12px;font-size:9px;color:#668;margin-top:2px;margin-bottom:6px;"></div>
-        </div>
-        <div class="wx-section-title">Pressure &amp; wind</div>
-        <div class="wx-row"><span class="wx-k">P low</span>    <span class="wx-v" id="wx-pmin">—</span></div>
-        <div class="wx-row"><span class="wx-k">P high</span>   <span class="wx-v" id="wx-pmax">—</span></div>
-        <hr class="ir-sep">
-        <div class="wx-row"><span class="wx-k">Max wind</span> <span class="wx-v" id="wx-wmax">—</span></div>
-        <!-- Wind colour key. Canvas is painted once on page load from
-             js/wind-palette.js at the 10 m shade — the SAME function the
-             particle trails and arrows read per vertex, so it's an exact
-             key, not an approximation. One blue family for every level:
-             brighter = faster, deeper = lower (the pressure-level rows
-             below are the same rule at their own altitude). Anchors at
-             0 / 30 / 60 m/s (= 0 / ~108 / ~216 km/h); MAX_WIND_MS is the
-             normalisation ceiling from weather-feed.js. -->
-        <div style="margin:0 0 6px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">Wind scale · 10 m</div>
-        <canvas id="wx-wind-legend" width="180" height="8"
-                style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
-        <div style="display:flex;justify-content:space-between;font-size:9px;color:#668;margin-top:2px;margin-bottom:2px;">
-            <span>0</span><span>30</span><span>60 m/s</span>
-        </div>
-        <div id="wind-palette-note"
-             style="font-size:9px;color:#7a7a96;line-height:1.35;margin:0 0 6px;"></div>
-        <!-- Per-level wind legends (850 / 500 / 250 hPa). Populated by
-             _mountWindLevelLegends() from the SAME ramp closures the
-             per-level particle trails use (js/wind-palette.js at each
-             level's altitude), so each swatch is an exact key.
-             Each row follows the dead-chrome rule: visible only while its
-             layer checkbox is on. -->
-        <div id="wx-windlvl-legends"></div>
-        <!-- Vertical exaggeration disclosure. The troposphere is 14 km on a
-             6371 km ball; drawn true to scale the whole wind stack is one
-             sphere, so it is stretched (js/atmo-scale.js) by a factor that
-             rides camera range. A stretched stack that doesn't SAY it is
-             stretched is a lie about altitude, and people read altitude off
-             this page — so this line is not optional chrome. Written by
-             _exagDisclosure() on every change. -->
-        <div id="wind-exag-note"
-             title="Layer altitudes are real (10 m / 1.5 km / 5.6 km / 10.4 km); the SPACING between them is exaggerated so the stack is legible. The factor grows as you zoom in. Pin it with ?vexag=N or window.setVerticalExaggeration(N)."
-             style="font-size:9px;color:#7a7a96;line-height:1.35;margin:2px 0 6px;"></div>
-        <!-- Convergence / uplift legend. Hidden until the "Convergence / Uplift"
-             layer is toggled on (see the lyr-convergence listener). The canvas
-             mirrors the overlay shader's convergenceColor() exactly, so the
-             diverging swatch is a true key: amber = subsidence (sinking,
-             clearing), indigo→cyan = uplift (rising air, weather building).
-             Ends anchor at ±UPLIFT_FULL_SCALE (2.5×10⁻⁵ s⁻¹). -->
-        <div id="wx-convergence-legend-box" style="display:none;">
-            <div style="margin:0 0 4px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">Convergence / uplift</div>
-            <canvas id="wx-convergence-legend" width="200" height="8"
-                    style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
-            <div style="display:flex;justify-content:space-between;font-size:9px;color:#668;margin-top:2px;margin-bottom:6px;">
-                <span>↓ subsidence</span><span>0</span><span>uplift ↑</span>
-            </div>
-        </div>
-        <!-- CAPE legend. Hidden until the "Convective Energy (CAPE)" layer
-             is toggled on (see the lyr-cape listener). The canvas mirrors
-             the overlay shader's capeColor() exactly — banded at the
-             operational thresholds (1000 / 2500 J/kg), labels at their true
-             fractions of the linear 0–4000 J/kg axis. -->
-        <div id="wx-cape-legend-box" style="display:none;">
-            <div style="margin:0 0 4px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">Convective energy (CAPE)</div>
-            <canvas id="wx-cape-legend" width="200" height="8"
-                    style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
-            <div style="position:relative;height:12px;font-size:9px;color:#668;margin-top:2px;margin-bottom:6px;">
-                <span style="position:absolute;left:0;">0</span>
-                <span style="position:absolute;left:25%;transform:translateX(-50%);">1k</span>
-                <span style="position:absolute;left:62.5%;transform:translateX(-50%);">2.5k</span>
-                <span style="position:absolute;right:0;">4k J/kg</span>
-            </div>
-        </div>
-        <!-- Vorticity legend. Mirrors the overlay shader's vorticityColor()
-             exactly; cyclonic is + in BOTH hemispheres (folded at compute
-             time). Ends anchor at ±VORT_FULL_SCALE (1.5×10⁻⁴ s⁻¹). -->
-        <div id="wx-vorticity-legend-box" style="display:none;">
-            <div style="margin:0 0 4px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">Vorticity ζ (<span id="wx-vort-level-lbl">10 m</span>)</div>
-            <canvas id="wx-vorticity-legend" width="200" height="8"
-                    style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
-            <div style="display:flex;justify-content:space-between;font-size:9px;color:#668;margin-top:2px;margin-bottom:6px;">
-                <span>anticyclonic</span><span>0</span><span>cyclonic +</span>
-            </div>
-        </div>
-        <!-- Forecast-vs-truth residual legend. Mirrors residualColor().
-             Transparent centre = the model was right; that emptiness is the
-             point of the layer. -->
-        <div id="wx-residual-legend-box" style="display:none;">
-            <div style="margin:0 0 4px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">Forecast − observed (precip)</div>
-            <canvas id="wx-residual-legend" width="200" height="8"
-                    style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
-            <div style="display:flex;justify-content:space-between;font-size:9px;color:#668;margin-top:2px;margin-bottom:6px;">
-                <span>model too dry</span><span>0</span><span>too wet</span>
-            </div>
-        </div>
-        <div class="wx-section-title">Synoptic analysis</div>
-        <!-- Isobar / pressure analysis -->
-        <div class="wx-row" style="align-items:flex-start;margin-bottom:2px;">
-            <span class="wx-k">Isobars</span>
-            <span class="wx-v" id="wx-iso-count">—</span>
-        </div>
-        <div class="wx-row">
-            <span class="wx-k">Max&nbsp;∇P</span>
-            <span class="wx-v" id="wx-grad">—</span>
-        </div>
-        <div class="wx-row" title="Geostrophic wind — mid-latitude approximation">
-            <span class="wx-k">Geo wind</span>
-            <span class="wx-v" id="wx-geo">—</span>
-        </div>
-        <div class="wx-row" title="Fastest 250 hPa wind in the current pressure-level frame — the real jet-stream core. Dash until the Jet Stream layer (or any pressure-level layer) has fetched its first frame.">
-            <span class="wx-k">Jet peak</span>
-            <span class="wx-v" id="wx-jet">—</span>
-        </div>
-        <div class="wx-row">
-            <span class="wx-k">Centers</span>
-            <span class="wx-v" id="wx-centers">—</span>
-        </div>
-        <div id="wx-centers-list" style="font-size:9px;color:#668;margin-top:2px;margin-bottom:4px;line-height:1.6;"></div>
-        <div class="wx-row" title="Synoptic-front count by type (cold/warm/stationary), updated every weather refresh. Toggle the 'Fronts' layer to see them on the globe.">
-            <span class="wx-k">Fronts</span>
-            <span class="wx-v" id="wx-fronts">—</span>
-        </div>
-        <hr class="ir-sep">
-        <!-- Forecaster skill table (Phase 1: persistence baseline only).
-             Cells = pooled MAE per channel × horizon. Future ML models
-             register into the same table; the registry lets them compete
-             on Murphy skill against persistence. Values are dashes until
-             the validator has matched at least one forecast against a
-             ground-truth observation (≥ 1 cron interval after page load
-             on a fresh session). -->
-        <div style="font-size:9px;color:#336a8a;letter-spacing:.07em;text-transform:uppercase;margin-bottom:4px;"
-             title="Pooled mean absolute error per channel × horizon, baseline = persistence ('tomorrow looks like today').">
-            Forecast skill (MAE)
-        </div>
-        <div id="wx-skill-grid" class="wx-skill-grid">awaiting first forecast…</div>
-        <!-- Model leaderboard. Ranks every registered forecaster by Murphy
-             skill vs persistence (1 − MSE_model/MSE_persistence), averaged
-             over the channels × horizons each model actually scores. The
-             physics-first credibility surface: "our model beats 'tomorrow
-             looks like today' by N%". Rows warm up until ≥5 matched targets. -->
-        <div style="font-size:9px;color:#336a8a;letter-spacing:.07em;text-transform:uppercase;margin:8px 0 4px;"
-             title="Every registered forecaster ranked by Murphy skill vs the persistence baseline. Positive = beats 'tomorrow looks like today'; bar is centred at zero skill.">
-            Model skill vs persistence
-        </div>
-        <div id="wx-leaderboard" class="wx-leaderboard">awaiting first validation cycle…</div>
-        <!-- Precipitation deep-dive coverage HUD.
-             Two one-line readouts: climatology coverage (per-cell ×
-             local-hour bins with ≥3 samples) and the bias-tracker pair
-             count. Both grow as the page is left open / re-opened.
-             They're the user-visible signal that "more historical
-             analysis = better predictions" is materialising. -->
-        <div id="wx-precip-coverage"
-             style="margin-top:6px;font-family:monospace;font-size:9.5px;color:#557;line-height:1.55;"
-             title="Long-memory diagnostics for the precipitation forecasters. Climatology improves the diurnal-cycle prior; bias pairings improve the Open-Meteo ↔ NASA fusion correction.">
-            <div id="wx-clim-cov">climatology: warming up…</div>
-            <div id="wx-bias-cov">fusion bias: awaiting NASA pairings…</div>
-        </div>
-        <!-- Wind-advection learner HUD strip.
-             Two readouts the validator-fed learners produce:
-               1. Current steadiness scalar from WindShearProxy ("how
-                  steady has the wind been the past few hours?"). Drives
-                  the runtime gain modulation.
-               2. Per-horizon learned gain α[h] from AdvectionGainTracker.
-                  Bar chart shows the trust the system has placed in the
-                  semi-Lagrangian step at each horizon, learned from
-                  validator MSE feedback.
-             Both update on storm-watch / forecast-validation events,
-             so a returning visitor sees the prior maturing visually. -->
-        <div id="wx-flow-learner"
-             style="margin-top:6px;font-family:monospace;font-size:9.5px;color:#557;line-height:1.55;"
-             title="What the wind-advection learners have decided. Steadiness reflects current shear (1=calm, 0=turbulent). The bars are per-horizon trust in the physics step (1=full advection, 0=falls back to persistence).">
-            <div id="wx-flow-steadiness">flow steadiness: warming up…</div>
-            <div id="wx-flow-gain-row" class="wx-flow-gain-row" style="display:none;">
-                <span class="wx-flow-gain-label">α[h]</span>
-                <div class="wx-flow-gain-bars" id="wx-flow-gain-bars"></div>
-            </div>
-        </div>
-        <!-- Non-conserved microphysics status. Unlike the learner HUD above
-             (which matures over time), these are fixed properties of the
-             in-browser RK2 forecast: convergence growth forms new cloud + rain
-             where the wind converges; cloud→precip keeps the rain consistent
-             with its deck over the horizon. Populated once from the live
-             forecaster config (see _initMicrophysicsHud). -->
-        <div id="wx-microphysics"
-             style="margin-top:6px;font-family:monospace;font-size:9.5px;color:#557;line-height:1.55;"
-             title="Non-conserved microphysics applied to the scrubbed forecast. Convergence growth = precip/cloud form where ∇·V<0 (rising air). Cloud→precip = rain relaxes toward its cloud deck so the two layers stay consistent.">
-            <div id="wx-microphysics-line">microphysics: …</div>
-        </div>
-        <hr class="ir-sep">
-        <!-- NWS alert summary. The 🔔 Get Alerts CTA is intentionally
-             promoted into the Storm Alerts row (instead of being buried
-             below the chrome) so a visitor noticing a live alert can
-             subscribe in one tap. Routes to /signup with a hint param so
-             the onboarding flow can pre-select alert prefs. -->
-        <div class="wx-row alerts-row">
-            <span class="wx-k" style="display:flex;align-items:center;gap:4px;">
-                <span id="nws-dot" style="width:7px;height:7px;border-radius:50%;background:#555;display:inline-block;flex-shrink:0"></span>
-                Storm Alerts
-            </span>
-            <span class="alerts-row-right">
-                <span class="wx-v" id="wx-alert-count">—</span>
-                <a href="signup.html?intent=alerts" id="wx-get-alerts" class="wx-cta-alerts" title="Get severe-weather + space-weather alerts for your saved locations">
-                    <span class="wx-cta-icon">🔔</span><span>Get Alerts</span>
-                </a>
-            </span>
-        </div>
-        <div id="wx-alert-badges" style="display:flex;flex-wrap:wrap;gap:3px;margin-top:4px;min-height:16px;"></div>
-        <button id="wx-refresh">↺ Refresh Data</button>
-
-        <hr class="ir-sep">
-        <!-- Sea Surface Temperature legend.
-             Mirrors the GIBS GHRSST_L4_MUR_Sea_Surface_Temperature palette so
-             the canvas swatch is a quantitative key for the textured globe,
-             not a decorative gradient. Range −2 °C → 32 °C is the published
-             colourmap span for the JPL MUR L4 product. -->
-        <div style="margin:0 0 4px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">Sea-surface temp (°C)</div>
-        <canvas id="wx-sst-legend" width="200" height="8"
-                style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
-        <div style="display:flex;justify-content:space-between;font-size:9px;color:#668;margin-top:2px;margin-bottom:6px;">
-            <span>−2</span><span>10</span><span>20</span><span>32 °C</span>
-        </div>
-        <!-- Ocean-current speed legend. Same scale as the streamline overlay
-             (deep teal → cyan → white-yellow at ≥ 1.5 m/s = Gulf Stream core). -->
-        <div style="margin:0 0 4px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">Surface current (m/s)</div>
-        <canvas id="wx-currents-legend" width="200" height="8"
-                style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
-        <div style="display:flex;justify-content:space-between;font-size:9px;color:#668;margin-top:2px;margin-bottom:6px;">
-            <span>0.0</span><span>0.5</span><span>1.0</span><span>1.8 m/s</span>
-        </div>
-        <hr class="ir-sep">
-        <!-- NASA Earth Observation status -->
-        <div style="font-size:.62rem;color:#556;font-weight:600;letter-spacing:.08em;margin-bottom:4px">NASA EARTH OBSERVATIONS</div>
-        <div id="obs-status-list" style="font-size:10px;color:#778;line-height:1.7"></div>
-
-        <!-- My Location section relocated to its own #loc-panel above. -->
-    </div><!-- /panel-body -->
-    </div><!-- /wx-panel -->
 
     <!-- Panel backdrop (mobile tap-to-close) -->
     <div id="panel-backdrop"></div>
@@ -4555,21 +4416,11 @@ import './js/telemetry.js';
         <button class="mtb-btn" data-panel="loc-panel">
             <span class="mtb-icon">📍</span>Location
         </button>
-        <button class="mtb-btn" data-panel="info-panel">
-            <span class="mtb-icon">🌍</span>Space Wx
-        </button>
-        <button class="mtb-btn" data-panel="layer-panel">
-            <span class="mtb-icon">🌐</span>Menu
-        </button>
-        <button class="mtb-btn" data-panel="wx-panel">
-            <span class="mtb-icon">🌦</span>Weather
-        </button>
-        <button class="mtb-btn" data-panel="storm-watch-panel">
-            <span class="mtb-icon">🌀</span>Storms
-        </button>
-        <a href="space-weather.html" class="mtb-btn" style="text-decoration:none">
-            <span class="mtb-icon">⚡</span>Full Data
-        </a>
+        <button type="button" class="mtb-btn" data-tab="forecast"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.4"/><path d="M9 2.6v1.6M2.6 9h1.6M4.5 4.5l1.1 1.1M13.5 4.5l-1.1 1.1"/><path d="M9 20h8.2a3.6 3.6 0 0 0 .5-7.2 5 5 0 0 0-9.4 1.2A3.1 3.1 0 0 0 9 20z"/></svg>Forecast</button>
+        <button type="button" class="mtb-btn" data-tab="map"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c3 2.6 3 14.6 0 17.2M12 3.4c-3 2.6-3 14.6 0 17.2"/></svg>Map</button>
+        <button type="button" class="mtb-btn" data-tab="storms"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><path d="M12 5.2A6.8 6.8 0 0 1 18.8 12c0 4-3 7.6-7.6 8.4M12 18.8A6.8 6.8 0 0 1 5.2 12c0-4 3-7.6 7.6-8.4"/></svg>Storms</button>
+        <button type="button" class="mtb-btn" data-tab="space"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.4"/><path d="M10 6.6c5-1.8 9.6 1 10.6 5.4-1 4.4-5.6 7.2-10.6 5.4 3.4-2.6 3.4-8.2 0-10.8z"/></svg>Space</button>
+        <button type="button" class="mtb-btn" data-tab="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M9.3 20V5M14.7 20v-7M20 20V8.5"/></svg>Data</button>
     </div>
 
     <!-- Earthquake info popup -->
@@ -4766,7 +4617,8 @@ import { StormTrackOverlay } from './js/storm-track-overlay.js';
 import { extrapolateStormTrack, interpolateTrackAtHour } from './js/storm-forecast.js';
 import { mountLeftDock } from './js/ev-left-dock.js';
 import { mountEvMenu } from './js/ev-menu.js';
-import { makePanelDraggable, resetPanelPosition, makePanelResizable, resetPanelSize } from './js/draggable-panel.js';
+import { openingView, clockLon } from './js/earth-opening.js';
+import { makePanelDraggable, resetPanelPosition } from './js/draggable-panel.js';
 import { NWSAlerts, ALERT_COLORS, ALERT_CSS_COLORS, ALERT_PULSE_FREQ, SEVERITY_ORDER, classifyAlertEvent } from './js/nws-alerts.js';
 import { getAlertIconTexture, precomputeAlertIcons } from './js/alert-icons.js';
 import { IsobarLayer, geoWindMs } from './js/isobar-engine.js';
@@ -5072,7 +4924,7 @@ if (HDR_ON) {
 
 const scene  = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.001, 200);
-camera.position.set(0, 0, 3.55);   // the whole planet in frame; aimed at the daylit side once the Sun is known
+camera.position.set(0, 0, 3.55);   // the whole planet in frame; aimed once the Sun is known (openingView)
 
 // Dolly floor. Was 1.025 — "just above the whole translucent shell stack" —
 // back when the stack was a fixed 1.016/1.018/1.019/1.022 and flying into it
@@ -5284,13 +5136,15 @@ window.__evStars = () => ({ status: earthStars.status, count: earthStars.count, 
 // u_sun_dir uniform, so one source of truth drives both the Earth's
 // rotation and the terminator, with no per-frame drift between them.
 const SUN_EQ = sunDirectionEquatorial(julianDay(new Date()));
-// Open on the planet's DAYLIT face, 40° east of the point under the Sun, so
-// the evening terminator and its city lights cross the right-hand side. The
-// old fixed start direction was a fixed place among the stars: it faced
-// daylight in December and the night side in June. A ?at= / ?region= link or
-// a saved view still wins — they move the camera later.
+// Open with the day–night line in view (js/earth-opening.js): from the evening
+// or the morning side, whichever is nearer the reader. A ?at= / ?region= link
+// or a saved view still wins — they move the camera later.
 {
-    const east = Math.atan2(-SUN_EQ.z, SUN_EQ.x) + 40 * Math.PI / 180, up = 14 * Math.PI / 180;
+    const now = new Date(), here = loadUserLocation(), G = gmst(julianDay(now));
+    const sunLon = subsolarPoint(julianDay(now)).lon;
+    const o = openingView({ sunLon, readerLon: here?.lon ?? clockLon(now.getTimezoneOffset()), readerLat: here?.lat });
+    window.__evOpening = { ...o, sunLon };
+    const east = (o.lon + G) * DEG, up = o.lat * DEG;
     // On a tall screen the width is the short side: stand back until it fits.
     const halfW = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect));
     const d = Math.max(camera.position.length(), 1 / Math.sin(0.86 * halfW));
@@ -7048,22 +6902,25 @@ window._stormTrackOverlay = stormTrackOverlay;   // dev console handle
 const _backdrop = document.getElementById('panel-backdrop');
 let   _openPanel = null;
 
-function _openMobilePanel(id) {
+// Every toolbar button but Location opens the one menu, on its own tab.
+const _dockTab = () => (_openPanel === 'layer-panel' ? window.__evMenu?.tab : null);
+function _markDock() {
+    for (const b of document.querySelectorAll('#mobile-toolbar .mtb-btn')) {
+        const on = b.dataset.tab ? b.dataset.tab === _dockTab() : b.dataset.panel === _openPanel;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', String(on));
+    }
+}
+function _openMobilePanel(id, tab) {
     // A focused control can programmatically scroll an overflow-hidden #app
     // in some browsers. Reset that non-user scroll before positioning the
     // bottom sheet so its title and search controls cannot land off-screen.
     const app = document.getElementById('app');
     if (app) app.scrollTop = 0;
-    if (_openPanel) {
-        document.getElementById(_openPanel)?.classList.remove('panel-open');
-        document.querySelector(`.mtb-btn[data-panel="${_openPanel}"]`)?.classList.remove('active');
-    }
-    if (_openPanel === id) {
-        // toggling same panel → close
-        _backdrop.style.display = 'none';
-        _openPanel = null;
-        return;
-    }
+    // The same button again closes its sheet; another tab's only turns the page.
+    if (_openPanel === id && (!tab || tab === _dockTab())) { _closeMobilePanel(); return; }
+    if (tab) window.__evMenu?.showTab(tab);
+    if (_openPanel && _openPanel !== id) document.getElementById(_openPanel)?.classList.remove('panel-open');
     const panel = document.getElementById(id);
     if (!panel) return;
     _publishSheetBottom();      // the toolbar may have moved since boot
@@ -7071,22 +6928,22 @@ function _openMobilePanel(id) {
     panel.classList.remove('panel-minimized');
     panel.classList.add('panel-open');
     _backdrop.style.display = 'block';
-    document.querySelector(`.mtb-btn[data-panel="${id}"]`)?.classList.add('active');
     _openPanel = id;
+    _markDock();
 }
 
 function _closeMobilePanel() {
     if (_openPanel) {
         document.getElementById(_openPanel)?.classList.remove('panel-open');
-        document.querySelector(`.mtb-btn[data-panel="${_openPanel}"]`)?.classList.remove('active');
         _openPanel = null;
     }
     _backdrop.style.display = 'none';
+    _markDock();
 }
 
 // Toolbar button clicks
-document.querySelectorAll('.mtb-btn[data-panel]').forEach(btn => {
-    btn.addEventListener('click', () => _openMobilePanel(btn.dataset.panel));
+document.querySelectorAll('#mobile-toolbar .mtb-btn').forEach(btn => {
+    btn.addEventListener('click', () => _openMobilePanel(btn.dataset.panel ?? 'layer-panel', btn.dataset.tab));
 });
 
 // Panel close buttons — delegated so dynamically-mounted panels work too.
@@ -7095,29 +6952,17 @@ document.addEventListener('click', (ev) => {
     if (!btn) return;
     const id = btn.dataset.close;
     document.getElementById(id)?.classList.remove('panel-open');
-    if (_openPanel === id) {
-        _openPanel = null;
-        _backdrop.style.display = 'none';
-        document.querySelector(`.mtb-btn[data-panel="${id}"]`)?.classList.remove('active');
-    }
+    if (_openPanel === id) _closeMobilePanel();
 });
 
 // Backdrop tap → close
 _backdrop.addEventListener('click', _closeMobilePanel);
 
-// --ev-sheet-bottom: where Storm Watch's phone SHEET must end. That panel
-// mounts on <body> (unpositioned), so its `bottom` counts from the
-// INITIAL CONTAINING BLOCK — the first viewport, html.clientHeight —
-// while #mobile-toolbar sits at the bottom of #app, which on a phone is
-// shorter than the viewport. With the old fixed 56px the sheet ran
-// ~100px BEHIND the toolbar and the end of the storm list could not be
-// reached (measured at 390x844). Document-space and scroll-invariant for
-// the same reason as --ev-timebar-bottom. Desktop hides the toolbar
-// (height 0) and the variable is simply not used there.
-// The toolbar MOVES without resizing while the page builds (content above
-// #app arrives later — measured 456 px off for a sheet opened ~2 s in),
-// and a ResizeObserver cannot see a move, so _openMobilePanel re-measures
-// at the moment it opens a sheet; the observers only keep it fresh.
+// --ev-sheet-bottom: how far the toolbar's top edge stands above the bottom of
+// the first viewport (document space, scroll-invariant). The cookie notice, which
+// is fixed to the viewport, and the camera instrument stand on it. The toolbar
+// MOVES without resizing while the page builds, and a ResizeObserver cannot see
+// a move, so _openMobilePanel measures again.
 function _publishSheetBottom() {
     const mtb = document.getElementById('mobile-toolbar');
     if (!mtb) return;
@@ -7181,7 +7026,7 @@ const stormWatchPanel = new StormWatchPanel({
         }
     },
 });
-stormWatchPanel.mount();
+stormWatchPanel.mount({ parent: document.getElementById('evm-pane-storms') });   // the menu's Storms tab
 window._stormWatchPanel = stormWatchPanel;   // dev console handle
 
 // Global extremes section — percentile analysis vs the 30-day grid archive
@@ -7225,32 +7070,26 @@ document.addEventListener('click', e => {
     try { localStorage.setItem('earth-panel-min-' + id, minimized ? '1' : '0'); } catch {}
 });
 
-// The Storm Watch panel is built EARLY — right after the storm feed and
-// its track overlay, ~10,800 lines above where it used to be — so it is on
-// screen as soon as the first storm-update lands (see the block below
-// `window._stormTrackOverlay`). Its minimise state is restored here like
-// every other panel's.
-// LAYOUT 3 (2026-12-27): the left column, everything folded, the clock as a
-// pill; Layers and the EarthView card are one menu. Positions and folds remembered under the old layout would put the
-// panels back where they were, so they are dropped ONCE; whatever the reader
-// does from here on is remembered as before.
+// LAYOUT 4 (2026-12-30): one menu at the left, everything folded, the clock as a
+// pill. Positions and folds remembered under an older layout would put panels back
+// where they were (or name panels that are now tabs), so they are dropped ONCE;
+// whatever the reader does from here on is remembered as before.
 try {
-    if (localStorage.getItem('ev-layout') !== '3') {
-        for (const id of ['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel', 'ev-verdict-card']) {
-            localStorage.removeItem('earth-panel-min-' + id);
-            localStorage.removeItem('earth-panel-pos-' + id);
-        }
-        localStorage.removeItem('ev_verdict_collapsed');
-        localStorage.setItem('ev-layout', '3');
+    const had = localStorage.getItem('ev-layout');
+    if (had !== '4') {
+        const gone = ['info-panel', 'wx-panel', 'storm-watch-panel'];                    // tabs since layout 4
+        for (const id of had === '3' ? gone : [...gone, 'layer-panel', 'loc-panel', 'ev-verdict-card'])
+            for (const k of ['min', 'pos', 'size']) localStorage.removeItem(`earth-panel-${k}-${id}`);
+        if (had !== '3') localStorage.removeItem('ev_verdict_collapsed');
+        localStorage.setItem('ev-layout', '4');
     }
 } catch {}
-document.getElementById('storm-watch-panel')?.classList.add('panel-minimized');
 
 // Restore minimized states on load. Each panel can have an HTML default
-// (e.g. info-panel ships minimized so first-time visitors see the globe);
+// (the menu ships folded so first-time visitors see the globe);
 // localStorage overrides the default in either direction once the user
 // explicitly toggles the panel.
-['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel'].forEach(id => {
+['layer-panel', 'loc-panel'].forEach(id => {
     try {
         const panel = document.getElementById(id);
         if (!panel) return;
@@ -7282,7 +7121,7 @@ document.getElementById('storm-watch-panel')?.classList.add('panel-minimized');
 // verdict card (which opts in from verdict-card.js) — grabbing any of
 // them brings it to the front of that stack for the session. Without
 // this, a panel buried under a taller neighbour stays buried.
-['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel'].forEach(id => {
+['layer-panel', 'loc-panel'].forEach(id => {
     const panel = document.getElementById(id);
     if (panel) makePanelDraggable(panel, { raiseOnGrab: true });
 });
@@ -7297,9 +7136,6 @@ document.getElementById('storm-watch-panel')?.classList.add('panel-minimized');
             { id: 'hud', isOpen: () => false },
             { id: 'layer-panel', isOpen },
             { id: 'loc-panel', isOpen },
-            { id: 'storm-watch-panel', isOpen },
-            { id: 'info-panel', isOpen },
-            { id: 'wx-panel', isOpen },
         ],
     });
 }
@@ -7326,20 +7162,8 @@ document.getElementById('storm-watch-panel')?.classList.add('panel-minimized');
     });
 }
 
-// Resize persistence — only the wx-panel currently advertises CSS
-// `resize:both` because it's the densest panel and the one users
-// reported as "needing to be bigger." Adding more panels here is a
-// CSS edit (resize:both + min/max) plus another id in this list.
-['wx-panel'].forEach(id => {
-    const panel = document.getElementById(id);
-    if (panel) makePanelResizable(panel);
-});
 
-// Convenience: double-clicking a panel header resets BOTH position and
-// size to their CSS defaults. The single gesture is intentional —
-// users who drag a panel into a corner OR resize it to something
-// useless want one undo, not two. resetPanelSize is a no-op for
-// panels without resize wired.
+// Convenience: double-clicking a panel header puts it back where it belongs.
 document.querySelectorAll('.panel-header').forEach(hdr => {
     hdr.addEventListener('dblclick', (ev) => {
         // Don't reset when the user double-clicks a button inside the header.
@@ -7347,7 +7171,6 @@ document.querySelectorAll('.panel-header').forEach(hdr => {
         const panel = hdr.parentElement;
         if (!panel) return;
         resetPanelPosition(panel);
-        resetPanelSize(panel);
     });
 });
 
@@ -7647,6 +7470,8 @@ const KP_CELL_COLORS = [
     '#4dff80','#88ee44','#ccee22','#ffdd44','#ffaa22',
     '#ff8c00','#ff4400','#dd0000','#aa0088','#cc00ff'
 ];
+// The same ladder as LETTERS: the deep reds and purples of the cells cannot be read on dark glass.
+const KP_TEXT_COLORS = [...KP_CELL_COLORS.slice(0, 6), '#ff9a70', '#ff9090', '#ff9ae0', '#e6a8ff'];
 const KP_QUIET_LABELS = ['Quiet','Quiet','Quiet','Unsettled','Active','G1 Minor','G2 Moderate','G3 Strong','G4 Severe','G5 Extreme'];
 
 // ── Build Kp gauge cells (once)
@@ -7718,7 +7543,15 @@ const EV_VERDICT_ON = EV_VERDICT_QUERY !== '0'
             _stormFly(loc.lat, loc.lon, 1.12);
         },
     });
-    document.getElementById('evm-pill').addEventListener('click', () => _openMobilePanel('layer-panel'));
+    document.getElementById('evm-pill').addEventListener('click', () => _openMobilePanel('layer-panel', 'forecast'));
+    evMenu.onTab = _markDock;
+    // A dot on the Storms tab while a hurricane-strength storm is out there (≥ 64 kt).
+    const stormDot = (d) => {
+        const kt = Math.max(0, ...(d?.storms ?? []).map((x) => +x.intensityKt || 0));
+        evMenu.setDot('storms', kt >= 96 ? 'danger' : kt >= 64 ? 'warn' : null, `Strongest storm now: ${Math.round(kt)} kt`);
+    };
+    window.addEventListener('storm-update', (e) => stormDot(e.detail));
+    stormDot(window.__stormFeedState);
     if (EV_VERDICT_ON) {
         // Hide the superseded chrome immediately (not at load-complete)
         // so #hud / #loc-panel never flash before the card mounts.
@@ -7967,7 +7800,8 @@ function _onSwpcUpdate(e) {
     // spells out. The old `G${kpIdx - 3}` read Kp 6.3 as "G3 Moderate"
     // (the status strip, correctly, said G2) and Kp 4 as "G0".
     gBadge.textContent = KP_QUIET_LABELS[kpIdx];
-    gBadge.style.color       = gColor;
+    window.__evMenu?.setDot('space', kpIdx >= 7 ? 'danger' : kpIdx >= 5 ? 'warn' : null, `Geomagnetic storm, Kp ${kpIdx}`);
+    gBadge.style.color       = KP_TEXT_COLORS[kpIdx];
     gBadge.style.background  = gColor + '18';
     gBadge.style.borderColor = gColor + '88';
     // data-* tones beside the inline neon: dark mode keeps the inline
@@ -7981,7 +7815,7 @@ function _onSwpcUpdate(e) {
     const bzEl    = document.getElementById('ip-bz');
     bzEl.textContent = `${bz.toFixed(1)} nT`;
     if (bz < -10) {
-        bzArrow.textContent = '↓↓'; bzArrow.style.color = '#ff2200'; bzEl.style.color = '#ff4422';
+        bzArrow.textContent = '↓↓'; bzArrow.style.color = '#ff8a70'; bzEl.style.color = '#ff8a70';
     } else if (bz < -5) {
         bzArrow.textContent = '↓';  bzArrow.style.color = '#ff8844'; bzEl.style.color = '#ff8844';
     } else if (bz < -2) {
@@ -8004,7 +7838,7 @@ function _onSwpcUpdate(e) {
     // ── X-ray class badge
     const xrayClass = sw.xray_class ?? 'A';
     const xrayLetter = xrayClass[0] ?? 'A';
-    const xrayColors = { A:'#4dff80', B:'#00ccff', C:'#ffee44', M:'#ff8c00', X:'#ff2200' };
+    const xrayColors = { A:'#4dff80', B:'#00ccff', C:'#ffee44', M:'#ff8c00', X:'#ff8a70' };
     const xc = xrayColors[xrayLetter] ?? '#88aacc';
     const xrayBadge = document.getElementById('ip-xray');
     xrayBadge.textContent   = xrayClass;
@@ -8017,7 +7851,7 @@ function _onSwpcUpdate(e) {
     const xInt = d.xray_intensity ?? 0;
     const hfEl = document.getElementById('ip-hf');
     hfEl.textContent = xInt > 0.3 ? '⚠ Blackout' : 'Normal';
-    hfEl.style.color = xInt > 0.3 ? '#ff4444' : '#4a6a80';
+    hfEl.style.color = xInt > 0.3 ? '#ff8a70' : '#a9bccf';
     hfEl.dataset.tone = xInt > 0.3 ? 'blackout' : 'normal';
 
     // ── Aurora power (from feed, not derived)
@@ -8053,22 +7887,22 @@ function _onSwpcUpdate(e) {
     // ── Space Weather Impacts on Earth Systems (new panel)
     const kpI = Math.floor(kp);
     // HF radio: driven by X-ray flux
-    const hfCond = xInt > 0.5 ? { t:'Severe blackout', c:'#ff2200' }
-                 : xInt > 0.3 ? { t:'Moderate blackout', c:'#ff6600' }
+    const hfCond = xInt > 0.5 ? { t:'Severe blackout', c:'#ff8a70' }
+                 : xInt > 0.3 ? { t:'Moderate blackout', c:'#ff9f5e' }
                  : xInt > 0.15? { t:'Degraded', c:'#ffaa00' }
                  :              { t:'Normal', c:'#00cc88' };
     // GPS: driven by Kp + Bz
-    const gpsCond = kpI >= 8 ? { t:'Possible outage', c:'#ff2200' }
+    const gpsCond = kpI >= 8 ? { t:'Possible outage', c:'#ff8a70' }
                   : kpI >= 6 ? { t:'Degraded ~50m', c:'#ff8800' }
                   : kpI >= 4 ? { t:'Minor errors', c:'#ffcc44' }
                   :            { t:'Nominal', c:'#00cc88' };
     // Spacecraft surface charging: driven by Kp (electron flux proxy)
-    const sfCond = kpI >= 7 ? { t:'High risk', c:'#ff2200' }
+    const sfCond = kpI >= 7 ? { t:'High risk', c:'#ff8a70' }
                  : kpI >= 5 ? { t:'Elevated', c:'#ffaa00' }
                  :            { t:'Low', c:'#00cc88' };
     // Power grid: driven by Kp (geomagnetically induced currents)
-    const gridCond = kpI >= 9 ? { t:'Collapse risk', c:'#ff2200' }
-                   : kpI >= 7 ? { t:'Voltage corrections', c:'#ff6600' }
+    const gridCond = kpI >= 9 ? { t:'Collapse risk', c:'#ff8a70' }
+                   : kpI >= 7 ? { t:'Voltage corrections', c:'#ff9f5e' }
                    : kpI >= 5 ? { t:'Minor fluctuations', c:'#ffcc44' }
                    :            { t:'No impact', c:'#00cc88' };
     // Aurora latitude
@@ -8083,7 +7917,7 @@ function _onSwpcUpdate(e) {
     setIp('ip-gpscond',  gpsCond.t,  gpsCond.c);
     setIp('ip-scraft',   sfCond.t,   sfCond.c);
     setIp('ip-grid',     gridCond.t, gridCond.c);
-    setIp('ip-aur-lat',  aurLat,     kpI >= 4 ? '#00ff88' : '#4a6a80');
+    setIp('ip-aur-lat',  aurLat,     kpI >= 4 ? '#00ff88' : '#a9bccf');
 
     // Active storm alert banner
     const alertBox = document.getElementById('ip-sw-alert');
@@ -10208,7 +10042,7 @@ function _mountWindLevelLegends() {
         row.id = `wx-windlvl-legend-${key}`;
         row.style.display = 'none';
         row.innerHTML =
-            `<div style="margin:0 0 4px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">${d.label} · ${d.altKm.toFixed(1)} km</div>` +
+            `<div style="margin:0 0 4px;font-size:9px;color:var(--c-text-muted);text-transform:uppercase;letter-spacing:.06em">${d.label} · ${d.altKm.toFixed(1)} km</div>` +
             `<canvas width="180" height="8" style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>` +
             `<div style="display:flex;justify-content:space-between;font-size:9px;color:#668;margin-top:2px;margin-bottom:6px;">` +
             `<span>0</span><span>${Math.round(d.maxWind / 2)}</span><span>${d.maxWind} m/s</span></div>`;
@@ -13705,7 +13539,7 @@ function _updateObsStatusPanel(meta) {
                 title="${layer?.description ?? ''}\nLatency: ${layer?.latency ?? '?'}\nUnit: ${layer?.unit ?? '?'}\nColor: ${layer?.colorRamp ?? '?'}">
                 <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${palette.dot};margin-right:4px"></span>
                 <strong>${layer?.name ?? id}</strong>
-                <span style="color:#556">· ${ago} · ${subtitle}</span>
+                <span style="color:var(--c-text-muted)">· ${ago} · ${subtitle}</span>
             </div>`;
         }).join('');
     }
@@ -13716,7 +13550,7 @@ function _updateObsStatusPanel(meta) {
         // readability.
         const names = idle.map(([_id, m]) => m.layer?.name ?? _id).join(', ');
         html += `<div style="margin-top:6px;padding-top:5px;border-top:1px dashed rgba(255,255,255,.06);
-                     color:#556;font-size:9.5px;line-height:1.45;"
+                     color:var(--c-text-muted);font-size:9.5px;line-height:1.45;"
                 title="Toggle these layers in the Layers panel to start polling them.">
                 <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#556;margin-right:4px;opacity:.6"></span>
                 ${idle.length} more available
@@ -15285,7 +15119,7 @@ document.getElementById('sat-norad-btn')?.addEventListener('click', async () => 
     if (conjunctions.length === 0) {
         resultsEl.innerHTML =
             `<span style="color:#4fc97f">No conjunctions &lt;25 km found in next 72 hours.</span><br>`
-          + `<span style="color:#556">Screened ${screened} objects × 432 steps (SGP4)</span>`;
+          + `<span style="color:var(--c-text-muted)">Screened ${screened} objects × 432 steps (SGP4)</span>`;
         return;
     }
 
@@ -15299,7 +15133,7 @@ document.getElementById('sat-norad-btn')?.addEventListener('click', async () => 
               + `— ${c.name} (${c.norad_id}) `
               + `in <strong>${c.hours_ahead.toFixed(1)}h</strong></div>`;
     }
-    html += `<div style="margin-top:4px;color:#556">Screened ${screened} objects × 432 steps (SGP4)</div>`;
+    html += `<div style="margin-top:4px;color:var(--c-text-muted)">Screened ${screened} objects × 432 steps (SGP4)</div>`;
     resultsEl.innerHTML = html;
 });
 
@@ -15701,7 +15535,7 @@ function updateCouplingPanel(c) {
         const eps = c.epsilon_GW;
         epsEl.textContent = eps >= 1000 ? `${(eps / 1000).toFixed(1)} TW`
                            : `${eps.toFixed(0)} GW`;
-        epsEl.style.color = eps > 500 ? '#ff4422'
+        epsEl.style.color = eps > 500 ? '#ff8a70'
                           : eps > 150 ? '#ffaa22'
                           : eps > 50  ? '#ffee55'
                           : '#88ccaa';
@@ -15713,14 +15547,14 @@ function updateCouplingPanel(c) {
         const deg = c.clock_angle_deg;
         clkEl.textContent = `${deg >= 0 ? '+' : ''}${deg.toFixed(0)}°`;
         const southward = Math.abs(deg) > 90;
-        clkEl.style.color = southward ? '#ff6644' : '#88ccaa';
+        clkEl.style.color = southward ? '#ff9f5e' : '#88ccaa';
     }
 
     // Newell merging rate (normalised bar-style)
     const mrgEl = document.getElementById('ip-merging');
     if (mrgEl) {
         const pct = Math.round(c.merging_norm * 100);
-        const col = c.merging_norm > 0.7 ? '#ff4422'
+        const col = c.merging_norm > 0.7 ? '#ff8a70'
                   : c.merging_norm > 0.4 ? '#ffaa22' : '#88ccaa';
         mrgEl.innerHTML = `<span style="display:inline-block;width:${pct}%;max-width:100%;`
             + `height:4px;background:${col};border-radius:2px;vertical-align:middle;"></span>`
@@ -15735,7 +15569,7 @@ function updateCouplingPanel(c) {
     const facEl = document.getElementById('ip-fac');
     if (facEl) {
         facEl.textContent = `${c.fac_MA.toFixed(2)} MA`;
-        facEl.style.color = c.fac_MA > 3 ? '#ff6644'
+        facEl.style.color = c.fac_MA > 3 ? '#ff9f5e'
                           : c.fac_MA > 1 ? '#ffaa22' : '#88ccaa';
     }
 
@@ -15743,9 +15577,9 @@ function updateCouplingPanel(c) {
     const subEl = document.getElementById('ip-substorm');
     if (subEl) {
         const pct = Math.round(c.substorm_index * 100);
-        const col = c.substorm_index > 0.7 ? '#ff4422'
+        const col = c.substorm_index > 0.7 ? '#ff8a70'
                   : c.substorm_index > 0.4 ? '#ffaa22'
-                  : c.substorm_index > 0.2 ? '#ffee55' : '#557766';
+                  : c.substorm_index > 0.2 ? '#ffee55' : '#88ccaa';
         subEl.innerHTML = `<span style="display:inline-block;width:${pct}%;max-width:100%;`
             + `height:4px;background:${col};border-radius:2px;vertical-align:middle;"></span>`
             + `<span style="margin-left:4px;">${pct}%</span>`;
@@ -17033,15 +16867,6 @@ if (_scrubEl) {
             if (h > 0) {
                 const root = document.documentElement.style;
                 root.setProperty('--ev-timebar-h', `${h}px`);
-                // Second var for ONE consumer: #storm-watch-panel mounts on
-                // <body> (storm-watch-panel.js `mount({parent = document.body})`),
-                // not inside #app, so its `top` is document-space and the
-                // height alone cannot place it — #app itself starts 82 px
-                // down, under the two site headers.  Scroll-invariant:
-                // #app is static in normal flow, so rect.bottom + scrollY
-                // is the same number whenever the observer happens to fire.
-                root.setProperty('--ev-timebar-bottom',
-                                 `${Math.round(r.bottom + window.scrollY)}px`);
             }
         };
         if (typeof ResizeObserver === 'function') {
@@ -18275,9 +18100,9 @@ function _gmPlace() {
     const el = document.getElementById('ev-gimbal'), app = document.getElementById('app');
     if (!el || !app || !el.offsetWidth) return;
     const a = app.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
-    const top = a.bottom - 46 - h - 8, bottom = a.bottom - 38;
+    const top = a.bottom - 14 - h - 8, bottom = a.bottom - 6;
     const rects = [];
-    for (const sel of ['#storm-watch-panel', '#loc-panel', '#hud', '#wx-panel', '#layer-panel', '#info-panel']) {
+    for (const sel of ['#loc-panel', '#hud', '#layer-panel']) {
         const r = document.querySelector(sel)?.getBoundingClientRect();
         if (r && r.width > 0 && r.height > 0 && r.bottom > top && r.top < bottom) rects.push(r);
     }
@@ -20060,9 +19885,12 @@ document.querySelectorAll('.lyr-section[data-lyr-section]').forEach(sec => {
 // ═══════════════════════════════════════════════════════════════
 (function() {
     let _swipeY = null;
-    document.querySelectorAll('#layer-panel, #info-panel, #wx-panel').forEach(panel => {
+    document.querySelectorAll('#layer-panel').forEach(panel => {
         panel.addEventListener('touchstart', e => {
-            _swipeY = e.touches[0].clientY;
+            // Only from the header, or from a list already at its top: a finger
+            // scrolling back UP moves down too, and used to close the sheet.
+            const body = e.target.closest('.panel-body');
+            _swipeY = !body || body.scrollTop <= 0 ? e.touches[0].clientY : null;
         }, { passive: true });
         panel.addEventListener('touchmove', e => {
             if (_swipeY == null) return;

@@ -153,9 +153,11 @@ on:
       - 'js/ir-palette-data.js'
       - 'js/ev-left-dock.js'
       - 'js/ev-menu*.js'
+      - 'js/earth-opening.js'
       - 'js/frame-governor.js'
       - 'tests/frame-governor.mjs'
       - 'tests/ev-menu.mjs'
+      - 'tests/earth-opening.mjs'
       - 'js/dem-tile-worker.js'
       - 'js/earth-dem-inset.js'
       - 'js/earth-terrain-patch.js'
@@ -329,7 +331,9 @@ jobs:
           node tests/cloud-mosaic-core.mjs
           node tests/cloud-regional.mjs
       - name: EarthView's one menu holds every layer switch exactly once
-        run: node tests/ev-menu.mjs
+        run: |
+          node tests/ev-menu.mjs
+          node tests/earth-opening.mjs
       - name: 3-D clouds switch on at 60 Hz and never flicker between two planets
         run: node tests/frame-governor.mjs
       - name: EarthView 3D terrain (real heights per vertex, metres, bounded exaggeration)

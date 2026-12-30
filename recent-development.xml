@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>EarthView: one menu, readable over any cloud, planet first on phones</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-frame</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-frame</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Storm Watch, Space Weather and Weather Analysis are now tabs of EarthView’s one menu. The page opens with the day–night line across the planet, and on a phone the planet fills the screen.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Five tabs: Forecast, Map, Storms, Space and Data. A dot marks Storms or Space while something is going on there.&lt;/li&gt;&lt;li&gt;The menu, the clock and the camera dial stay see-through but darken bright cloud behind them, so every label can be read. We check that over a pure white globe.&lt;/li&gt;&lt;li&gt;The opening view shows day and night together, from whichever side is nearer to you.&lt;/li&gt;&lt;li&gt;On a phone the bottom bar opens the same five tabs, and the planet stays in sight above them.&lt;/li&gt;&lt;li&gt;Fixed: two buttons on the privacy notice were white on white in EarthView’s light theme.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: the clouds, sea, night and weather a satellite would see</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-real-planet</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-real-planet</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;Close to the ground the globe camera swung in wide arcs, because it turns about a point deep under the surface. EarthView now has two ground cameras: Map looks straight down with north up, and Fly stands on the horizon.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In the Map, drag to move the ground with the pointer and scroll to zoom toward where you point. In Fly, W A S D move, Q and E go down and up, and a drag looks around.&lt;/li&gt;&lt;li&gt;Scroll in at the closest globe view and push once more: you land in the Map over the place under the pointer. Push out twice at the top of the Map to return to the globe. Esc also returns.&lt;/li&gt;&lt;li&gt;The Map and Fly views ride the turning Earth, so they stay over their place while the clock runs.&lt;/li&gt;&lt;li&gt;The Orbit / Map / Fly switch is in the layer panel under &amp;quot;Go to a region&amp;quot;, with a N↑ button to turn north up.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView: come down to 300 m above the ground, and zoom toward where you point</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-land-camera</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-land-camera</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;With 3D terrain on, the camera now comes down to 300 m above the ground drawn under it, where it used to stop at 25 km. The height is read from the same terrain the view draws, so the camera can never end up inside a hill, and at that height the relief is drawn at its true scale.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The scroll wheel now zooms toward the ground under the pointer instead of the middle of the screen. Pointed at a valley off to one side, the valley stays under the pointer as you zoom.&lt;/li&gt;&lt;li&gt;Close to the ground the terrain no longer shakes as the camera moves. Its positions are now stored relative to a nearby point, so the graphics card&amp;#39;s rounding no longer moves the ground by up to a pixel.&lt;/li&gt;&lt;li&gt;The detail of the terrain mesh now follows your height above the ground, not above sea level. Over high mountains it gets as fine as it should, while the view still reaches the horizon.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

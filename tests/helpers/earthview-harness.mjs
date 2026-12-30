@@ -116,16 +116,16 @@ export async function boot(page, query, { clouds = true, lights = false, gibs = 
 }
 
 /** Hold the page on a planted space-weather state (needs boot's `quietSw`). Returns what the page then holds. */
-export async function plantSpaceWeather(page, { dst, bz, xray }) {
-    return page.evaluate(({ dst, bz, xray }) => {
+export async function plantSpaceWeather(page, { dst, bz, xray, kp = null }) {
+    return page.evaluate(({ dst, bz, xray, kp }) => {
         window.__gateHoldSw = true;
         const base = window.__evLastSw?.() ?? {};
-        window.dispatchEvent(new CustomEvent('swpc-update', { detail: { ...base, __gate: true, dst_index: dst,
+        window.dispatchEvent(new CustomEvent('swpc-update', { detail: { ...base, __gate: true, dst_index: dst, ...(kp == null ? {} : { kp }),
             derived: { ...(base.derived ?? {}), xray_intensity: xray },
             solar_wind: { ...(base.solar_wind ?? {}), bz } } }));
         const sw = window.__evLastSw?.() ?? {};
         return { dst: sw.dst_index, bz: sw.solar_wind?.bz, xray: sw.derived?.xray_intensity };
-    }, { dst, bz, xray });
+    }, { dst, bz, xray, kp });
 }
 
 /** Let the page's own loop run `n` frames (where the sun override and the camera pose are applied). */

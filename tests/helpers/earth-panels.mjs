@@ -1,6 +1,6 @@
 /**
  * EarthView opens folded (owner layout, 2026-12-27: tests/earth-start-view.spec.js):
- * one menu at the left with a Forecast and a Map tab. A spec about what is INSIDE
+ * one menu at the left with five tabs. A spec about what is INSIDE
  * opens it the way a returning reader's browser would: from the page's own
  * remembered state, before the first load.
  *   layers  the menu open on the Map tab        card  …on the Forecast tab
@@ -9,7 +9,7 @@ export async function rememberOpen(page, { layers = false, card = false, timelin
     await page.addInitScript(([layers, card, timeline]) => {
         if (sessionStorage.getItem('__panelsSeeded')) return;      // once: a reload keeps what the test did
         sessionStorage.setItem('__panelsSeeded', '1');
-        localStorage.setItem('ev-layout', '3');
+        localStorage.setItem('ev-layout', '4');
         if (layers || card) {
             localStorage.setItem('earth-panel-min-layer-panel', '0');
             localStorage.setItem('ev-menu-tab', card ? 'forecast' : 'map');

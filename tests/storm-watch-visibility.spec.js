@@ -1,120 +1,67 @@
 /**
- * storm-watch-visibility.spec.js — the storm watch panel must be FINDABLE.
+ * storm-watch-visibility.spec.js — Storm Watch must be FINDABLE on EarthView.
  *
- * Regression gate for the 2026-08 "storm watch panel not showing up at
- * all" report. The panel itself had mounted fine all along — it was
- * buried: the verdict card (z70, 400px wide, and by now taller than the
- * whole panel) sat directly on top of the panel's home position (z60,
- * same corner), leaving a ~60px header sliver as the only evidence the
- * panel existed. On mobile the panel's mount-time injected stylesheet
- * beat the page's bottom-sheet rules on cascade order, rendering the
- * sheet as a narrow floating column that also peeked while "closed".
- *
- * Three pins:
- *   1. Desktop → the panel's home is in the left column BELOW the EarthView
- *      card, folded or open, and its header receives hits (not occluded).
- *   2. Grabbing a panel raises it above the other panels's z70
- *      (raise-on-grab), so a stacked panel can always be surfaced.
- *   3. Mobile → closed sheet fully off-screen; dock button opens a
- *      full-width sheet on-screen.
- *
- * No live network needed — the panel renders its empty state without
- * feeds, and these tests only assert chrome geometry.
+ * It was reported "not showing up at all" in 2026-08: a floating panel, mounted
+ * fine, buried under the forecast card. Since 2026-12-30 it is the Storms tab of
+ * the one menu, so nothing can cover it; what is left to go wrong is reaching it:
+ *   1. desktop: the tab opens it, its header takes hits, and an old layout's
+ *      saved position (it used to be dragged about) changes nothing;
+ *   2. the search box finds it by a word nobody typed on the tab ("hurricane");
+ *   3. phone: one press of the toolbar shows it, another closes it.
+ * No live network needed — this is chrome geometry.
  */
 import { test, expect } from '@playwright/test';
 
 const PANEL = '#storm-watch-panel';
+const open = async (page, vp) => {
+    await page.setViewportSize(vp);
+    await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__evMenu && document.getElementById('storm-watch-panel'), null, { timeout: 60_000 });
+    await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
+};
+const hits = (page) => page.evaluate(() => {
+    const h = document.querySelector('#storm-watch-panel .panel-header').getBoundingClientRect();
+    return document.getElementById('storm-watch-panel').contains(document.elementFromPoint(h.left + 20, h.top + h.height / 2));
+});
 
-test.describe('storm watch panel visibility', () => {
-    const probe = (page) => page.evaluate(() => {
-        const panel = document.getElementById('storm-watch-panel');
-        const face = document.getElementById('layer-panel');
-        const h = panel.querySelector('.panel-header').getBoundingClientRect();
-        const hit = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2);
-        return { below: panel.getBoundingClientRect().top >= face.getBoundingClientRect().bottom - 1, hits: panel.contains(hit) };
+test('desktop: the Storms tab shows it, whatever an older layout saved', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('ev-layout', '3');
+        localStorage.setItem('earth-panel-pos-storm-watch-panel', JSON.stringify({ left: 900, top: 400 }));
+        localStorage.setItem('earth-panel-min-storm-watch-panel', '1');
     });
+    await open(page, { width: 1440, height: 900 });
+    await expect(page.locator(PANEL)).toBeHidden();                  // control: folded, nothing of it is up
+    await page.locator('[data-minimize-btn="layer-panel"]').click();
+    await page.locator('#evm-tab-storms').click();
+    await expect(page.locator(PANEL)).toBeVisible();
+    await expect.poll(() => hits(page), { timeout: 30_000 }).toBe(true);
+    expect(await page.evaluate(() => localStorage.getItem('earth-panel-pos-storm-watch-panel'))).toBeNull();
+    expect(await page.evaluate(() => document.getElementById('layer-panel').contains(document.getElementById('storm-watch-panel')))).toBe(true);
+});
 
-    test('desktop: the panel homes below the menu — folded or open — and is hittable', async ({ page }) => {
-        await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => window.__evMenu && document.getElementById('storm-watch-panel'), null, { timeout: 60_000 });
-        await expect.poll(() => probe(page), { timeout: 30_000 }).toEqual({ below: true, hits: true });
-        await page.locator('[data-minimize-btn="layer-panel"]').click();
-        await expect.poll(() => page.evaluate(() => document.getElementById('layer-panel').offsetHeight)).toBeGreaterThan(300);
-        await expect.poll(() => probe(page), { timeout: 30_000 }).toEqual({ below: true, hits: true });
-    });
+test('desktop: the search finds it by what it holds', async ({ page }) => {
+    await open(page, { width: 1440, height: 900 });
+    await page.locator('[data-minimize-btn="layer-panel"]').click();
+    await page.locator('#layer-search').fill('hurricane');
+    await page.locator('#evm-hits button', { hasText: 'Storm Watch' }).click();
+    await expect(page.locator(PANEL)).toBeVisible();
+});
 
-    // 2026-12: a position saved under an older layout was restored inline
-    // right under the card (measured: returning users saw no Storm Watch).
-    test('desktop: a position saved under the old layout is dropped', async ({ page }) => {
-        await page.addInitScript(() => {
-            localStorage.setItem('earth-panel-pos-storm-watch-panel', JSON.stringify({ left: 10, top: 300 }));
-        });
-        await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => window.__evMenu && document.getElementById('storm-watch-panel'), null, { timeout: 60_000 });
-        await expect.poll(() => probe(page), { timeout: 30_000 }).toEqual({ below: true, hits: true });
-        expect(await page.evaluate(() => localStorage.getItem('earth-panel-pos-storm-watch-panel'))).toBeNull();
-    });
-
-    test('desktop: grabbing the storm panel raises it above the other panels', async ({ page }) => {
-        await page.goto('/earth.html', { waitUntil: 'load' });
-        await page.waitForSelector(PANEL, { timeout: 30_000 });
-        await page.waitForSelector('body.ev-verdict-solo', { timeout: 30_000 });
-
-        const zBefore = await page.$eval(PANEL, el => getComputedStyle(el).zIndex);
-        expect(Number(zBefore)).toBeLessThan(70);   // default: below the card
-
-        await page.dispatchEvent(`${PANEL} .panel-header`, 'pointerdown', {
-            pointerId: 1, button: 0, clientX: 20, clientY: 20,
-        });
-        const zAfter = await page.$eval(PANEL, el => Number(getComputedStyle(el).zIndex));
-        expect(zAfter).toBeGreaterThan(70);         // raised above the card…
-        expect(zAfter).toBeLessThan(90);            // …but below tooltips/popups
-    });
-
-    test('mobile: sheet is fully hidden until the dock button opens it full-width', async ({ page }) => {
-        await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto('/earth.html', { waitUntil: 'load' });
-        await page.waitForSelector(PANEL, { timeout: 30_000 });
-        // Give the sheet transition CSS a beat to settle.
-        await page.waitForTimeout(400);
-
-        const closed = await page.$eval(PANEL, el => {
-            const r = el.getBoundingClientRect();
-            return { top: r.top, vh: window.innerHeight };
-        });
-        expect(closed.top).toBeGreaterThanOrEqual(closed.vh);   // fully off-screen
-
-        await page.click('.mtb-btn[data-panel="storm-watch-panel"]');
-        await page.waitForTimeout(400);   // slide-up transition
-
-        const open = await page.$eval(PANEL, el => {
-            const r = el.getBoundingClientRect();
-            return { top: r.top, width: r.width, bottom: r.bottom, vw: window.innerWidth, vh: window.innerHeight };
-        });
-        expect(open.width).toBeGreaterThanOrEqual(open.vw * 0.96);  // full-width sheet
-        expect(open.top).toBeLessThan(open.vh);                     // on-screen
-        expect(open.bottom).toBeLessThanOrEqual(open.vh);           // docked above the toolbar
-    });
-
-    test('mobile: a stale desktop drag position cannot break the sheet', async ({ page }) => {
-        await page.setViewportSize({ width: 390, height: 844 });
-        await page.addInitScript(() => {
-            localStorage.setItem('earth-panel-pos-storm-watch-panel',
-                JSON.stringify({ left: 900, top: 400 }));
-        });
-        await page.goto('/earth.html', { waitUntil: 'load' });
-        await page.waitForSelector(PANEL, { timeout: 30_000 });
-        await page.waitForTimeout(400);
-
-        await page.click('.mtb-btn[data-panel="storm-watch-panel"]');
-        await page.waitForTimeout(400);
-
-        const open = await page.$eval(PANEL, el => {
-            const r = el.getBoundingClientRect();
-            return { left: r.left, width: r.width, vw: window.innerWidth };
-        });
-        // The !important sheet rules must beat the persisted inline position.
-        expect(open.left).toBeLessThanOrEqual(1);
-        expect(open.width).toBeGreaterThanOrEqual(open.vw * 0.96);
-    });
+test('phone: one press shows it full width, the same press closes it', async ({ page }) => {
+    await open(page, { width: 390, height: 844 });
+    const top = () => page.evaluate(() => Math.round(document.getElementById('layer-panel').getBoundingClientRect().top));
+    const bar = await page.evaluate(() => Math.round(document.getElementById('mobile-toolbar').getBoundingClientRect().top));
+    await expect.poll(top).toBeGreaterThanOrEqual(bar);              // control: shut
+    await page.click('#mobile-toolbar [data-tab="storms"]');
+    await expect(page.locator(PANEL)).toBeVisible();
+    await expect.poll(async () => (await top()) < bar - 200, { timeout: 30_000 }).toBe(true);
+    const box = await page.locator('#layer-panel').boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(388);
+    await expect(page.locator('#mobile-toolbar [data-tab="storms"]')).toHaveClass(/active/);
+    await page.click('#mobile-toolbar [data-tab="space"]');          // another tab turns the page, the sheet stays
+    await expect(page.locator('#info-panel')).toBeVisible();
+    await expect(page.locator('#layer-panel')).toHaveClass(/panel-open/);
+    await page.click('#mobile-toolbar [data-tab="space"]');
+    await expect(page.locator('#layer-panel')).not.toHaveClass(/panel-open/);
 });

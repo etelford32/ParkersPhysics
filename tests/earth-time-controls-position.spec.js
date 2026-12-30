@@ -41,11 +41,12 @@
  * 2026-12-27: the bar moved to the UPPER RIGHT and opens FOLDED to a clock
  * (#tc-toggle); #layer-panel moved to the left column. Each width is checked
  * folded and then open. The panel collisions listed above are the history.
+ * 2026-12-30: Storm Watch, Space Weather and Weather Analysis are tabs of the
+ * menu, and #sw-bar is not shown (the strip over the stage has its numbers).
  *
  * Every offset above derives from the bar's MEASURED height, published by
  * one ResizeObserver in earth.html next to the scrub wiring as
- * --ev-timebar-h (for the chrome inside #app) and --ev-timebar-bottom
- * (document-space, for the one panel that isn't). The bar
+ * --ev-timebar-h. The bar
  * is 72–114px tall depending on breakpoint, on whether #tc-buttons-row
  * wrapped, and on whether the forecast-status row is in flight — this
  * spec has measured both 79px and 100px at the same viewport across two
@@ -89,10 +90,9 @@ async function railProbe(page) {
         };
         const ids = ['time-controls', 'layer-panel', 'hud', 'sw-bar',
                      'mobile-toolbar', 'evm-pill',
-                     // Both home in the 110–130px band the bar now
-                     // reaches into when it wraps; #loc-panel only renders
-                     // on the ?verdict=0 path.
-                     'loc-panel', 'storm-watch-panel'];
+                     // Homes in the 110px band the bar reaches into when
+                     // it wraps; only renders on the ?verdict=0 path.
+                     'loc-panel'];
         const boxes = {};
         for (const id of ids) boxes[id] = box(document.getElementById(id));
 
@@ -242,15 +242,5 @@ test.describe('EarthView time bar — top rail', () => {
             expect(top, `${id} clears the time bar`)
                 .toBeGreaterThanOrEqual(probe.barBottom);
         }
-    });
-
-    test('the bar no longer covers the space-weather bar', async ({ page }) => {
-        // Pre-move this overlapped at EVERY viewport: bottom:10px + a
-        // ~72px bar against #sw-bar's bottom:0 / 24px strip, with the bar
-        // at z60 over the strip's z50.
-        await page.setViewportSize({ width: 1440, height: 900 });
-        await gotoEarth(page);
-        const p = await railProbe(page);
-        expect(p.overlaps).not.toContain('sw-bar');
     });
 });

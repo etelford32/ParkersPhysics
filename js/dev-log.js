@@ -143,7 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
-    { id: 'earthview-real-planet', date: '2026-12-30', pr: null,
+    { id: 'earthview-frame', date: '2026-12-30', pr: null,
+      title: 'EarthView: one menu, readable over any cloud, planet first on phones', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Storm Watch, Space Weather and Weather Analysis are now tabs of EarthView’s one menu. The page opens with the day–night line across the planet, and on a phone the planet fills the screen.',
+      highlights: [
+          'Five tabs: Forecast, Map, Storms, Space and Data. A dot marks Storms or Space while something is going on there.',
+          'The menu, the clock and the camera dial stay see-through but darken bright cloud behind them, so every label can be read. We check that over a pure white globe.',
+          'The opening view shows day and night together, from whichever side is nearer to you.',
+          'On a phone the bottom bar opens the same five tabs, and the planet stays in sight above them.',
+          'Fixed: two buttons on the privacy notice were white on white in EarthView’s light theme.',
+      ],
+      links: [{ href: 'earth.html' }] },
+    { id: 'earthview-real-planet', date: '2026-12-30', pr: 1141,
       title: 'EarthView: the clouds, sea, night and weather a satellite would see', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',
       summary: 'EarthView now draws the low cloud it had been missing, in true greys, with a clean blue horizon, real stars, moonlit nights and a sharper ground when you zoom in. The weather layers are redrawn on top.',

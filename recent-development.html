@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 165 updates, logged sprint by sprint, last updated Dec 30, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: EarthView: the clouds, sea, night and weather a satellite would see.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: EarthView: the clouds, sea, night and weather a satellite would see.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 166 updates, logged sprint by sprint, last updated Dec 30, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: EarthView: one menu, readable over any cloud, planet first on phones.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: EarthView: one menu, readable over any cloud, planet first on phones.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>165</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 30, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>166</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 30, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>26</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>18</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>67</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>15</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="earthview-real-planet" data-kind="improvement" data-section="earth-orbit">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>26</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>18</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>68</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>15</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="earthview-frame" data-kind="improvement" data-section="earth-orbit">
+  <div class="rd-entry-date"><time datetime="2026-12-30">Dec 30</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4"/><path d="M12 3.8c2.4 2.3 3.6 5.1 3.6 8.2s-1.2 5.9-3.6 8.2c-2.4-2.3-3.6-5.1-3.6-8.2S9.6 6.1 12 3.8z"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-improvement">Improvement</span><span class="rd-section">Earth</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#earthview-frame" class="rd-anchor" title="Link to this update">EarthView: one menu, readable over any cloud, planet first on phones</a></h3>
+    <p class="rd-entry-summary">Storm Watch, Space Weather and Weather Analysis are now tabs of EarthView’s one menu. The page opens with the day–night line across the planet, and on a phone the planet fills the screen.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(5)</span></summary><ul><li>Five tabs: Forecast, Map, Storms, Space and Data. A dot marks Storms or Space while something is going on there.</li><li>The menu, the clock and the camera dial stay see-through but darken bright cloud behind them, so every label can be read. We check that over a pure white globe.</li><li>The opening view shows day and night together, from whichever side is nearer to you.</li><li>On a phone the bottom bar opens the same five tabs, and the planet stays in sight above them.</li><li>Fixed: two buttons on the privacy notice were white on white in EarthView’s light theme.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="earth.html">Open EarthView <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="earthview-real-planet" data-kind="improvement" data-section="earth-orbit">
   <div class="rd-entry-date"><time datetime="2026-12-30">Dec 30</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4"/><path d="M12 3.8c2.4 2.3 3.6 5.1 3.6 8.2s-1.2 5.9-3.6 8.2c-2.4-2.3-3.6-5.1-3.6-8.2S9.6 6.1 12 3.8z"/></svg></div>
   <div class="rd-entry-body">
@@ -129,7 +139,7 @@
     <h3 class="rd-entry-title"><a href="#earthview-real-planet" class="rd-anchor" title="Link to this update">EarthView: the clouds, sea, night and weather a satellite would see</a></h3>
     <p class="rd-entry-summary">EarthView now draws the low cloud it had been missing, in true greys, with a clean blue horizon, real stars, moonlit nights and a sharper ground when you zoom in. The weather layers are redrawn on top.</p>
     <details class="rd-details"><summary>What changed <span class="rd-dim">(5)</span></summary><ul><li>Low cloud was missing: off Peru the page drew 2 % cloud where NASA’s mask had 64 %. By day it now adds visible-light pictures, and at night over the sea it compares infrared with the real sea temperature.</li><li>Africa, Europe and the Indian Ocean use NOAA’s hourly picture. The tooltip gives each region’s source and age.</li><li>City lights go down to single towns, clouds and sea are lit by the Moon at its real place and phase, and the stars are the real ones.</li><li>Pressure lines carry their numbers, wind streaks stay evenly spread at every zoom, and forecast rain and satellite rain share one scale. They draw from our own forecast at about 28 km detail once a run is stored in the new form, and from the coarser one until then.</li><li>The aurora has height. NOAA’s map sets where it is and how strong; its folds, the ripple on the sea and the finest cloud lumps are invented.</li></ul></details>
-    <div class="rd-links"><a class="rd-open rd-open-primary" href="earth.html">Open EarthView <span aria-hidden="true">&rarr;</span></a></div>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="earth.html">Open EarthView <span aria-hidden="true">&rarr;</span></a><a class="rd-pr" href="https://github.com/etelford32/ParkersPhysics/pull/1141" target="_blank" rel="noopener" title="The pull request that shipped this">PR #1141</a></div>
   </div>
 </article><article class="rd-entry" id="chicxulub-film" data-kind="layer" data-section="earth-orbit">
   <div class="rd-entry-date"><time datetime="2026-12-29">Dec 29</time></div>
