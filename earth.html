@@ -1584,6 +1584,10 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
     pointer-events: auto;
 }
 #feed-error-banner.show { display: block; }
+/* On a narrower desktop the middle of the stage runs under the menu: stand in the space beside it. */
+@media (min-width: 769px) and (max-width: 1439px) {
+    #feed-error-banner { left: calc(50% + 163px); max-width: calc(100% - 366px); }
+}
 #feed-error-banner a {
     color: #fff; text-decoration: underline; opacity: .85;
 }

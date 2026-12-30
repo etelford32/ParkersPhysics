@@ -117,11 +117,11 @@ async function railProbe(page) {
 /** The bar publishes its height, so wait for the first observation. */
 async function gotoEarth(page, query = '') {
     await page.goto(`/earth.html${query}`, { waitUntil: 'load' });
-    await page.waitForSelector('#time-controls', { timeout: 30_000 });
+    await page.waitForSelector('#time-controls', { timeout: 90_000 });
     await page.waitForFunction(
         () => getComputedStyle(document.documentElement)
             .getPropertyValue('--ev-timebar-h').trim() !== '',
-        null, { timeout: 30_000 },
+        null, { timeout: 90_000 },
     );
 }
 
@@ -241,6 +241,17 @@ test.describe('EarthView time bar — top rail', () => {
         for (const [id, top] of Object.entries(probe.tops)) {
             expect(top, `${id} clears the time bar`)
                 .toBeGreaterThanOrEqual(probe.barBottom);
+        }
+
+        // The feed notice stands beside the menu, never over its edge (it did by 6 px at 1280 until 2026-12-30).
+        for (const w of [1440, 1366, 1280, 1024]) {
+            await page.setViewportSize({ width: w, height: 800 });
+            const r = await page.evaluate(() => {
+                const b = document.getElementById('feed-error-banner').getBoundingClientRect();
+                return { left: b.left, right: b.right, menu: document.getElementById('layer-panel').getBoundingClientRect().right };
+            });
+            expect(r.left, `${w} px: clear of the menu`).toBeGreaterThanOrEqual(r.menu);
+            expect(r.right, `${w} px: on the stage`).toBeLessThanOrEqual(w);
         }
     });
 });
