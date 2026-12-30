@@ -130,12 +130,12 @@ const SEEN = (() => {
  * (which a shader adds, since it depends on how the ground leans): `sun` the share of the Sun left; `glow` and `melt`
  * light in the unit; `flux` the falling rock's heat (W/m², top of the air). There is no camera in this function.
  */
-export function groundLight(tl, t, { dust, n = LIGHT.nodes, out = null } = {}) {
+export function groundLight(tl, t, { dust, winter, n = LIGHT.nodes, out = null } = {}) {
     const o = out ?? { sun: new Float32Array(n), glow: new Float32Array(n), melt: new Float32Array(n), flux: new Float32Array(n), n };
     const front = SM.frontsAt(t).debris.km, m = meltAt(tl, t);
     for (let i = 0; i < n; i++) {
         const r = nodeKm(i, n);
-        o.sun[i] = dust ? underVeil(dust, t, front, r).light : 1;
+        o.sun[i] = dust ? underVeil(dust, t, front, r, winter).light : 1;
         o.flux[i] = t > 0 ? GL.reentryFluxAt(r, t) : 0;
         o.melt[i] = m.unit * LIGHT.meltShare * (1 - smooth(0.85, 1.05, r / Math.max(1, m.radiusKm)));
     }

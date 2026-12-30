@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-three-winters', date: '2026-12-30', pr: 1142,
+      title: 'Chicxulub: the dark years month by month, in three winters', kind: 'layer',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'What hid the Sun after the impact: soot, sulfur or dust? Choose one, and the planet, the ground at Tanis and the charts follow a published climate run that was given that one alone, now with real seasons.',
+      highlights: [
+          'Under the soot the first July at Tanis in North Dakota averages 1 °C, where it used to be 26, and a year later the snow is still there in July. Under the sulfur it is never dark, and nearly as cold. Under the dust the first real summer is back after a year.',
+          'Rise to orbit works in the dark years too: up through the soot, which a published study lifts as high as 90 km, out into full sunlight, and on until you see how far the ground is frozen that month.',
+          'Stop the clock and the planet shows that month: snow far to the south in January, less in July. How deep the snow lies is a rule of thumb, and the landscape is invented; the page says which is which.',
+      ],
+      links: [{ href: 'chicxulub.html?stand=tanis&then=years', label: 'Stand there in the years after' }, { href: 'chicxulub.html' }] },
     { id: 'earthview-real-planet', date: '2026-12-30', pr: null,
       title: 'EarthView: the clouds, sea, night and weather a satellite would see', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',
