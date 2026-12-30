@@ -20,7 +20,7 @@
  * round the hole; 0 switches it off), the gas fades out at the edge of the simulated box, the compressed star scale, dot
  * sizes, how bright the shells are drawn (nobody has seen one), dust left out.
  */
-import { BANDS, meanGas } from './wind-gas.js';
+import { BANDS, JOIN, meanGas } from './wind-gas.js';
 import { shell } from './starlight.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
@@ -38,13 +38,16 @@ vec4 cube(vec3 p, float l){ float h = uHalf0*exp2(-l); vec3 q = clamp((p/h*0.5+0
 vec3 spin(vec3 p, float a){ float c = cos(a), s = sin(a); return p*c+cross(uAxis,p)*s+uAxis*dot(uAxis,p)*(1.0-c); }
 void main(){
     vec2 P = (uv*2.0-1.0)*uHalf+uAt; vec3 T = uCam[2], p0 = P.x*uCam[0]+P.y*uCam[1], d = normalize(p0*uU-T); vec3 sum = vec3(0.0);
-    vec3 eye = uU > 0.0 ? T/uU : p0+T*uHalf0*2.0; vec3 inv = 1.0/(d+vec3(1e-9)), a = (-uHalf0*0.985-eye)*inv, b = (uHalf0*0.985-eye)*inv, lo = min(a,b), hi = max(a,b);
-    float t0 = max(max(lo.x,lo.y),max(lo.z,0.0)), t1 = min(min(hi.x,hi.y),hi.z); if (t1 <= t0) { o = vec4(0.0); return; }
+    vec3 eye = p0; vec3 inv = 1.0/(d+vec3(1e-9)), a = (-uHalf0*0.985-eye)*inv, b = (uHalf0*0.985-eye)*inv, lo = min(a,b), hi = max(a,b);
+    // positions are counted from the plane through the hole, never from the eye: just off Earth's direction the eye is so far away that float32 loses the gas
+    float t0 = max(max(lo.x,lo.y),max(lo.z,uU > 0.0 ? -sqrt(1.0+dot(p0,p0)*uU*uU)/uU : -1e9)), t1 = min(min(hi.x,hi.y),hi.z); if (t1 <= t0) { o = vec4(0.0); return; }
     float j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715)))+uSeed), t = t0; bool first = true;
     for (int n = 0; n < 900; n++) {
         vec3 p = eye+d*t; float r = length(p), l = level(p), cell = 2.0*uHalf0*exp2(-l)/uN, h = min(uStep*cell, max(0.22*r*uStep, uPix)); if (first) { h *= j; first = false; } 
         h = min(h, t1-t); vec3 m = eye+d*(t+0.5*h); r = length(m); float in0 = 1.0-smoothstep(uRin, 2.0*uRin, r), rr = max(r, 0.7*uPix); if (r < uRin) { m *= uRin/max(r,1e-9); r = uRin; }
-        l = level(m); vec4 w = l < uOuter ? uOut : uIn; float om = uTurn*pow(r,-1.5); vec3 pa = spin(m, -om*w.y), pb = spin(m, om*w.z); vec2 A = cube(pa, level(pa)).rg, B = cube(pb, level(pb)).ba, g = mix(A, B, w.x);
+        l = level(m); float om = uTurn*pow(r,-1.5), away = l < uOuter ? 1.0 : l < uOuter+0.5 ? smoothstep(${f(JOIN[0])},${f(JOIN[1])}, max(max(abs(m.x),abs(m.y)),abs(m.z))*exp2(uOuter)/uHalf0) : 0.0; vec2 g = vec2(0.0);
+        if (away < 1.0) { vec3 pa = spin(m, -om*uIn.y), pb = spin(m, om*uIn.z); g = (1.0-away)*mix(cube(pa, level(pa)).rg, cube(pb, level(pb)).ba, uIn.x); }
+        if (away > 0.0) { vec3 pa = spin(m, -om*uOut.y), pb = spin(m, om*uOut.z); g += away*mix(cube(pa, min(level(pa),uOuter-1.0)).rg, cube(pb, min(level(pb),uOuter-1.0)).ba, uOut.x); }
         vec2 q = mix(vec2(uNe.x+uNe.y*g.x, uNe.z+uNe.w*g.y), uMean-log(rr), in0); float ne = exp(q.x), k = exp(q.y)*8.617333e-8, c = max(max(abs(m.x),abs(m.y)),abs(m.z))/uHalf0, e = ne*ne*sqrt(k)*h*(1.0-smoothstep(0.72,0.97,c)); // k in keV
         ${`vec4 x = exp(-vec4(${f(BANDS[0][0])},${f(BANDS[1][0])},${f(BANDS[2][0])},${f(BANDS[2][1])})/max(k,0.01));`} sum += e*vec3(x.x-x.y, x.y-x.z, x.z-x.w);
         t += h; if (t >= t1-1e-9) break;

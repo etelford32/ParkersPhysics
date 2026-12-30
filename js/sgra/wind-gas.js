@@ -7,7 +7,7 @@
  *
  * CUBES nested round the hole, each half the size of the one outside it, all with
  * n³ cells. Axes are the page's screen seen from Earth: x west, y north, z toward
- * us; parsecs. Inner cubes come every four years, outer ones (where little changes
+ * us; parsecs. Inner cubes come every eight years, outer ones (where little changes
  * in that time) every 24.
  *
  * INSIDE THE SMALLEST BALL the simulation removes the gas (rIn, about 200 AU).
@@ -32,9 +32,11 @@ export function readCubes(buf, n, count) { const m = n ** 3, d = new Uint8Array(
 export function around(list, t) { let k = 0; while (k < list.length - 2 && t >= list[k + 1]) k++; const a = list[k], b = list[Math.min(k + 1, list.length - 1)]; return { a, b, f: b > a ? Math.min(1, Math.max(0, (t - a) / (b - a))) : 0 }; }
 
 const spin = (p, k, a) => { const c = Math.cos(a), s = Math.sin(a), d = (k[0] * p[0] + k[1] * p[1] + k[2] * p[2]) * (1 - c); return [p[0] * c + (k[1] * p[2] - k[2] * p[1]) * s + k[0] * d, p[1] * c + (k[2] * p[0] - k[0] * p[2]) * s + k[1] * d, p[2] * c + (k[0] * p[1] - k[1] * p[0]) * s + k[2] * d]; }, step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-/** One quantity (natural log) at p from the cube of one date; picks the finest cube that holds p. */
-function look(ix, get, p, t, ab, key) {
-    const c = Math.max(Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2])), l = Math.min(ix.levels - 1, Math.max(0, Math.floor(Math.log2(ix.half * 0.985 / Math.max(c, 1e-9))))), h = ix.half / 2 ** l, n = ix.n, A = get(l, around(ix.inner.includes(l) ? ix.years : ix.outYears, t)[ab]); if (!A) return NaN; const [lo, hi] = ix.code[key], v = A[key];
+/** Where the inner cubes (other dates than the outer ones) hand over to the outer, as a share of the largest inner cube's half width. */
+export const JOIN = Object.freeze([0.62, 0.96]);
+/** One quantity (natural log) at p from the cube of one date; picks the finest cube that holds p, no finer than `top`. */
+function look(ix, get, p, t, ab, key, top) {
+    const c = Math.max(Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2])), l = Math.min(top, Math.max(0, Math.floor(Math.log2(ix.half * 0.985 / Math.max(c, 1e-9))))), h = ix.half / 2 ** l, n = ix.n, A = get(l, around(ix.inner.includes(l) ? ix.years : ix.outYears, t)[ab]); if (!A) return NaN; const [lo, hi] = ix.code[key], v = A[key];
     const q = p.map((a) => Math.min(n - 1.0001, Math.max(0, (a + h) / (2 * h) * n - 0.5))), i = q.map(Math.floor), f = q.map((a, k) => a - i[k]); let o = 0; for (let k = 0; k < 8; k++) { const a = k & 1, b = (k >> 1) & 1, d = k >> 2; o += (a ? f[0] : 1 - f[0]) * (b ? f[1] : 1 - f[1]) * (d ? f[2] : 1 - f[2]) * v[((i[2] + d) * n + i[1] + b) * n + i[0] + a]; } return (lo + (hi - lo) / 255 * o) * Math.LN10;
 }
 /**
@@ -45,9 +47,10 @@ function look(ix, get, p, t, ab, key) {
  */
 export function sampleGas(ix, get, p, t) {
     const r0 = Math.hypot(...p), rf = ix.rIn * 1.15, q = r0 < rf ? p.map((x) => x * rf / Math.max(r0, 1e-9)) : p, r = Math.max(r0, rf), c = Math.max(Math.abs(q[0]), Math.abs(q[1]), Math.abs(q[2])); if (c >= ix.half) return null;
-    const l = Math.min(ix.levels - 1, Math.max(0, Math.floor(Math.log2(ix.half * 0.985 / c)))), w = around(ix.inner.includes(l) ? ix.years : ix.outYears, t), om = ix.turn * Math.sqrt(ix.gm) * r ** -1.5 * (w.b - w.a) / 1000, a = spin(q, ix.axis, -om * w.f), b = spin(q, ix.axis, om * (1 - w.f)), trend = 1 - step(rf, 2 * rf, r0), m = meanGas(ix, 1.5 * ix.rIn), k = 1.5 * ix.rIn / Math.max(r0, 1e-9);
-    // the outer cubes hold other dates than the inner ones: a place carried across a join is read at the dates kept there
-    const v = (key) => { const x = look(ix, get, a, t, 'a', key), y = look(ix, get, b, t, 'b', key); return x * (1 - w.f) + y * w.f; }, ne = v('ne'), T = v('T'); if (!Number.isFinite(ne + T)) return null; return { ne: Math.exp(ne * (1 - trend) + Math.log(m.ne * k) * trend), T: Math.exp(T * (1 - trend) + Math.log(m.T * k) * trend) };
+    const no = ix.outer.length, l = Math.min(ix.levels - 1, Math.max(0, Math.floor(Math.log2(ix.half * 0.985 / c)))), out = l < no ? 1 : l === no ? step(...JOIN, c * 2 ** no / ix.half) : 0, trend = 1 - step(rf, 2 * rf, r0), m = meanGas(ix, 1.5 * ix.rIn), k = 1.5 * ix.rIn / Math.max(r0, 1e-9);
+    // the outer cubes hold other dates than the inner ones: read each set at its own dates, and go from one to the other smoothly
+    const set = (list, top) => { const w = around(list, t), om = ix.turn * Math.sqrt(ix.gm) * r ** -1.5 * (w.b - w.a) / 1000, a = spin(q, ix.axis, -om * w.f), b = spin(q, ix.axis, om * (1 - w.f)); return (key) => look(ix, get, a, t, 'a', key, top) * (1 - w.f) + look(ix, get, b, t, 'b', key, top) * w.f; };
+    const I = out < 1 && set(ix.years, ix.levels - 1), O = out > 0 && set(ix.outYears, no - 1), v = (key) => (I ? I(key) * (1 - out) : 0) + (O ? O(key) * out : 0), ne = v('ne'), T = v('T'); if (!Number.isFinite(ne + T)) return null; return { ne: Math.exp(ne * (1 - trend) + Math.log(m.ne * k) * trend), T: Math.exp(T * (1 - trend) + Math.log(m.T * k) * trend) };
 }
 /** X-ray light (red, green, blue; cosmos.js's units) gathered from `eye` along unit `dir` through the box. The slow, plain sum the shader is held to. */
 export function lookThrough(ix, get, eye, dir, t, fine = 0.25) {

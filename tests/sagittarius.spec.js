@@ -107,13 +107,13 @@ test('the wind gas on screen is the light the kernel adds up, from any side and 
         const C = await import('/js/sgra/camera.js'), W = await import('/js/sgra/wind-gas.js'), O = await import('/js/sgra/orbits.js'), g = window.__sgra, G = g.gas3, ix = G.index, year = O.yearOfMs(g.nowMs()); g.S.hold = true;
         const PCM = g.S.view.cosmos.half[1] / (g.S.span / 2), pts = []; for (let k = 0; k < 26; k++) { const b = ix.rIn * 2.2 * 60 ** (k / 25), a = k * 2.4; pts.push([b * Math.cos(a), b * Math.sin(a)]); }
         const out = {}, rel = (a, b) => { const q = a.map((v, i) => Math.abs(Math.log(Math.max(...v) / Math.max(...b[i])))).sort((x, y) => x - y); return [q[q.length >> 1], q[Math.floor(q.length * 0.9)]]; }, hue = (a, b) => Math.max(...a.map((v, i) => { const s = (u) => u.map((c) => c / (u[0] + u[1] + u[2])), p = s(v), q = s(b[i]); return Math.max(...p.map((c, j) => Math.abs(c - q[j]))); }));
-        for (const [name, q] of [['earth', C.HOME], ['side', C.unit(C.mul(C.about([1, 0, 0], 0.5), C.about([0, 1, 0], 1.4)))]]) {
+        for (const [name, q] of [['earth', C.HOME], ['side', C.unit(C.mul(C.about([1, 0, 0], 0.5), C.about([0, 1, 0], 1.4)))], ['a hair off Earth', C.about([0, 1, 0], 0.0004)], ['a little off Earth', C.about([0, 1, 0], 0.01)], ['three degrees off', C.about([0, 1, 0], 0.052)]]) { // the last three: the eye is still so far away that positions counted from it lose the gas (it blinked out until 2026-12-30)
             g.S.q = q; const v = g.view(g.nowMs()).cosmos, eye = v.u > 0 ? v.axes[2].map((c) => c / v.u) : null, ray = ([x, y], m = 1) => { const p = [0, 1, 2].map((k) => m * x * v.axes[0][k] + y * v.axes[1][k]), from = eye || p.map((c, k) => c + v.axes[2][k] * ix.half * 2), d = eye ? p.map((c, k) => c - eye[k]) : v.axes[2].map((c) => -c), n = Math.hypot(...d); return W.lookThrough(ix, G.get, from, d.map((c) => c / n), year, 0.4); };
             const got = g.stage.cosmos.probe({ ...v, pix: 1e-6 }, pts), want = pts.map((p) => ray(p)); out[name] = { u: v.u, miss: rel(got, want), hue: hue(got, want), mirror: rel(got, pts.map((p) => ray(p, -1))) };
         } void PCM; return out;
     });
     for (const [k, q] of Object.entries(r)) { console.log(`MEASURE wind gas, ${k}: middle miss ${(100 * q.miss[0]).toFixed(1)} %, nine in ten under ${(100 * q.miss[1]).toFixed(1)} %, colour ${q.hue.toFixed(3)}; control mirrored ${(100 * q.mirror[0]).toFixed(0)} %`); expect(q.miss[0]).toBeLessThan(0.02); expect(q.miss[1]).toBeLessThan(0.06); expect(q.hue).toBeLessThan(0.05); expect(q.mirror[0]).toBeGreaterThan(6 * q.miss[0]); }
-    expect(r.earth.u).toBe(0); expect(r.side.u).toBeGreaterThan(0); expect(errors).toEqual([]);
+    expect(r.earth.u).toBe(0); expect(r.side.u).toBeGreaterThan(0); expect(r['a hair off Earth'].u).toBeGreaterThan(0); expect(errors).toEqual([]);
 });
 
 test('each star shines where it is and in its own colour, with the hole among them', async ({ page }) => {

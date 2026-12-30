@@ -248,4 +248,6 @@ The owner: "so you cant see the s stars and the plasma clouds together at all?" 
 
 **First test that was wrong:** the edge of the dark patch was expected at 25 μas, the edge of the shadow. It is at 18 at that moment, because gas in front of the hole covers part of the shadow when it is seen almost face-on.
 
+**Two older bugs the brighter clouds brought to light, both in the picture and neither in the simulation.** (1) Turning away from Earth's direction made the gas blink out and come back box by box. The eye stands at 1/u, and just off Earth's direction u is almost 0, so the shader was adding a distance of light-years to a position of AU in 32-bit numbers. Positions are now counted from the plane through the hole; the browser gate looks from three viewpoints within 3° of Earth's (old code: 66 % off, now under 0.2 %). (2) A box showed round the hole on some dates. The inner cubes are kept every 8 years and the outer ones every 24, and where they met the density jumped by 6 % typically and up to 4.4 times. Each set is now read at its own dates and the two are blended across the join; the jump is gone.
+
 **Still apart:** the gas among the stars does not feed the plasma in the lens. The page says so.
