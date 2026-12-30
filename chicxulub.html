@@ -65,6 +65,7 @@ ul.chx-body li + li { margin-top:5px; }
 .chx-ctl input[type=range] { width:130px; accent-color:#3987e5; }
 .chx-ctl output { color:#f3f5ff; font-variant-numeric:tabular-nums; min-width:58px; }
 .chx-seg { display:inline-flex; border:1px solid rgba(255,255,255,.16); border-radius:8px; overflow:hidden; }
+.chx-seg[hidden], #chx-watch[data-era="years"] #chx-rise, #chx-watch[data-era="years"] #chx-height { display:none !important; }
 .chx-seg button { background:none; border:0; color:#aab3cb; font:inherit; font-size:.74rem; padding:6px 11px; cursor:pointer; min-height:32px; }
 .chx-seg button + button { border-left:1px solid rgba(255,255,255,.16); }
 .chx-seg button[aria-pressed=true] { background:#1c3a6b; color:#fff; }
@@ -129,23 +130,48 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 #chx-time { display:block; width:100%; margin:0; accent-color:#3987e5; height:24px; }
 #chx-clock-strip { padding:0 calc(var(--thumb) / 2); }
 #chx-clock-strip svg { display:block; width:100%; height:46px; overflow:visible; }
-#chx-clock-marks, #chx-stand-marks { position:relative; height:66px; margin:0 calc(var(--thumb) / 2); }
+.chx-marks { position:relative; height:66px; margin:0 calc(var(--thumb) / 2); }
 /* rows are placed with TOP and the tick hangs above the label (pointer-events:none): with rows made of
    padding, a lower row's box covered the label above it and took its clicks (measured: debris, blast) */
-#chx-clock-marks button, #chx-stand-marks button { position:absolute; top:12px; transform:translateX(-50%); background:none; border:0; color:#aab3cb; font:inherit; font-size:.66rem; line-height:1.2; padding:2px 3px 1px; cursor:pointer; white-space:nowrap; }
-#chx-clock-marks button::before, #chx-stand-marks button::before { content:''; position:absolute; left:50%; top:-12px; width:1px; height:13px; background:#8a93ad; pointer-events:none; }
-#chx-clock-marks button[data-row="1"], #chx-stand-marks button[data-row="1"] { top:28px; } #chx-clock-marks button[data-row="1"]::before, #chx-stand-marks button[data-row="1"]::before { top:-28px; height:29px; }
-#chx-clock-marks button[data-row="2"], #chx-stand-marks button[data-row="2"] { top:44px; } #chx-clock-marks button[data-row="2"]::before, #chx-stand-marks button[data-row="2"]::before { top:-44px; height:45px; }
-#chx-clock-marks button:hover, #chx-clock-marks button:focus-visible, #chx-stand-marks button:hover, #chx-stand-marks button:focus-visible { color:#f3f5ff; outline:none; text-decoration:underline; }
-#chx-clock-marks button[data-past="1"], #chx-stand-marks button[data-past="1"] { color:#f3f5ff; }
+.chx-marks button { position:absolute; top:12px; transform:translateX(-50%); background:none; border:0; color:#aab3cb; font:inherit; font-size:.66rem; line-height:1.2; padding:2px 3px 1px; cursor:pointer; white-space:nowrap; }
+.chx-marks button::before { content:''; position:absolute; left:50%; top:-12px; width:1px; height:13px; background:#8a93ad; pointer-events:none; }
+.chx-marks button[data-row="1"] { top:28px; } .chx-marks button[data-row="1"]::before { top:-28px; height:29px; }
+.chx-marks button[data-row="2"] { top:44px; } .chx-marks button[data-row="2"]::before { top:-44px; height:45px; }
+.chx-marks button:hover, .chx-marks button:focus-visible { color:#f3f5ff; outline:none; text-decoration:underline; }
+.chx-marks button[data-past="1"] { color:#f3f5ff; }
 #chx-follow[aria-pressed=false], .chx-toggle[aria-pressed=false] { background:none; color:#aab3cb; }
 /* stand there: the ground-level view borrows the stage, the slider and Play */
 .chx-go { background:#8a3414; border-color:rgba(255,170,120,.55); }
-#chx-watch:not([data-stand]) .chx-near, #chx-watch[data-stand] .chx-far { display:none !important; }
+#chx-watch:not([data-stand]) .chx-near, #chx-watch:not([data-today]) .chx-now, #chx-watch[data-stand] .chx-far, #chx-watch[data-today] .chx-far, #chx-watch[data-today] #chx-stand, #chx-watch[data-today] #chx-follow, #chx-watch[data-today] #chx-over, #chx-watch[data-stand] #chx-today { display:none !important; }
+/* the film: the picture alone, as wide as the page, with its words in it */
+#chx-watch:not([data-film]) .chx-show, #chx-watch[data-film] :is(.chx-far, .chx-near, .chx-now, #chx-stand, #chx-today, #chx-follow, #chx-side, #chx-stage-clock, #chx-stage-note, #chx-stage-phase) { display:none !important; }
+#chx-watch[data-film] #chx-pair-views { grid-template-columns:minmax(0, 1fr); }
+#chx-watch[data-film] #chx-stage { height:clamp(340px, calc(100vh - 258px), 1000px); }
+#chx-top #chx-film { margin:-4px 0 -3px auto; min-height:32px; align-self:center; white-space:nowrap; background:linear-gradient(180deg, #b4491f, #8a3414); border-color:rgba(255,190,140,.65); padding:3px 14px; } #chx-film b { font-weight:750; } #chx-film span { color:#ffdcc4; font-size:.72rem; margin-left:6px; } #chx-film[aria-pressed=true] { background:#1c3a6b; border-color:rgba(160,190,255,.35); }
+#chx-film-box { position:absolute; inset:0; pointer-events:none; color:#fff; }
+#chx-film-veil, #chx-film-dark { position:absolute; inset:0; width:100%; height:100%; opacity:0; } #chx-film-dark { background:#000; }
+#chx-film-head { position:absolute; left:16px; top:13px; text-shadow:0 0 6px #000, 0 1px 3px #000; } #chx-film-head b { display:block; font-size:1.02rem; font-weight:700; font-variant-numeric:tabular-nums; } #chx-film-head span { font-size:.76rem; color:#dfe5f5; }
+#chx-film-foot { position:absolute; left:0; right:0; bottom:0; padding:46px 20px 12px; text-align:center; background:linear-gradient(to top, rgba(2,4,10,.80), rgba(2,4,10,.40) 55%, rgba(2,4,10,0)); }
+#chx-film-line { color:#fff !important; margin:0 auto; max-width:46em; min-height:2.7em; display:flex; align-items:flex-end; justify-content:center; font-size:clamp(1rem, 1.55vw, 1.32rem); line-height:1.35; font-weight:550; text-wrap:balance; text-shadow:0 0 8px #000, 0 1px 3px #000; }
+#chx-film-line[data-on="1"] { animation:chx-line .45s ease-out; } @keyframes chx-line { from { opacity:0; } to { opacity:1; } }
+#chx-film-how { display:block; margin-top:7px; min-height:1.4em; font-size:.68rem; line-height:1.4; color:#b9c3dc; text-shadow:0 0 4px #000; }
+#chx-film-title { position:absolute; left:5.5%; top:24%; text-align:left; opacity:0; transition:opacity 1.1s; text-shadow:0 0 22px rgba(0,0,0,.9), 0 2px 8px #000; } #chx-film-title[data-on="1"] { opacity:1; }
+#chx-film-title b { display:block; font-size:clamp(1.9rem, 5vw, 4.6rem); font-weight:800; letter-spacing:.13em; margin-right:-.13em; text-transform:uppercase; line-height:1.1; } #chx-film-title span { display:block; margin-top:10px; font-size:clamp(.86rem, 1.5vw, 1.2rem); color:#e8edf9; letter-spacing:.04em; }
+#chx-film-photo { position:absolute; right:3.2%; top:9%; bottom:24%; width:auto; margin:0; opacity:0; transition:opacity .7s; display:flex; flex-direction:column; gap:6px; align-items:flex-end; } #chx-film-photo[data-on="1"] { opacity:1; }
+#chx-film-photo > div { position:relative; flex:1; min-height:0; } #chx-film-photo i { position:absolute; left:-30px; width:26px; border-top:3px solid #ffb070; transform:translateY(-1.5px); box-shadow:0 0 0 1.5px rgba(0,0,0,.75); } #chx-film-photo img { display:block; height:100%; max-width:34vw; object-fit:cover; border-radius:8px; border:1px solid rgba(255,255,255,.5); box-shadow:0 8px 30px rgba(0,0,0,.6); } #chx-film-photo figcaption { font-size:.7rem; color:#e8edf9; text-shadow:0 0 5px #000, 0 0 3px #000; }
+#chx-film-hint { position:absolute; left:50%; top:16px; transform:translateX(-50%); padding:4px 12px; border-radius:999px; background:rgba(4,7,15,.74); font-size:.76rem; opacity:0; transition:opacity .3s; white-space:nowrap; } #chx-film-hint[data-on="1"] { opacity:1; }
+.chx-film-card { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:18px; text-align:center; pointer-events:auto; background:radial-gradient(ellipse at center, rgba(4,7,15,.84), rgba(4,7,15,.46)); } .chx-film-card[hidden] { display:none; }
+.chx-film-card h3 { font-size:1.5rem; font-weight:780; } .chx-film-card p { max-width:560px; font-size:.88rem; line-height:1.55; color:#dfe5f5; } .chx-film-card div { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; } .chx-film-card button:disabled { opacity:.45; cursor:default; }
+.chx-film-card .chx-film-load { flex-direction:column; align-items:center; gap:5px; min-height:30px; } .chx-film-load i { display:block; width:230px; height:3px; border-radius:2px; background:rgba(255,255,255,.18); overflow:hidden; } .chx-film-load u { display:block; height:100%; width:0; background:#ffb070; } .chx-film-load[data-done="1"] { visibility:hidden; } .chx-film-load small { font-size:.72rem; color:#cfd6ea; }
+#chx-film-marks button[aria-current=true] { color:#ffc79c; }
+@media (max-width:640px) { #chx-film-title { left:0; right:0; top:11%; text-align:center; } #chx-film-how { font-size:.6rem; } #chx-film-foot { padding:40px 12px 9px; } #chx-film-photo { right:3%; top:16%; bottom:36%; } #chx-film-photo img { max-width:44vw; } .chx-film-card p { font-size:.8rem; line-height:1.45; } #chx-top #chx-film { margin:6px 0 0; } }
 #chx-watch[data-stand] #chx-stage { height:clamp(360px, calc(100vh - 332px), 900px); }      /* a second row of buttons; still one screen */
+#chx-watch[data-today] #chx-stage { height:clamp(340px, calc(100vh - 330px), 900px); }
+#chx-watch[data-today] #chx-stage-phase { padding-top:44px; background:linear-gradient(to top, rgba(4,7,15,.95) 55%, rgba(4,7,15,.72) 78%, rgba(4,7,15,0)); }   /* (the maps under it are pale) */
+.chx-marks button[data-end] { transform:translateX(calc(-100% + 6px)); } .chx-marks button[data-end]::before { left:calc(100% - 6px); }
 #chx-stage:focus-visible { outline:2px solid #7fb0ff; outline-offset:-2px; }
 .chx-basis { font-style:normal; font-size:.66rem; color:#e3b765; border:1px solid rgba(227,183,101,.45); border-radius:999px; padding:0 7px; white-space:nowrap; margin-left:4px; }
-#chx-clock-marks button[data-bare], #chx-stand-marks button[data-bare] { width:14px; height:16px; top:0; } #chx-clock-marks button[data-bare]::before, #chx-stand-marks button[data-bare]::before { top:0; }
+.chx-marks button[data-bare] { width:14px; height:16px; top:0; } .chx-marks button[data-bare]::before { top:0; }
 #chx-stand-card { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:10px; padding:18px; background:radial-gradient(ellipse at center, rgba(4,7,15,.80), rgba(4,7,15,.42)); }
 #chx-stand-card[hidden] { display:none; }
 #chx-stand-card h3 { font-size:1.35rem; color:#fff; font-weight:750; }
@@ -169,12 +195,26 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 .chx-kv dt.chx-kv-head { grid-column:1 / -1; margin-top:6px; padding-top:6px; border-top:1px solid rgba(255,255,255,.14); color:#f3f5ff; font-weight:700; }
 @media (max-width:640px) { #chx-height { top:calc(clamp(84px, 29vw, 220px) + 26px); bottom:150px; width:92px; } #chx-height-marks button { font-size:0; width:14px; height:14px; padding:0; } #chx-watch:not([data-up="1"]) #chx-height > div { opacity:.55; } }
 .chx-play.chx-go2 { border-color:#ffb070; color:#ffe2c8; }
+@media (min-width:1000px) and (max-width:1400px) { #chx-theatre > .chx-ctl { gap:8px; } }      /* all the buttons in one row on a small laptop */
+.chx-play.chx-go3 { background:#2d5a3a; border-color:rgba(170,230,180,.5); }
+/* the crater today: the core's photograph beside the picture, and the strip over the slider */
+#chx-today-strip { position:relative; padding:0 calc(var(--thumb) / 2); height:46px; margin-top:4px; }
+#chx-today-strip svg { display:block; width:100%; height:44px; } #chx-today-strip .head { stroke:#fff; stroke-width:1.5; vector-effect:non-scaling-stroke; }
+#chx-today-strip span { position:absolute; left:calc(var(--thumb) / 2 + 3px); font-size:.64rem; line-height:1.1; color:#cfd6ea; text-shadow:0 0 4px #0a0e1e, 0 0 4px #0a0e1e; pointer-events:none; }
+.chx-cutkey#chx-today-key i { width:22px; } .chx-cutkey#chx-today-key i.line { height:3px; border-radius:2px; vertical-align:middle; }
+@media (min-width:1000px) { .chx-narrow { display:none !important; } }
+#chx-core { flex:none; } #chx-core[hidden] { display:none !important; }
+#chx-core > div { display:grid; grid-template-columns:minmax(0, 1fr) 118px; gap:10px; height:250px; }
+#chx-core-frame { overflow:hidden; border-radius:10px; background:#10131c; border:1px solid rgba(255,255,255,.10); display:flex; align-items:center; justify-content:center; min-height:0; }
+#chx-core-img { width:100%; height:100%; object-fit:cover; display:block; } #chx-core-img[hidden] { display:none; }
+#chx-core-log { min-height:0; } #chx-core-log svg { height:100%; width:100%; } #chx-core-log text { font-size:7px; fill:#aab3cb; } #chx-core-log .g { stroke:rgba(255,255,255,.10); stroke-width:.6; } #chx-core-log circle { fill:#8fbaff; fill-opacity:.75; } #chx-core-bit { stroke:#ffb070; stroke-width:1.2; }
+#chx-core figcaption { margin-top:7px; font-size:.75rem; line-height:1.45; color:#cfd6ea; min-height:3.2em; } #chx-core figcaption b { color:#fff; }
 #chx-watch[data-stand] #chx-stage-note { color:#fff; text-shadow:0 0 5px #000, 0 1px 3px #000; }
 @media (max-width: 999px) {
   /* the picture comes first, then the slider, then the buttons */
   #chx-theatre { display:flex; flex-direction:column; }
   #chx-stage-wrap { order:-2; margin-top:0; }
-  #chx-watch #chx-stage, #chx-watch[data-stand] #chx-stage { height:clamp(340px, 60vh, 640px); }
+  #chx-watch #chx-stage, #chx-watch[data-stand] #chx-stage, #chx-watch[data-film] #chx-stage { height:clamp(340px, 60vh, 640px); }
   #chx-clock { order:-1; }
   #chx-theatre > .chx-ctl { margin-top:8px; }
   #chx-stand-place .km { display:none; }
@@ -229,6 +269,8 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
   #chx-pair-views, #chx-side { display:contents; }
   #chx-over { position:absolute; z-index:3; top:0; right:0; width:clamp(104px, 27vw, 210px); padding:8px 8px 0 0; }
   #chx-overview { height:auto; aspect-ratio:1; border-radius:9px; border-color:rgba(255,255,255,.22); }
+  #chx-core { position:absolute; z-index:3; top:0; right:0; width:clamp(112px, 31vw, 230px); padding:8px 8px 0 0; pointer-events:none; } #chx-core > div { display:block; height:clamp(120px, 34vw, 240px); } #chx-core-frame { height:100%; } #chx-core-log { display:none; }
+  #chx-core figcaption { font-size:.66rem; line-height:1.35; background:rgba(6,9,20,.72); border-radius:7px; padding:3px 7px; margin-top:4px; min-height:0; } #chx-core figcaption span, #chx-core[data-none="1"] { display:none !important; }
   #chx-over figcaption { display:none; }
   #chx-stage-note { max-width:calc(98% - clamp(120px, 29vw, 220px)) !important; left:12px !important; right:auto !important; top:36px !important; text-align:left !important; }
 }
@@ -267,11 +309,13 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
 
   <section class="chx-panel chx-span" id="chx-watch">
     <header id="chx-top"><h1>Chicxulub, backwards</h1>
-      <p>The asteroid that ended the Cretaceous, from twenty seconds before it struck to thirty years after. Drag to look around.</p></header>
+      <p>From the last twenty seconds to what is left today. Drag to look around.</p>
+      <button type="button" class="chx-play" id="chx-film" aria-pressed="false" title="Everything on this page in one go: the fall, the crater, the burning sky over North Dakota, the dark years, and the rock that lies there today"><b>Watch the film</b> <span>4½ minutes, with sound</span></button></header>
     <div id="chx-theatre">
     <div class="chx-ctl">
       <button type="button" class="chx-play" id="chx-play" aria-pressed="false">Play</button>
       <button type="button" class="chx-play chx-go" id="chx-stand" aria-pressed="false" title="Leave the air and stand on the ground at a real place, with sound: what you would see, feel and hear, and when">Stand there</button>
+      <button type="button" class="chx-play chx-go3" id="chx-today" aria-pressed="false" title="Watch 66 million years of limestone bury the crater, then look for it: from space, in the ground, in gravity, and down the hole drilled into it in 2016">The crater today</button>
       <button type="button" class="chx-play chx-near chx-go2" id="chx-rise" aria-pressed="false" title="Go straight up from where you stand until the whole planet is in view, with the clock held at this moment">Rise to orbit</button>
       <button type="button" class="chx-play chx-near" id="chx-stand-next" title="Jump to the next thing that happens here">Next moment</button>
       <button type="button" class="chx-play chx-near chx-toggle" id="chx-stand-sound" aria-pressed="false" title="Synthesised sound: how loud follows the numbers, when is calculated">Sound off</button>
@@ -279,7 +323,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <span class="chx-seg chx-far" id="chx-view" role="group" aria-label="Camera view">
         <button type="button" data-v="approach" aria-pressed="true">Approach</button>
         <button type="button" data-v="size" aria-pressed="false">How big</button>
-        <button type="button" data-v="sea" aria-pressed="false" title="From just above the sea, 420 km south of the impact, looking level at it">From the sea</button>
+        <button type="button" data-v="sea" aria-pressed="false" title="From 300 m above the sea, 330 km south of the impact, looking level at it. When the wave comes, the view rises over it">From the sea</button>
         <button type="button" data-v="crater" aria-pressed="false">Crater</button>
         <button type="button" data-v="region" aria-pressed="false">Region</button>
         <button type="button" data-v="planet" aria-pressed="false">Planet</button>
@@ -292,19 +336,41 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       </span>
       <button type="button" class="chx-play" id="chx-shake" aria-pressed="true" title="Draw the seismic waves crossing the ground, magnified so they can be seen">Show shaking</button>
       <button type="button" class="chx-play" id="chx-sea" aria-pressed="true" title="Draw the sea: over the site before impact, pushed back by it, and pouring back in over the drowned north-east rim">Show sea</button>
+      <button type="button" class="chx-play" id="chx-dust" aria-pressed="false" title="Leave out the dust and soot that hide the planet for about three years, and see the ground freeze under them. With the camera following, the story does this by itself for the first year">See through the dust</button>
       <button type="button" class="chx-play" id="chx-land" aria-pressed="true" title="Draw the land and sea of 66 million years ago (an elevation map by Scotese &amp; Wright 2018) on the planet view">Show continents</button>
       </div></details>
+      <button type="button" class="chx-play chx-show chx-toggle" id="chx-film-sound" aria-pressed="false" title="Synthesised sound and music. When things are heard is calculated; the music is invented">Sound off</button>
       <button type="button" class="chx-play chx-toggle" id="chx-full" aria-pressed="false" hidden>Full screen</button>
+      <button type="button" class="chx-play chx-show chx-toggle" id="chx-film-leave" aria-pressed="false">Leave the film</button>
     </div>
     <div class="chx-ctl chx-near" id="chx-stand-bar">
       <span class="chx-seg" id="chx-stand-place" role="group" aria-label="Where to stand"></span>
+      <span class="chx-seg" id="chx-stand-era" role="group" aria-label="Which span of time">
+        <button type="button" data-v="day" aria-pressed="true" title="From just before the impact to the next morning">The first day</button>
+        <button type="button" data-v="years" aria-pressed="false" title="The same place from the second day to the twelfth year: the dark, the cold and the way back">The years after</button>
+      </span>
       <span class="chx-seg" id="chx-stand-hour" role="group" aria-label="Time of day at the crater (not known)"></span>
       <span class="chx-seg" id="chx-stand-pace" role="group" aria-label="How fast time runs">
         <button type="button" data-v="story" aria-pressed="true" title="Long waits are squeezed; every event gets about the same time">Story pace</button>
         <button type="button" data-v="real" aria-pressed="false" title="One second is one second">Real time</button>
       </span>
     </div>
+    <div class="chx-ctl chx-now" id="chx-today-bar">
+      <span class="chx-seg" id="chx-today-tab" role="group" aria-label="What to follow">
+        <button type="button" data-v="land" aria-pressed="true" title="How the crater was buried, and where it is now">66 million years</button>
+        <button type="button" data-v="hole" aria-pressed="false" title="Down the hole drilled into the ring of peaks in 2016, with photographs of the rock">Down the drill hole</button>
+      </span>
+      <span class="chx-seg" id="chx-today-look" role="group" aria-label="How to look at it">
+        <button type="button" data-v="photo" aria-pressed="true">From space</button>
+        <button type="button" data-v="ground" aria-pressed="false" title="The ground alone, coloured by how deep its hollows are">The ground</button>
+        <button type="button" data-v="gravity" aria-pressed="false" title="How strongly the rock below pulls">Gravity</button>
+        <button type="button" data-v="under" aria-pressed="false" title="The limestone turned to glass">Look underneath</button>
+      </span>
+      <button type="button" class="chx-play chx-toggle" id="chx-today-cut" aria-pressed="false" hidden title="Step back and see the whole crater cut through">The whole cut</button>
+      <button type="button" class="chx-play" id="chx-today-next" title="Jump to the next thing on the slider">Next</button>
+    </div>
     <div class="chx-cutkey chx-far" id="chx-cutkey" hidden></div>
+    <div class="chx-cutkey chx-now" id="chx-today-key"></div>
     <div id="chx-pair-views">
     <div id="chx-stage-wrap">
       <canvas id="chx-stage" aria-label="3-D view of the Chicxulub impact"></canvas>
@@ -314,6 +380,20 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <div id="chx-stand-card" class="chx-near" hidden><h3></h3><p></p><div>
         <button type="button" class="chx-play chx-go" id="chx-stand-loud">Play with sound</button>
         <button type="button" class="chx-play" id="chx-stand-mute">Play in silence</button></div></div>
+      <div id="chx-film-box" class="chx-show">
+        <canvas id="chx-film-veil" aria-hidden="true"></canvas><div id="chx-film-dark"></div>
+        <div id="chx-film-head"><b id="chx-film-when"></b><span id="chx-film-where"></span></div>
+        <div id="chx-film-title" data-on="0"><b></b><span></span></div>
+        <figure id="chx-film-photo" data-on="0" data-key=""><div><img alt=""><i hidden></i></div><figcaption></figcaption></figure>
+        <div id="chx-film-foot"><p id="chx-film-line" aria-live="polite" data-on="0"></p><small id="chx-film-how"></small></div>
+        <div id="chx-film-hint" data-on="0">Paused. Look around; Play goes on with the film.</div>
+        <div id="chx-film-start" class="chx-film-card" hidden><h3>From space to stone</h3>
+          <p>The whole story in four and a half minutes: the last twenty seconds, the crater, a river bank in North Dakota, the dark years, and what lies there now. What happens, and when, is calculated here or taken from published simulations; the small line under the picture says which. Landscapes and music are invented.</p>
+          <div><button type="button" class="chx-play chx-go" id="chx-film-loud">Play with sound</button><button type="button" class="chx-play" id="chx-film-mute">Play in silence</button></div>
+          <div class="chx-film-load"><i><u id="chx-film-bar"></u></i><small id="chx-film-load" aria-live="polite"></small></div></div>
+        <div id="chx-film-end" class="chx-film-card" hidden><h3>Now look for yourself</h3>
+          <div><button type="button" class="chx-play chx-go" id="chx-film-stand">Stand at Tanis</button><button type="button" class="chx-play" id="chx-film-under">Look under Yucatán</button><button type="button" class="chx-play" id="chx-film-again">Watch again</button></div></div>
+      </div>
       <div id="chx-height" class="chx-near" role="group" aria-label="How high you are">
         <output id="chx-height-now" for="chx-height-range">on the ground</output>
         <div><div id="chx-height-marks"></div><input type="range" id="chx-height-range" min="0" max="1" step="0.001" value="0" aria-label="Height, from the ground to orbit" aria-orientation="vertical"></div></div>
@@ -322,15 +402,20 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <aside id="chx-side">
       <figure id="chx-over"><canvas id="chx-overview" tabindex="0" role="img" aria-label="The same moment seen from far away: the whole planet, with the impact marked"></canvas>
         <figcaption><b id="chx-over-title">The whole planet</b> <button type="button" id="chx-over-swap" class="chx-far" title="Show this in the large view">Enlarge</button><span id="chx-over-key"></span></figcaption></figure>
+      <figure id="chx-core" class="chx-now" hidden><div><a id="chx-core-frame" target="_blank" rel="noopener" title="Open the whole photograph"><img id="chx-core-img" alt="" hidden></a><div id="chx-core-log"></div></div>
+        <figcaption id="chx-core-text"></figcaption></figure>
       <dl class="chx-kv" id="chx-stage-kv"></dl>
     </aside>
     </div>
     <div id="chx-clock">
       <div id="chx-clock-strip" class="chx-far"></div>
       <div id="chx-stand-strip" class="chx-near"></div>
+      <div id="chx-today-strip" class="chx-now"></div>
       <input type="range" id="chx-time" min="0" max="1" step="0.0005" value="0" aria-label="Time relative to impact">
-      <div id="chx-clock-marks" class="chx-far"></div>
-      <div id="chx-stand-marks" class="chx-near"></div>
+      <div id="chx-clock-marks" class="chx-far chx-marks"></div>
+      <div id="chx-stand-marks" class="chx-near chx-marks"></div>
+      <div id="chx-today-marks" class="chx-now chx-marks"></div>
+      <div id="chx-film-marks" class="chx-show chx-marks"></div>
     </div>
     </div>
     <p class="chx-fine chx-far chx-truth"><b>Computed here:</b> the asteroid's size, speed and path, the shaking, the falling rock and its heat, the blast,
@@ -338,21 +423,61 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       which rock its walls show and how they slide
       (<a href="https://doi.org/10.1038/s41467-020-15269-x" target="_blank" rel="noopener">Collins et al. 2020</a>, CC BY 4.0).
       <b>Sketched:</b> the fireball, how far the sea is pushed back, the first five seconds, the finished crater's fine detail,
-      every texture finer than about a kilometre, and the asteroid's surface.</p>
+      every texture finer than about a kilometre. <b>Invented:</b> the asteroid's surface and the stars.</p>
+    <p class="chx-fine chx-now chx-truth"><b>Measured:</b> the ground, its grooves and gravity; the picture from space; the drill hole's rock, densities, dates and
+      photographs; how deep other wells found the crater. <b>Drawn:</b> the crater between the wells, after published seismic sections; how fast it filled where no
+      layer is dated; the green of past land; the boat and the drill. Rock photographs: IODP&ndash;ICDP Expedition 364
+      (<a href="https://doi.org/10.14379/iodp.proc.364.2017" target="_blank" rel="noopener">Gulick et al. 2017</a>, CC BY 4.0). Seen from space: NASA, Landsat and Blue Marble.</p>
     <div class="chx-legend chx-far" id="chx-rock-key" aria-label="Rock colours in the 3-D view">
       <span><i style="background:#b09f7c"></i>old sea floor</span><span><i style="background:#74685f"></i>the Earth's crust</span><span><i style="background:#b58c7f"></i>rock that ends as the ring of peaks</span><span><i style="background:linear-gradient(90deg,#2a201c 45%,#ff8a3a 55%)"></i>melted rock, with what is left of the asteroid on it</span></div>
+    <p class="chx-fine chx-show chx-truth"><b>The film</b> runs the page's own views one after another: nothing in it is made up for the film but the order, the cameras and the music.
+      <b>From published work:</b> how the crater opens and falls in (<a href="https://doi.org/10.1038/s41467-020-15269-x" target="_blank" rel="noopener">Collins et al. 2020</a>, CC BY 4.0), the light and cold of the years after
+      (<a href="https://doi.org/10.1594/PANGAEA.909529" target="_blank" rel="noopener">Tabor et al. 2019</a>, CC BY 4.0), the land of the time (Scotese &amp; Wright 2018, CC BY 4.0), the drill core
+      (<a href="https://doi.org/10.14379/iodp.proc.364.2017" target="_blank" rel="noopener">Gulick et al. 2017</a>, CC BY 4.0). <b>Calculated here:</b> the fall, the shaking, the falling rock, the blast, the wave.
+      <b>Invented:</b> the landscape at Tanis, the hour of the day, the stars, all sound and music.</p>
     <p class="chx-fine chx-near chx-truth"><b>Calculated:</b> what reaches you, and when. <b>This page's own calculation, not a published result:</b>
       the thrown-out rock that hides the Sun. <b>Invented:</b> the landscape, the land's look from the air, and every sound.</p>
     <div class="chx-folds">
     <details class="chx-more chx-far"><summary>The clock, and the rings on the planet</summary>
     <p class="chx-fine"><b>The clock</b> is linear for the approach and stretches after impact, so seconds, hours and decades each
-      get room; the strip above the slider shows sunlight (white) and global temperature (blue) on that same stretched axis. The rings
+      get room; the strip above the slider shows sunlight (white) and the temperature of the land (orange) and the sea (blue) on that same stretched axis. The rings
       on the planet are how far the falling debris, the air blast and the tsunami have reached (Step 3), and the three seismic fronts
       of Step 3½: P waves through the Earth, then S waves, then the slower surface waves, which squeeze together at the antipode about
       an hour and a half after impact and come back. The ripple crossing the ground in the crater view is the surface waves'
-      computed motion, magnified ×1000 so a few metres can be seen on a 900 km disc. The orange dot is where the Deccan Traps were. The darkness lasts as long as the published climate model found, and
-      the temperature is the simple model from Step 4: it gets the depth of the cold right by construction and its recovery is too slow,
-      so the clock stops at 30 years. The planet darkens with the sky but is never drawn black.</p>
+      computed motion, magnified ×1000 so a few metres can be seen on a 900 km disc. The orange dot is where the Deccan Traps were. Play runs faster through the weeks in which little changes, and slower through the years.</p>
+    </details>
+    <details class="chx-more chx-far"><summary>The years after: the dark, the frozen ground and the green</summary>
+    <p class="chx-fine" id="chx-years-fine"><b>The dark</b> closes over the planet with the debris front, within a day, and lifts slowly:
+      in the published climate run this page uses, a tenth of the light is back after three years, half after nearly six, and then the sky clears within months.
+      From space the planet is a tan ball most of that time. So the story
+      <b>leaves the dust out</b>, or the freezing would happen where nobody can see it; the ground is then drawn as if the Sun still reached
+      it, and the line at the top of the picture says so. The button under Layers does the same at any time.
+      <b>White is frozen ground:</b> land whose yearly mean temperature is below zero (Step 4), by latitude and height, from that run. It is not a depth of snow, which nothing here computes, and places that the run already has
+      below zero before the impact turn white only as they cool further. Inland and coast are not told apart, and the seasons are left
+      out. <b>Invented:</b> the colours, the ragged edge of the white, and how the green dies and comes back. What the fossils say is only
+      that more than half the plant species did not return in the best-studied places, and that ferns came first.
+      In the years the planet is seen from over the Atlantic, at noon there: day and night pass too fast to show.</p>
+    </details>
+    <details class="chx-more chx-now"><summary>The map: ground, gravity and the picture from space</summary>
+    <p class="chx-fine"><b>The ground</b> is the height measured by radar from the Space Shuttle in 2000, a point about every 150 m, smoothed over 800 m; treetops and houses are still in it. &ldquo;Hollow&rdquo;
+      is how far a place lies below the edge of a disc 8 km across laid on the ground around it. The hills in the south-west are full of hollows of their own. <b>Gravity</b> is from satellites over the sea
+      (Sandwell &amp; Smith, version 34.1); over land the same file carries a global model of measurements on the ground. The pull of the hills and the lack of it over the water have been taken out in the simplest
+      way, as flat slabs. We tried to find the centre of the gravity ring the way we did with the ground. It gave no clear answer, because the low is a horseshoe on a slope, so nothing here rests on it.
+      <b>The picture from space</b> is Landsat, 1998 to 2000, the middle one of three years at each point; its colours are evened out and the sea is painted by its depth.</p>
+    </details>
+    <details class="chx-more chx-now"><summary>Sixty-six million years in half a minute: what is dated</summary>
+    <p class="chx-fine">Fossils in the core date the first 111 m above the crater, from 66 to 48 million years ago. The 506 m above that were drilled through without bringing up samples, so there the page lets
+      the limestone grow at one steady pace, and everywhere in step with the drill site. The hatched part of the strip over the slider is that part. When land first rose, and when the coast took its place, are results of that simple rule and not
+      dates. The bottom is kept where it is today, because it hardly moved: sea-floor fossils put 600 to 700 m of water over the ring of peaks just after the impact
+      (<a href="https://doi.org/10.1038/s41586-018-0163-6" target="_blank" rel="noopener">Lowery et al. 2018</a>), and the same rock lies 637 m below the sea now. The rises and falls of the sea in between are left out, and so is the drift of the
+      whole plate.</p>
+    </details>
+    <details class="chx-more chx-now"><summary>The drill hole and its photographs</summary>
+    <p class="chx-fine">Hole M0077A was drilled in April and May 2016 from a lift boat, by the International Ocean Discovery Program and the International Continental Scientific Drilling Program. The depths of the
+      rock boundaries, the fossil dates and the photographs are from the expedition's own report; the densities (719 pieces of core) and the depth of each piece are from the PANGAEA archive
+      (<a href="https://doi.org/10.1594/PANGAEA.883480" target="_blank" rel="noopener">883480</a> and <a href="https://doi.org/10.1594/PANGAEA.862027" target="_blank" rel="noopener">862027</a>, CC BY 3.0). The photographs are turned
+      so that down is down, and made smaller; nothing else was done to them. The ruler beside each one is in centimetres. The slider gives thin layers more room than thick ones.
+      <b>The section behind the drill</b> is drawn after a published one (<a href="https://doi.org/10.1038/s43017-022-00283-y" target="_blank" rel="noopener">Morgan et al. 2022</a>, Fig. 2): where melt, granite and old sea-floor rock lie is from there, their edges and grain are ours.</p>
     </details>
     <details class="chx-more chx-far"><summary>The air, and what glows</summary>
     <p class="chx-fine" id="chx-air-fine"><b>The air and what glows.</b> The sky, the haze over the sea and the thin blue line of the
@@ -382,11 +507,28 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       crossed is coloured by the highest water, with the front as a bright edge. Its first ten minutes are a sketch between two published points.
       <span id="chx-air-rung"></span></p>
     </details>
+    <details class="chx-more chx-far"><summary>The opening: the asteroid and the stars</summary>
+    <p class="chx-fine" id="chx-open-fine"><b>The opening.</b> The asteroid's size, speed and path are the reconstruction's. While
+      <i>Camera follows</i> is on, the camera falls beside it from 274 km up and comes to rest as it hits; drag the picture and it is
+      yours. If your device asks for less motion, you get two still views instead. <b>What it looks like is invented:</b> no one knows its
+      shape or its craters. Its dark side is lit by the sunlit sea below (how much is assumed). <b>The stars are invented too.</b> No chart
+      of that sky can be drawn: since then the Sun has gone about a quarter of the way round the Galaxy, and every star has moved. They are
+      also drawn far brighter than a camera set for the bright Earth beside them would catch.</p>
+    </details>
+    <details class="chx-more chx-far"><summary>The tsunami close to the crater</summary>
+    <p class="chx-fine" id="chx-wave-fine"><b>The wave round the crater</b> is computed along twelve lines (Step 3⅔) and drawn at its true
+      height. Its first ten minutes are a sketch between two published points. By fifteen minutes the front has steepened into a slope of breaking water about a kilometre high and two to
+      four kilometres from foot to top. Between the lines the height is read at the same distance from each line's own front, so there is one
+      front and not two half ones. It runs at the speed theory gives for a breaking wave of that height, to within 8 %, which nothing here
+      assumed. <b>The white water:</b> a wave breaks where it stands tall for the depth under it (the limit is from memory), and only at its
+      front. The foam is then carried by the water, falls behind and thins out. How long it lasts, tens of minutes for a wave this
+      size, rests on how fast bubbles rise and how deep they are driven, and both are assumed. Its streaks and lace are drawn.
+      <b>From the sea</b> stands 300 m above the water, 330 km south, and floats: the wave reaches it about 17 minutes after the impact.</p>
+    </details>
     <details class="chx-more chx-far"><summary>The sea, and the sky above it</summary>
     <p class="chx-fine" id="chx-sea-fine"><b>The sea, and the sky above it.</b> The sea is drawn as a mirror at a glancing angle:
       it reflects the same sky model, the fireball, the orange glow overhead and the Sun; the fine ripple that breaks the reflection up is drawn,
-      not computed. Where the tsunami stands taller than about three-quarters of the water under it, it breaks, and the sea is drawn
-      white there: the slow surge over the shallow south-west shelf is broken water for well over a hundred kilometres. <b>The
+      not computed. <b>The
       sky darkens</b> within minutes, once the cloud of thrown-out dust has passed overhead: the dust model's own optical depth
       (thousands) leaves no direct sunlight at the places it has reached, so they are drawn dim and brown from then on, the same dust the
       veil shows from space. On the horizon a strip of daylight is left for a few minutes, where it has not reached yet. <b>The white cloud over the crater</b> is steam. When the sea pours back it runs as a thin sheet over melt at roughly
@@ -500,6 +642,18 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <b>The land between</b> a few hundred metres and about a hundred kilometres up is invented: the map has one height every 111 km, so the woods,
       clearings, rivers and coves you see there are made up, and fade out as the real map takes over. <b>Choices, not physics:</b> how fast you rise,
       the lens, the tilt of the view, and how the camera's exposure eases from the eye's on the ground to the one used for the planet.</p>
+    </details>
+    <details class="chx-more chx-near"><summary>The years after, from the ground: what is published and what is drawn</summary>
+    <p class="chx-fine"><b>From a published climate run:</b> how much light reaches the ground at noon, and the temperature averaged over the year at that latitude,
+      on land or by the sea. It is a run of the soot winter
+      (<a href="https://doi.org/10.1594/PANGAEA.909529" target="_blank" rel="noopener">Tabor et al. 2019</a>, CC BY 4.0): under one per cent of sunlight for 20 months, half of it back after
+      nearly six years, and land that freezes while most of the sea stays open. When the river
+      here freezes and thaws follows from that temperature. <b>Published:</b> 70 to 80 % less rain and snow for at least six years.
+      <b>Soot:</b> all of it spread evenly over the planet would be about 29 grams on each square metre; where it really fell is not known.</p>
+    <p class="chx-fine"><b>Drawn:</b> how deep and how patchy the snow lies, how the leaves brown and fall, the lamp, and the ferns. The fossils say
+      that in many places ferns came first, and that more than half of the plant species of the best-studied places did not come back; they do not say which year, or how thickly, at any one spot.
+      <b>Left out:</b> the seasons and the time of day. It is always noon here, with the Sun as high as in spring and autumn, and temperatures are means over a year. In the dark that
+      leaves little out: in the run the first July at Tanis's latitude averages &minus;4 &deg;C, where it used to be 25. Nor can the page say whether the river still ran with so little rain.</p>
     </details>
     <details class="chx-more chx-near"><summary>What is invented, and what is left out</summary>
     <p class="chx-fine"><b>What is invented:</b> the landscape. A river plain with trees of the redwood family and broad-leaved trees, a Gulf
@@ -812,10 +966,18 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
   <section class="chx-panel chx-span">
     <div class="chx-step">Step 4 · the sky</div>
     <h2>The dark years
-      <small>Soot from the fires alone was enough to stop sunlight reaching the ground. How cold it got depends on how much ocean gave up its heat.</small></h2>
+      <small>For more than a year and a half it was too dark for plants to grow, and half the light took nearly six years to come back. The land froze; the sea cooled less and later. Ten years on it was nearly as warm as before.</small></h2>
     <div class="chx-chart" id="chx-climate"></div>
     <div class="chx-legend" id="chx-climate-legend"></div>
+    <details class="chx-more"><summary>How far to trust it: the same numbers from elsewhere</summary>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-climate-check"><thead><tr><th>What</th><th>The run this page uses</th><th>Elsewhere</th></tr></thead><tbody></tbody></table></div>
+    </details>
     <details class="chx-more"><summary>What this rests on</summary>
+    <p class="chx-fine">The page uses one published climate simulation, from its own output: the soot run of
+      <a href="https://doi.org/10.1594/PANGAEA.909529" target="_blank" rel="noopener">Tabor et al. 2019</a> (CC BY 4.0), twenty years in monthly
+      steps on the geography of the time. The thin lines are the seven other runs gathered in one figure of
+      <a href="https://doi.org/10.1038/s43017-022-00283-y" target="_blank" rel="noopener">Morgan et al. 2022</a> (Tabor et al. 2020, Senel et al. 2021,
+      Brugger et al. 2021), one number a year.</p>
     <p class="chx-fine" id="chx-climate-note"></p>
     </details>
   </section>
@@ -829,6 +991,28 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <details class="chx-more"><summary>What this rests on</summary>
     <p class="chx-fine" id="chx-life-note"></p>
     </details>
+  </section>
+
+  <section class="chx-panel chx-span" id="chx-now">
+    <div class="chx-step">Step 4¾ · today</div>
+    <h2>What is left of it
+      <small>Nothing shows from the air. The crater lies under up to a kilometre of limestone, half of it under the sea. Wells find it from above, and the ground still bends round it.</small></h2>
+    <p class="chx-body"><button type="button" class="chx-play chx-go3" id="chx-now-open">See it in 3-D</button></p>
+    <div class="chx-chart" id="chx-now-chart"></div>
+    <div class="chx-legend"><span><i style="background:#d8c79a;opacity:.45"></i>limestone laid down since</span><span><i class="line" style="background:#f3f5ff"></i>the crater's rock, through the wells</span><span><i class="line" style="background:#d95926"></i>the crater this page works out</span><span><i style="background:#3987e5;opacity:.55"></i>depth of the sea over the ring just after the impact, from fossils</span></div>
+    <p class="chx-body" id="chx-now-miss"></p>
+    <h3 class="chx-h3">Is the ring in the ground the crater's?<small>The ground was asked without being told where the crater is.</small></h3>
+    <p class="chx-body" id="chx-now-ring"></p>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-now-rings"><thead><tr><th>Ring</th><th class="num">Radius</th><th>How it is known</th><th>Where the figure comes from</th><th>Checked?</th></tr></thead><tbody></tbody></table></div>
+    <div class="chx-folds">
+    <details class="chx-more"><summary>The wells, one by one</summary>
+      <div class="chx-tablewrap"><table class="chx-t" id="chx-now-wells"><thead><tr><th>Well</th><th class="num">From the middle</th><th class="num">Depth of the crater's rock</th><th>Where the figure comes from</th><th>Checked?</th></tr></thead><tbody></tbody></table></div>
+      <p class="chx-fine">The oil company's three wells were logged again by <a href="https://doi.org/10.3389/feart.2025.1550746" target="_blank" rel="noopener">Urrutia-Fucugauchi et al. 2025</a>. Older readings of the same logs put the crater's rock 40 to 170 m higher, which would make our miss larger. Yaxcopoil-1 and UNAM-5 are in <a href="https://www.scielo.org.mx/j/geoint/a/c7MHvY3ctCpDyGc8Tk5n3sF/?lang=es" target="_blank" rel="noopener">Urrutia-Fucugauchi et al. 2011</a>, which puts the three UNAM wells between 222 and 332 m. Where exactly the middle lies is uncertain by a few kilometres.</p></details>
+    <details class="chx-more"><summary>How the ring was looked for, and how sure it is</summary>
+      <p class="chx-fine" id="chx-now-how"></p></details>
+    <details class="chx-more"><summary>How long the hole stayed open</summary>
+      <p class="chx-fine" id="chx-now-fill"></p></details>
+    </div>
   </section>
 
   <section class="chx-panel chx-span" id="chx-test">
@@ -926,9 +1110,9 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <a href="deep-time-earth.html?age=66.04&amp;at=21.3333,-89.5" style="color:#8fbaff">See the planet at 66 million years ago →</a></p>
     </details>
     <details class="chx-more"><summary>Climate</summary>
-    <p class="chx-body">One box with one heat capacity. The length of the darkness is taken from the published
-      climate-model runs, not predicted; the box predicts only the temperature, and with a shallow ocean layer it over-cools about
-      fourfold. It is here to show what the published answer implies, not to replace it.</p>
+    <p class="chx-body">The dark, the cold and the way back are one published simulation (Step 4), used as it is, not a prediction of this
+      page. It assumes one amount of soot, 15,000 million tonnes, which other evidence puts lower. Until December 2026 the page had a box of
+      ocean of its own: it matched the depth of the cold, but was still 13 °C cold after ten years, where that run is within 2.</p>
     </details>
     <details class="chx-more"><summary>Still missing</summary>
     <ul class="chx-open" id="chx-open"></ul>

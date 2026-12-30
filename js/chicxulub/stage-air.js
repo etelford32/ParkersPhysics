@@ -60,6 +60,7 @@ import { EARTH_SKY, EARTH_SKY_GLSL } from '../earth-sky.js';
 import { LIGHT_GLSL } from './light.js';
 
 export const AIR_DISPLAY = Object.freeze({
+    stars: 0.55,          // how bright the (invented) stars are drawn: far more than a camera set for the sunlit Earth beside them would catch
     gain: 1.5,            // sky-model units → scene exposure: white ground under this 20° Sun is ~0.35 in the model's units, ~0.52 under the stage's lights
     sunDisc: 30,          // the Sun's disc (the real one is ~46 000× the zenith beam: white either way)
     fireKappa: 0.7,       // optical depth through the fireball's centre at full opacity (translucent on purpose)
@@ -148,10 +149,25 @@ precision highp float;
 varying vec2 vNdc;
 uniform mat4 uInvVP; uniform vec3 uCamWorld; uniform vec3 uCamKm; uniform vec3 uSun;
 ${LOCAL_UNIFORMS}
-uniform float uSunGain; uniform int uSteps;
+uniform float uSunGain; uniform int uSteps; uniform float uStarPx; uniform float uStarGain;
 ${EARTH_SKY_GLSL}
 ${LIGHT_GLSL}
 ${LOCAL_GLSL}
+// THE STARS ARE INVENTED: nobody can say which stood where 66 million years ago (the Sun has gone a quarter of the way round the Galaxy
+// since, and every star with it). A band of them stands for the Galaxy's own disc. One star to a cell of a grid the sky's sphere cuts through.
+vec4 chxStarHash(vec3 p) { vec4 q = fract(vec4(p.xyzx) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
+vec3 chxStars(vec3 d) {
+    vec3 sum = vec3(0.0); float band = exp(-pow(dot(d, vec3(0.42, 0.55, 0.72)) / 0.16, 2.0));
+    for (int i = 0; i < 2; i++) {
+        float N = i == 0 ? 34.0 : 90.0; vec3 q = d * N, c = floor(q); vec4 h = chxStarHash(c + float(i) * 91.0);
+        if (h.w > (i == 0 ? 0.16 : 0.10 + 0.30 * band)) continue;
+        vec3 at = normalize(c + 0.25 + 0.5 * h.xyz); float w = acos(clamp(dot(at, d), -1.0, 1.0)) / uStarPx, m = fract(h.w * 97.0);
+        float bright = i == 0 ? 0.10 + 0.9 * m * m * m * m : 0.05 + 0.14 * m * m, size = i == 0 ? 0.75 + 0.55 * m * m * m : 0.65;
+        vec3 tint = mix(vec3(1.0, 0.82, 0.66), vec3(0.76, 0.86, 1.0), fract(h.w * 431.0));
+        sum += tint * bright * exp(-w * w / (size * size));
+    }
+    return sum + vec3(0.0065, 0.0070, 0.0085) * band;
+}
 void main() {
     vec4 far = uInvVP * vec4(vNdc, 1.0, 1.0);
     vec3 d = normalize(far.xyz / far.w);
@@ -168,7 +184,10 @@ void main() {
     float t12 = rC < ES_R + 12.0 ? esRaySphereFar(uCamKm, d, ES_R + 12.0) : max(-dot(uCamKm, d), 0.0);
     vec3 pm = uCamKm + d * t12;
     vec3 fromFire = chxFireAir(uCamKm, d, rC < ES_R + 12.0 ? 0.0 : max(t12 - 150.0, 0.0), rC < ES_R + 12.0 ? t12 : t12 + 150.0) * chxScatters(uCamKm, uCamKm + d * max(t12 * 2.0, 60.0));
-    gl_FragColor = vec4((chxSkyAt(col, pm) + fromFire) * uAirGain * uWB, 0.0);
+    // … and the stars, where the sky is dark enough and no falling rock or dust hangs over the camera
+    vec3 stars = vec3(0.0);
+    if (uStarGain > 0.0 && esRaySphere(uCamKm, d, ES_R) < 0.0) { float open = mix(chxLoc(uCamKm).r, 1.0, smoothstep(60.0, 90.0, rC - ES_R)); if (open > 0.01) stars = chxStars(d) * uStarGain * open * exp(-60.0 * dot(col, CHX_Y)) * esSunTrans(uCamKm, d); }
+    gl_FragColor = vec4((chxSkyAt(col, pm) + fromFire + stars) * uAirGain * uWB, 0.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
 }`;
@@ -488,7 +507,7 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
     U.uHourSun.value = U.uAirSun.value;      // (one Sun)
     const inv = { value: new THREE.Matrix4() }, camW = { value: new THREE.Vector3() };
     const sky = fullscreen(SKY_FRAG, {
-        uInvVP: inv, uCamWorld: camW, uCamKm: U.uAirCam, uSun: U.uAirSun, uSunGain: { value: AIR_DISPLAY.sunDisc }, uSteps: { value: hi ? EARTH_SKY.skySteps : 12 },
+        uInvVP: inv, uCamWorld: camW, uCamKm: U.uAirCam, uSun: U.uAirSun, uSunGain: { value: AIR_DISPLAY.sunDisc }, uSteps: { value: hi ? EARTH_SKY.skySteps : 12 }, uStarPx: { value: 1e-3 }, uStarGain: { value: AIR_DISPLAY.stars },
         ...Object.fromEntries(['uLoc', 'uFireP', 'uFireR', 'uFireM', 'uFireC', 'uReColor', 'uGlowC', 'uMeltC', 'uAirDustTint', 'uAirGain', 'uWB', 'uIris', 'uHourOn', 'uHourTab', 'uHourSun', 'uRockOn', 'uRockTab', 'uDimK', 'uHourOpen'].map((k) => [k, U[k]])),
     }, { depthTest: true, order: -20 });
     const emit = fullscreen(EMIT_FRAG, {
@@ -594,8 +613,9 @@ export function createAir({ centre, sunDir, hot, hotRange, glowColour = [1, 0.3,
         setRain(r) { const u = emit.material.uniforms; u.uUmbR.value = r.radiusKm; u.uUmbZ.value = r.levelKm; u.uUmbH.value = r.thickKm; u.uUmbA.value = r.cloud; u.uRainA.value = r.rain; u.uRainR.value = r.rainRadiusKm ?? r.radiusKm; },
         setEnabled(on) { sky.visible = emit.visible = !!on; U.uAirOn.value = on ? 1 : 0; },
         /** Per frame, after the camera has moved. */
-        update(camera) {
-            camera.updateMatrixWorld();
+        /** @param {number} px how much sky one CSS pixel covers (radians): a star keeps its size on every screen */
+        update(camera, px = 1e-3) {
+            camera.updateMatrixWorld(); sky.material.uniforms.uStarPx.value = px;
             // (the turn of the camera only, not where it is: positions here are thousands of km long, and a direction taken as the difference of two
             // of them, in a shader's floats, is off by several pixels when the near plane is metres away)
             m4.copy(camera.matrixWorldInverse).setPosition(0, 0, 0).premultiply(camera.projectionMatrix).invert(); inv.value.copy(m4);

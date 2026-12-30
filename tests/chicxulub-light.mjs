@@ -57,8 +57,8 @@ section('3. the light on the ground has no camera in it');
     const g = LT.groundLight(tl, 300, { dust });
     ok(!/camera|cam\b/i.test(LT.groundLight.toString()), 'groundLight reads no camera');
     let e = 0, eg = 0, top = 0; const fr = SM.frontsAt(300).debris.km;
-    for (let i = 0; i < g.n; i += 5) e = Math.max(e, Math.abs(g.sun[i] - SM.skyAt(300).light * SA.underVeil(dust, 300, fr, LT.nodeKm(i)).light));
-    ok(e < 1e-6, 'the Sun left at each place is the dust overhead there (sea-air.js) and the planet\'s own darkening');
+    for (let i = 0; i < g.n; i += 5) e = Math.max(e, Math.abs(g.sun[i] - SA.underVeil(dust, 300, fr, LT.nodeKm(i)).light));
+    ok(e < 1e-6, 'the Sun left at each place is what gets through the dust overhead there (sea-air.js)');
     for (const t of [300, 900, 2400]) { const q = LT.groundLight(tl, t, { dust }); for (const r of [150, 400, 1000, 2500, 5000, 9000]) { const w = W.glowLux({ rKm: r, arcDeg: r / R / rad }, t) / W.LUX_PER_UNIT, m = LT.lightAtKm(q, r).glow; top = Math.max(top, w); eg = Math.max(eg, Math.abs(m - w)); } }
     ok(eg < 0.05 * top, `the glowing sky lights the ground as the view from the ground has it, within ${(100 * eg / top).toFixed(1)} % of its brightest, at 18 places and times`);
     ok(LT.GLOW_UNIT.up + LT.GLOW_UNIT.down < LT.GLOW_UNIT.whole && LT.SHELL_SHARE[0] === LT.LIGHT.upShare, 'what leaves for space and what reaches the ground are less than the whole');

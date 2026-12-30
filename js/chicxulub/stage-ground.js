@@ -26,6 +26,9 @@
  * falling beads, leaves, water, the streaks overhead — moves at its natural
  * speed in real time, however fast the clock is running.
  *
+ * THE YEARS AFTER (later.js): the same places from the second day to the twelfth year. The kernel says how light and how cold it is;
+ * `years()` turns that into snow, ice, bare trees, ferns and a lamp, all of them drawn, and undoes it for the first day.
+ *
  * RISING (ascent.js): `setRise` lifts the eye. The land curves away with the Earth here too (a horizon that stays at eye level
  * is the first thing one would notice), and through the hand-over the picture is laid over the planet's, drawn from the same eye.
  *
@@ -35,6 +38,7 @@
 
 import * as THREE from 'three';
 import * as W from './witness.js';
+import { SCENE } from './later.js';
 import { blackbodyRgb, GLOW, HALF_KM } from './glow.js';
 import { NOISE_GLSL } from './stage-air.js';
 import { EARTH_SKY_GLSL, sunTransmittance, skyIrradiance, EARTH_SKY } from '../earth-sky.js';
@@ -48,14 +52,18 @@ export const GROUND_DISPLAY = Object.freeze({
     shakeDeg: 0.9,                                       // the camera's tilt at the strongest shaking
     fovDeg: 62, fovPhoneDeg: 74,
     streaks: 8000,
+    lampEyeLux: 1.6,                                     // the years after: how bright the lamp keeps the eye (lux) …
+    dustTint: Object.freeze([0.30, 0.62]),               // … and how much green and blue the last dust takes out of the first light
 });
 /** Where to look as the story goes on: degrees right of the crater, degrees up. One turn of the head per event; any drag stops it. */
-const LOOK = Object.freeze({ before: [0, 9], impact: [0, 9], cloud: [0, 15], fire: [0, 7], sunout: 'sun', p: [0, 8], glow: [0, 11], s: [4, 6], r: [6, 0], sky: [-6, 30], surge: [16, -7], first: [6, -8], hail: [0, 1], blast: [54, 4], sea: [0, 5], dawn: [0, 12] });
+const LOOK = Object.freeze({ before: [0, 9], impact: [0, 9], cloud: [0, 15], fire: [0, 7], sunout: 'sun', p: [0, 8], glow: [0, 11], s: [4, 6], r: [6, 0], sky: [-6, 30], surge: [16, -7], first: [6, -8], hail: [0, 1], blast: [54, 4], sea: [0, 5], dawn: [0, 12],
+    lamp: [-14, -4], summer: [18, 4], coldest: [-10, 2], week: [22, 6], freeze: [-20, -9], year: [10, -2], glimmer: [0, 12], light: [-12, 4], sun: 'sunback', thaw: [-18, -8], six: [20, 3], green: [14, -3] });
 
 // ── the painted plants ──────────────────────────────────────────────────────
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const CELL_W = 256, CELL_H = 512, BROAD = 0.66;   // (a broad-leaved tree is shown this much of a square: as wide as 0.76 of its height)
-function paintPlants() {
+/** The eight plants on one sheet; `bare` paints the same eight dead: trunks with broken limbs, a palm without its crown, ferns fallen flat. */
+function paintPlants(bare = false) {
     const c = document.createElement('canvas'); c.width = CELL_W * 4; c.height = CELL_H * 2;
     const g = c.getContext('2d'); g.lineCap = 'round';
     const cell = (k, draw) => { g.save(); g.beginPath(); g.rect((k % 4) * CELL_W, Math.floor(k / 4) * CELL_H, CELL_W, CELL_H); g.clip(); g.translate((k % 4 + 0.5) * CELL_W, (Math.floor(k / 4) + 1) * CELL_H); draw(rng(66 + 17 * k)); g.restore(); };
@@ -65,6 +73,7 @@ function paintPlants() {
     // a tall swamp conifer (the redwood family stood along these rivers): straight trunk, layered feathery branches
     const conifer = (slim) => (r) => {
         const H = CELL_H * 0.965; g.strokeStyle = bark(r); g.lineWidth = 9; g.beginPath(); g.moveTo(0, 0); g.lineTo(2, -H * 0.97); g.stroke(); limb(0, 0, 0, -H * 0.4, 13, bark(r));
+        if (bare) { for (let i = 0; i < 74; i++) { const u = 0.16 + 0.80 * (i / 74), side = r() < 0.5 ? -1 : 1, L = (CELL_W * slim * (1 - u) ** 0.8 + 6) * (r() < 0.4 ? 0.18 + 0.2 * r() : 0.4 + 0.5 * r()), dy = L * (0.02 + 0.40 * r()); limb(0, -H * u, side * L, -H * u + dy, 3.4 - 1.9 * u, bark(r)); if (L > 40) limb(side * L * 0.55, -H * u + dy * 0.6, side * L * 0.8, -H * u + dy + 9 * (r() - 0.2), 1.5, bark(r)); } return; }
         for (let i = 0; i < 150; i++) {
             const u = 0.13 + 0.86 * (i / 150), y = -H * u, side = r() < 0.5 ? -1 : 1, L = CELL_W * slim * (1 - u) ** 0.72 * (0.45 + 0.65 * r()) + 5, dy = L * (0.10 + 0.22 * r());
             limb(0, y, side * L, y + dy, 1.6, bark(r));
@@ -80,6 +89,7 @@ function paintPlants() {
             const grow = (x, y, a, len, w, d) => { const x1 = x + Math.sin(a) * len, y1 = y - Math.cos(a) * len; if (draw) limb(x, y, x1, y1, w, bark(r)); else { r(); } wide = Math.max(wide, Math.abs(x1)); tall = Math.max(tall, -y1); if (d === 0 || len < 14) { tips.push([x1, y1]); return; } const n = d > 2 ? 3 : 2; for (let i = 0; i < n; i++) grow(x1, y1, a + (i - (n - 1) / 2) * spread * (0.7 + 0.6 * r()) + (r() - 0.5) * 0.25, len * (0.66 + 0.16 * r()), w * 0.62, d - 1); if (d > 1) tips.push([x1, y1]); };
             grow(0, 0, 0.03, CELL_H * 0.235, 15, 5);
             if (!draw) return { wide: wide + 27, tall: tall + 22 };
+            if (bare) return null;
             for (const [x, y] of tips) { const R = 13 + 12 * r(), lift = 0.28 * (-y / CELL_H) - 0.12; for (let k = 0; k < 30; k++) { const a = r() * 6.283, q = R * Math.sqrt(r()); g.fillStyle = green(r, lift + 0.16 * (-Math.sin(a) * q / R)); g.beginPath(); g.ellipse(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.75, 2.6 + 2 * r(), 1.7 + 1.3 * r(), r() * 3, 0, 6.283); g.fill(); } }
             return null;
         };
@@ -88,10 +98,11 @@ function paintPlants() {
     const clampX = (x) => Math.max(-CELL_W / 2 + 5, Math.min(CELL_W / 2 - 5, x));
     const palm = (r) => {
         const H = CELL_H * 0.72; g.strokeStyle = bark(r); g.lineWidth = 11; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(14, -H * 0.5, 5, -H); g.stroke();
+        if (bare) { for (let i = 0; i < 9; i++) { const s = r() < 0.5 ? -1 : 1, x1 = 5 + s * (14 + 26 * r()); limb(5, -H + 4, x1, -H + 60 + 70 * r(), 3.5, bark(r)); } return; }
         for (let i = 0; i < 26; i++) { const a = -1.75 + 3.5 * i / 25 + (r() - 0.5) * 0.2, L = 88 + 28 * r(), x1 = 5 + Math.sin(a) * L, y1 = -H - Math.cos(a) * L * 0.8 + 30 * Math.abs(Math.sin(a)); for (let k = 0; k < 24; k++) { const f = k / 24, x = 5 + (x1 - 5) * f, y = -H + (y1 + H) * f - 26 * Math.sin(Math.PI * f), l = 15 * Math.sin(Math.PI * (0.12 + 0.85 * f)); g.strokeStyle = green(r, 0.1); g.lineWidth = 1.8; g.beginPath(); g.moveTo(x, y); g.lineTo(clampX(x + (x1 > 5 ? 0.35 : -0.35) * l), y + l); g.stroke(); } }
     };
-    const fern = (r) => { for (let i = 0; i < 15; i++) { const a = -1.25 + 2.5 * i / 14 + (r() - 0.5) * 0.22, L = 170 + 120 * r(); for (let k = 0; k < 34; k++) { const f = k / 34, x = Math.sin(a) * L * f * 0.72, y = -L * (Math.cos(a) * f + 0.5 * f - 0.62 * f * f), l = 26 * Math.sin(Math.PI * (0.08 + 0.9 * (1 - f)) ) * (1 - 0.6 * f); g.strokeStyle = green(r, 0.15 * f); g.lineWidth = 3; g.beginPath(); g.moveTo(clampX(x - l * 0.8), y + l * 0.35); g.lineTo(x, y); g.lineTo(clampX(x + l * 0.8), y + l * 0.35); g.stroke(); } } };
-    const shrub = (r) => { for (let i = 0; i < 9; i++) limb(0, 0, (r() - 0.5) * 150, -60 - 110 * r(), 4, bark(r)); for (let k = 0; k < 620; k++) { const a = Math.PI * r(), q = 118 * Math.sqrt(r()); g.fillStyle = green(r, 0.12 * Math.sin(a) - 0.05); g.beginPath(); g.ellipse(Math.cos(a) * q, -40 - Math.sin(a) * q * 1.75, 5 + 4 * r(), 3 + 2 * r(), r() * 3, 0, 6.283); g.fill(); } };
+    const fern = (r) => { if (bare) { for (let i = 0; i < 13; i++) { const s = r() < 0.5 ? -1 : 1, x1 = s * (30 + 90 * r()), y1 = -10 - 46 * r(); limb(0, 0, x1, y1, 4, bark(r)); limb(x1 * 0.6, y1 * 0.9, x1 + s * 12, -4, 3, bark(r)); } return; } for (let i = 0; i < 15; i++) { const a = -1.25 + 2.5 * i / 14 + (r() - 0.5) * 0.22, L = 170 + 120 * r(); for (let k = 0; k < 34; k++) { const f = k / 34, x = Math.sin(a) * L * f * 0.72, y = -L * (Math.cos(a) * f + 0.5 * f - 0.62 * f * f), l = 26 * Math.sin(Math.PI * (0.08 + 0.9 * (1 - f)) ) * (1 - 0.6 * f); g.strokeStyle = green(r, 0.15 * f); g.lineWidth = 3; g.beginPath(); g.moveTo(clampX(x - l * 0.8), y + l * 0.35); g.lineTo(x, y); g.lineTo(clampX(x + l * 0.8), y + l * 0.35); g.stroke(); } } };
+    const shrub = (r) => { for (let i = 0; i < 9; i++) limb(0, 0, (r() - 0.5) * 150, -60 - 110 * r(), 4, bark(r)); if (bare) { for (let i = 0; i < 22; i++) { const x = (r() - 0.5) * 120, y = -50 - 90 * r(); limb(x, y, x + (r() - 0.5) * 46, y - 16 - 30 * r(), 2.2, bark(r)); } return; } for (let k = 0; k < 620; k++) { const a = Math.PI * r(), q = 118 * Math.sqrt(r()); g.fillStyle = green(r, 0.12 * Math.sin(a) - 0.05); g.beginPath(); g.ellipse(Math.cos(a) * q, -40 - Math.sin(a) * q * 1.75, 5 + 4 * r(), 3 + 2 * r(), r() * 3, 0, 6.283); g.fill(); } };
     [conifer(0.44), conifer(0.34), broad(0.44, 501), broad(0.52, 733), palm, conifer(0.26), fern, shrub].forEach((d, k) => cell(k, d));
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
@@ -209,7 +220,7 @@ void main() {
     vec4 k = cloudAt(vec2(vUv.x + 0.012 * n1 / max(cos(el), 0.25), vUv.y + 0.035 * n2));
     float solid = smoothstep(0.30, 0.62, k.r);
     vec3 rock = vec3(1.0, 0.95, 0.87) * k.g * k.g * uLitShow * mix(0.35, 1.0, solid) * (0.92 + 0.5 * (chxFbm(d * 21.0, 4) - 0.35));
-    vec3 col = (air * shade + T * rock) * uVeil;
+    vec3 col = (air * shade + T * rock) * uVeil * uVeilTint;
     gl_FragColor = vec4(col * uGain, max(k.r, 1.0 - uVeil));
 }`;
 
@@ -266,6 +277,10 @@ void main() {
 
 const LIGHT = /* glsl */`
 uniform vec3 uSunL; uniform vec3 uSunE; uniform vec3 uSkyE; uniform vec3 uGlowE; uniform vec3 uFireE; uniform vec3 uFloorE; uniform vec3 uFogCol; uniform float uFogPerM; uniform float uAirPerM; uniform float uCover;
+// the years after (later.js): a lamp beside the viewer (candela over the light unit, times the eye's gain), and what the land has come to: snow, ice, bare, ferns; soot, browning
+uniform vec3 uLamp; uniform vec4 uYears; uniform vec2 uSoot;
+vec3 gwLamp(vec3 world, vec3 n) { vec3 v = cameraPosition + vec3(0.45, -0.35, -0.5) - world; float d2 = dot(v, v) + 0.35; return uLamp * max(0.18, dot(n, v / sqrt(d2))) / d2; }
+vec3 gwSnow(float n1, float n3) { return mix(vec3(0.80, 0.83, 0.88), vec3(0.235, 0.225, 0.215), uSoot.x * (0.45 + 0.5 * n1)) * (0.88 + 0.24 * n3); }
 vec3 gwLit(vec3 n) { float up = 0.5 + 0.5 * n.y; return uSunE * max(dot(n, uSunL), 0.0) + (uSkyE + uGlowE) * up + uFireE * max(0.25, -n.z * 0.8 + 0.3) + uFloorE * (0.6 + 0.4 * up); }
 vec3 gwHaze(vec3 col, vec3 world) {
     vec3 v = world - cameraPosition; float dist = length(v); vec3 f = toFrame(v / max(dist, 0.01));
@@ -292,10 +307,14 @@ void main() {
     // fallen beads: glassy grey-olive grit, patchy until it covers
     float cov = clamp(uCover * (0.5 + 1.1 * n2) + (uCover > 0.98 ? 1.0 : 0.0), 0.0, 1.0);
     alb = mix(alb, vec3(0.20, 0.195, 0.165) * (0.75 + 0.5 * n3), cov * 0.92);
+    // the green dies back to brown, and years later comes again in patches (drawn)
+    if (uSoot.y > 0.0) { float g0 = dot(alb, vec3(0.33)); alb = mix(alb, vec3(1.28, 0.98, 0.68) * g0, uSoot.y * (1.0 - 0.85 * uYears.w * smoothstep(0.30, 0.62, 0.6 * n0 + 0.4 * n1))); }
+    // snow: thin and dry, so it lies in patches first; grey with the soot that fell with it
+    if (uYears.x > 0.0) { float q = 0.42 * n0 + 0.33 * n1 + 0.25 * n2, lies = smoothstep(0.35, 0.8, n.y), th = 1.02 - 1.0 * uYears.x; alb = mix(alb, gwSnow(n1, n3), smoothstep(th - 0.10, th + 0.10, q + 0.10 * lies) * (0.35 + 0.65 * lies)); n = normalize(mix(n, vN, 0.6 * uYears.x)); }
     // dark and shining just above the water
-    float wet = 1.0 - smoothstep(0.05, 0.9, vW.y - uWetY);
+    float wet = (1.0 - smoothstep(0.05, 0.9, vW.y - uWetY)) * (1.0 - uYears.x);
     alb *= 1.0 - 0.5 * wet;
-    vec3 col = alb * gwLit(n);
+    vec3 col = alb * (gwLit(n) + gwLamp(vW, n));
     vec3 v = normalize(vW - cameraPosition); vec3 r = reflect(v, normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.7)));
     float fr = pow(1.0 - max(dot(-v, vec3(0.0, 1.0, 0.0)), 0.0), 5.0);
     vec3 rf = normalize(vec3(toFrame(r).xy, max(r.y, 0.03)));
@@ -337,7 +356,15 @@ void main() {
     vec3 sky = gwSky(rf).rgb + uNightSky + gwGlow(rf, 0.0);
     if (uFbA > 0.002) { float bb = dot(uFbC, rf); float pd = sqrt(max(dot(uFbC, uFbC) - bb * bb, 0.0)) / uFbR; if (bb > 0.0) sky += uFbCol * uFbA * (1.0 - smoothstep(0.8, 1.15, pd)); }
     float glint = pow(max(dot(r, uSunL), 0.0), 700.0);
-    vec3 col = mix(body, sky, fr * (1.0 - 0.7 * foam)) + uSunE * glint * 9.0;
+    vec3 col = mix(body, sky, fr * (1.0 - 0.7 * foam)) + uSunE * glint * 9.0 + uWaterAlb * gwLamp(vW, vec3(0.0, 1.0, 0.0));
+    if (uYears.y > 0.0) {
+        // ice: from the banks inward, then all of it; snow blown over it, dark where it is swept bare, a few cracks
+        vec3 w = vW * vec3(0.09, 1.0, 0.16); float i1 = chxNoise(w + 3.0); float i2 = chxNoise(vW * vec3(0.9, 1.0, 1.3)); float i3 = chxNoise(vW * vec3(6.0, 1.0, 8.0));
+        float ice = smoothstep(1.0 - 1.15 * uYears.y, 1.25 - 1.15 * uYears.y, 0.6 * i1 + 0.4 * i2 + 0.12);
+        float crack = 1.0 - smoothstep(0.0, 0.035, abs(chxNoise(vW * vec3(0.33, 1.0, 0.5) + 11.0) - 0.5));
+        vec3 up = vec3(0.0, 1.0, 0.0); vec3 face = mix(vec3(0.075, 0.095, 0.105), gwSnow(i2, i3), smoothstep(0.34, 0.60, 0.55 * i1 + 0.45 * i2)) * (1.0 - 0.45 * crack);
+        col = mix(col, face * (gwLit(up) + gwLamp(vW, up)) + 0.35 * fr * sky, ice);
+    }
     gl_FragColor = vec4(gwRoll(gwHaze(col, vW)), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -345,38 +372,53 @@ void main() {
 
 const PLANT_VERT = /* glsl */`
 attribute vec3 iPos; attribute vec3 iSize; attribute vec2 iRand;
-varying vec2 vUv2; varying vec3 vW; varying float vV; varying float vU; varying vec3 vR; varying vec3 vTo; varying float vSh;
-uniform float uWind; uniform float uGust; uniform float uShakeA; uniform float uDown; uniform float uTimeW;
+varying vec2 vUv2; varying vec3 vW; varying float vV; varying float vU; varying vec3 vR; varying vec3 vTo; varying float vSh; varying float vKind;
+uniform float uWind; uniform float uGust; uniform float uShakeA; uniform float uDown; uniform float uTimeW; uniform vec4 uYears;
 void main() {
+    // plants that come up in the years after (iRand.x over 1): each in its own time, from nothing
+    float young = step(1.0, iRand.x); vec2 size = iSize.xy * mix(1.0, smoothstep(0.0, 1.0, uYears.w * 1.7 - 0.7 * iRand.y), young);
     vec3 to = normalize(vec3(-iPos.x, 0.0, -iPos.z)); vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), to));
-    float v = position.y; float big = smoothstep(2.0, 9.0, iSize.y);
+    float v = position.y; float big = smoothstep(2.0, 9.0, size.y);
     // sway: a light breeze, the shaking, the blast leaning everything away from the crater (+z)
     float ph = iRand.x * 40.0 + iPos.x * 0.05;
     float sw = (0.006 + 0.02 * uGust) * sin(uTimeW * (1.1 + iRand.x) + ph) + uShakeA * 0.035 * sin(uTimeW * (5.0 + 3.0 * iRand.y) + ph * 3.0);
     float lean = uWind * (0.55 + 0.35 * iRand.y) + 0.10 * uWind * sin(uTimeW * (6.0 + 5.0 * iRand.x) + ph);
     float fall = big * smoothstep(iRand.x, iRand.x + 0.04, uDown * 1.04) * step(0.001, uDown);
     float ang = mix(lean * 0.9, 1.45, fall);
-    vec3 off = right * position.x * iSize.x + right * (sw * v * v * iSize.y);
-    float h = v * iSize.y;
+    vec3 off = right * position.x * size.x + right * (sw * v * v * size.y);
+    float h = v * size.y;
     float bend = mix(v, 1.0, fall);
     vec3 p = iPos + off + vec3(0.0, cos(ang * bend) * h - dot(iPos.xz, iPos.xz) / 12742000.0, sin(ang * bend) * h);
+    vKind = iSize.z + 8.0 * young;
     vUv2 = vec2((iSize.z - 4.0 * floor(iSize.z / 4.0) + clamp(position.x + 0.5, 0.004, 0.996)) / 4.0, 1.0 - (floor(iSize.z / 4.0) + 1.0 - clamp(v, 0.002, 0.996)) / 2.0);
     vW = p; vV = v; vU = position.x * 2.0; vR = right; vTo = to; vSh = 0.78 + 0.44 * iRand.y;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 const PLANT_FRAG = /* glsl */`
 precision highp float;
-varying vec2 vUv2; varying vec3 vW; varying float vV; varying float vU; varying vec3 vR; varying vec3 vTo; varying float vSh; uniform sampler2D uPlants;
+varying vec2 vUv2; varying vec3 vW; varying float vV; varying float vU; varying vec3 vR; varying vec3 vTo; varying float vSh; varying float vKind; uniform sampler2D uPlants; uniform sampler2D uDead;
 ${NOISE_GLSL}
 ${COMMON}
 ${LIGHT}
 void main() {
-    vec4 t = texture2D(uPlants, vUv2);
-    if (t.a < 0.4) discard;
+    vec4 t = texture2D(uPlants, vUv2); float cut = 0.4; float gone = 0.0;
+    if (uYears.z > 0.0 && vKind < 7.5) {
+        // the leaves thin out and fall, each plant in its own time, and leave the wood standing; the low plants are hidden again when the ferns are back
+        float own = (vSh - 0.78) / 0.44; gone = smoothstep(0.0, 1.0, uYears.z * 1.7 - 0.7 * own);
+        t = mix(t, texture2D(uDead, vUv2), gone); cut = 0.4 + 0.5 * (chxNoise(vec3(vUv2 * vec2(150.0, 120.0), own * 9.0)) - 0.5) * 4.0 * gone * (1.0 - gone);
+    }
+    if (t.a < max(0.08, cut)) discard;
     vec3 n = normalize(vR * vU * 0.9 + vTo * 0.55 + vec3(0.0, 0.25 + 0.5 * vV, 0.0));
-    vec3 alb = t.rgb / max(t.a, 0.4) * vSh * (0.6 + 0.5 * vV);
+    vec3 leafy = t.rgb / max(t.a, 0.4);
+    if (uSoot.y > 0.0 && vKind < 7.5) {
+        float leaf = smoothstep(0.0, 0.035, leafy.g - leafy.r);      // leaves turn brown before they fall; dead wood weathers grey
+        leafy = mix(leafy, vec3(0.115, 0.075, 0.042) * (0.7 + 5.0 * leafy.g), leaf * uSoot.y);
+        leafy = mix(leafy, vec3(0.135, 0.125, 0.118) * (0.55 + 6.0 * leafy.g), (1.0 - leaf) * 0.75 * gone);
+    }
+    vec3 alb = leafy * vSh * (0.6 + 0.5 * vV);
+    if (uYears.x > 0.0) alb = mix(alb, gwSnow(vSh, vV), uYears.x * 0.55 * smoothstep(0.55, 0.9, chxNoise(vW * vec3(5.0, 9.0, 5.0))));
     alb = mix(alb, vec3(0.20, 0.195, 0.165), 0.45 * uCover);
-    vec3 col = alb * (gwLit(n) + 0.35 * uSunE * max(dot(-n, uSunL), 0.0));
+    vec3 col = alb * (gwLit(n) + 0.35 * uSunE * max(dot(-n, uSunL), 0.0) + gwLamp(vW, n));
     gl_FragColor = vec4(gwRoll(gwHaze(col, vW)), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -395,8 +437,8 @@ void main() {
 }`;
 const RAIN_FRAG = /* glsl */`
 precision highp float;
-varying float vA; varying vec3 vW; uniform vec3 uCol;
-void main() { if (vA < 0.01) discard; gl_FragColor = vec4(uCol, vA * 0.75);
+varying float vA; varying vec3 vW; uniform vec3 uCol; uniform vec3 uLamp;
+void main() { if (vA < 0.01) discard; vec3 v = vW - cameraPosition - vec3(0.45, -0.35, -0.5); gl_FragColor = vec4(uCol + 0.30 * uLamp / (dot(v, v) + 0.35), vA * 0.75);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
 }`;
@@ -430,7 +472,8 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
         uSunL: V(0, 1, 0), uSunE: V(), uSkyE: V(), uGlowE: V(), uFireE: V(), uFloorE: V(...GROUND_DISPLAY.nightGround), uFogCol: V(), uFogPerM: N(), uAirPerM: N(1 / 60000), uCover: N(),
         uInvVP: { value: new THREE.Matrix4() }, uSunF: V(0, 0, 1), uSunCol: V(1, 1, 1), uSunShow: N(), uStars: N(),
         uLevel: N(-11), uSea: N(), uBore: { value: new THREE.Vector4(-1e6, 1, 0, 88) }, uDrift: { value: new THREE.Vector2() }, uRough: N(0.5), uWaterAlb: V(0.05, 0.065, 0.05), uFoam: N(), uWetY: N(-11),
-        uWind: N(), uGust: N(0.3), uShakeA: N(), uDown: N(), uPlants: { value: null },
+        uWind: N(), uGust: N(0.3), uShakeA: N(), uDown: N(), uPlants: { value: null }, uDead: { value: null },
+        uLamp: V(), uYears: { value: new THREE.Vector4(0, 0, 0, 0) }, uSoot: { value: new THREE.Vector2(0, 0) },
         uBox: V(16, 11, 16), uTravel: V(), uVel: V(0, -7, 0), uShow: N(), uLen: N(1 / 40), uCol: V(),
     };
     const glowCold = col(GLOW.spheruleK - 180), glowHot = col(GLOW.spheruleK + 220);
@@ -451,7 +494,7 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
     /** Build one landscape: ground, water, plants. Made on first use and kept. */
     function land(kind) {
         if (lands.has(kind)) return lands.get(kind);
-        const L = SCENES[kind], grp = new THREE.Group(); if (!U.uPlants.value) U.uPlants.value = paintPlants();
+        const L = SCENES[kind], grp = new THREE.Group(); if (!U.uPlants.value) { U.uPlants.value = paintPlants(); U.uDead.value = paintPlants(true); }
         // the ground: rings of growing width round the viewer
         const inner = low ? 96 : 150, rings = inner + 22, seg = low ? 128 : 220, pos = [], tint = [], ix = [], rOf = (i) => (i === 0 ? 0 : i <= inner ? 0.5 * (Math.exp(i / inner * Math.log(18001)) - 1) + 0.12 * i : (9000 + 0.12 * inner) * 6.1 ** ((i - inner) / 22));
         for (let i = 0; i <= rings; i++) for (let k = 0; k <= seg; k++) { const r = rOf(i), a = k / seg * 2 * Math.PI, x = Math.sin(a) * r, z = -Math.cos(a) * r, y = L.height(x, z); pos.push(x, y, z); tint.push(...L.tint(x, z, y)); }
@@ -470,6 +513,13 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
         const pick = (A, m) => { const o = new Float32Array(A.length); order.forEach((s, i) => { for (let k = 0; k < m; k++) o[m * i + k] = A[m * s + k]; }); return o; };
         const ig = new THREE.InstancedBufferGeometry(); ig.index = quad.index; ig.setAttribute('position', quad.attributes.position); ig.setAttribute('iPos', new THREE.InstancedBufferAttribute(pick(P, 3), 3)); ig.setAttribute('iSize', new THREE.InstancedBufferAttribute(pick(Z, 3), 3)); ig.setAttribute('iRand', new THREE.InstancedBufferAttribute(pick(R, 2), 2)); ig.instanceCount = order.length;
         const pm = new THREE.Mesh(ig, plantMat); pm.frustumCulled = false; grp.add(pm);
+        // the ferns of the years after, thick on open ground (drawn; later.js says when): made with the land, shown only then
+        const meadow = (() => {
+            const n = low ? 420 : 1100, q = rng(4099), P3 = [], Z3 = [], R3 = [];
+            for (let g4 = 0; P3.length < 3 * n && g4 < 12 * n; g4++) { const a = q() * 2 * Math.PI, d = 2.6 + 150 * q() ** 1.6, x = Math.sin(a) * d, z = -Math.cos(a) * d, y = L.height(x, z); if (y < L.waterY + 1.6 || (L.sea && z < 12) || wob(1.7 * x + 40, 1.7 * z) < -0.22 + 0.3 * q()) continue; const h = 0.45 + 0.75 * q() * q(); P3.push(x, y - 0.04 * h, z); Z3.push(h * 1.5, h * 1.6, q() < 0.86 ? 6 : 7); R3.push(1 + 0.98 * q(), q()); }
+            const g5 = new THREE.InstancedBufferGeometry(); g5.index = quad.index; g5.setAttribute('position', quad.attributes.position); g5.setAttribute('iPos', new THREE.InstancedBufferAttribute(new Float32Array(P3), 3)); g5.setAttribute('iSize', new THREE.InstancedBufferAttribute(new Float32Array(Z3), 3)); g5.setAttribute('iRand', new THREE.InstancedBufferAttribute(new Float32Array(R3), 2)); g5.instanceCount = P3.length / 3;
+            const w = new THREE.Mesh(g5, plantMat); w.frustumCulled = false; w.visible = false; grp.add(w); return w;
+        })();
         // the wood as it looks from above it: thousands more trees, drawn only once the eye is over them (from the ground they stand behind the others)
         const grove = kind === 'plateau' ? null : (() => {
             const n = low ? 1800 : 7000, q = rng(911), P2 = new Float32Array(3 * n), Z2 = new Float32Array(3 * n), R2 = new Float32Array(2 * n); let m = 0;
@@ -482,7 +532,7 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
             const g3 = new THREE.InstancedBufferGeometry(); g3.index = quad.index; g3.setAttribute('position', quad.attributes.position); g3.setAttribute('iPos', new THREE.InstancedBufferAttribute(P2, 3)); g3.setAttribute('iSize', new THREE.InstancedBufferAttribute(Z2, 3)); g3.setAttribute('iRand', new THREE.InstancedBufferAttribute(R2, 2)); g3.instanceCount = m;
             const w = new THREE.Mesh(g3, plantMat); w.frustumCulled = false; w.visible = false; grp.add(w); return w;
         })();
-        const out = { L, grp, grove, eyeY: L.height(...L.eye) + 1.7, plants: order.length }; lands.set(kind, out); return out;
+        const out = { L, grp, grove, meadow, eyeY: L.height(...L.eye) + 1.7, plants: order.length }; lands.set(kind, out); return out;
     }
     // ── falling beads and flying litter: streaks in a box that wraps round the viewer ──
     const rain = (() => { const n = low ? 3200 : GROUND_DISPLAY.streaks, r = rng(9), sd = new Float32Array(6 * n), e = new Float32Array(2 * n), p = new Float32Array(6 * n); for (let i = 0; i < n; i++) { const a = r(), b = r(), c = r(); sd.set([a, b, c, a, b, c], 6 * i); e[2 * i + 1] = 1; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('iSeed', new THREE.BufferAttribute(sd, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(e, 1)); const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: U, vertexShader: RAIN_VERT, fragmentShader: RAIN_FRAG, transparent: true, depthWrite: false })); m.frustumCulled = false; m.renderOrder = 5; scene.add(m); return m; })();
@@ -492,7 +542,7 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
     // no frame waits for it; the light, the glow and the rest follow when it is whole. Paused, it is made at once.
     const job = { on: false, t: 0, row: 0, L: null, v: { opacity: new Float32Array(NA * NE), lit: new Float32Array(NA * NE) } };
     function advance(dt) {
-        const pl = S.wit.place;
+        const pl = S.wit.place; if (S.wit.era === 'years') { compute(); return; }      // (nothing of the rock is left overhead: there is no slow part)
         if (!job.on) { const s = W.sunAt(pl, S.wit.hour, S.t); job.on = true; job.t = S.t; job.row = 0; job.L = W.dirOf(pl, s.azDeg, s.altDeg); }
         S.wit.cloud.at(job.t); const to = Math.min(NE, job.row + Math.max(6, Math.ceil(dt / 0.11 * NE)));
         if (job.t > 0) W.cloudView(S.wit.cloud, pl, job.L, { out: job.v, from: job.row, to }); job.row = to;
@@ -501,7 +551,7 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
     function compute(t = S.t, made = null) {
         const wit = S.wit, pl = wit.place, a = wit.at(t, made), sun = a.sun, L = W.dirOf(pl, sun.azDeg, sun.altDeg), cloud = wit.cloud.at(t);
         S.now = a; S.L = L;
-        const rock = t > 0 && S.cloud;
+        const rock = t > 0 && S.cloud && wit.era !== 'years';
         if (rock && a.view) { view.opacity.set(a.view.opacity); view.lit.set(a.view.lit); } else { view.opacity.fill(0); view.lit.fill(0); }
         for (let i = 0; i < NA * NE; i++) { cloudPx[4 * i] = Math.round(255 * view.opacity[i]); cloudPx[4 * i + 1] = Math.round(255 * Math.sqrt(Math.min(1, view.lit[i] / W.VIEW.litShow))); cloudPx[4 * i + 3] = 255; }
         cloudTex.needsUpdate = true;
@@ -511,7 +561,7 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
         let mx = 0; const gl = compute.gl ?? (compute.gl = new Float32Array(NG)); for (let i = 0; i < NG; i++) { gl[i] = t > 0 && S.glow ? W.glowUnit((i + 0.5) / NG * HALF_KM, t) : 0; mx = Math.max(mx, gl[i]); }
         for (let i = 0; i < NG; i++) { glowPx[4 * i] = mx > 0 ? Math.round(255 * Math.sqrt(gl[i] / mx)) : 0; glowPx[4 * i + 3] = 255; } glowTex.needsUpdate = true;
         S.glowMax = mx;
-        S.target = W.eyeGain(shownLux(a));
+        S.target = W.eyeGain(Math.max(shownLux(a), (a.years?.lamp ?? 0) * GROUND_DISPLAY.lampEyeLux));
         S.dirty = false; S.redraw = true;
     }
     /** The light the picture is drawn for: the kernel's, less whatever a test hook has switched off. */
@@ -545,18 +595,35 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
         // over the viewer's head: dark water full of silt (the depth is the kernel's; the murk is drawn)
         const under = wa.m + L2.waterY > lands.get(S.kind).eyeY;
         if (under) { U.uFogPerM.value = 0.16; U.uFogCol.value.set(0.016, 0.026, 0.028); U.uCol.value.set(0.10, 0.11, 0.09); }
+        years(a, g);
         // wind, shaking, trees
         const wind = a.blast.windMs; U.uWind.value = Math.min(1.1, wind / 60); U.uGust.value = Math.min(1, 0.25 + wind / 30); S.shake = Math.min(1, a.sound.rumble);
         U.uShakeA.value = S.still || !S.shakeOn ? 0 : S.shake; U.uDown.value = S.t >= S.wit.blast.arrivalS + 1 ? S.wit.blast.treesDown * Math.min(1, (S.t - S.wit.blast.arrivalS) / 12) : 0;
         // falling and flying things
         const br = a.beads, fall = br.kgM2S > 0 ? Math.min(1, 0.03 + 0.97 * a.sound.beads ** 3) : 0, litter = wind > 6 ? Math.min(0.5, wind / 60) : 0; U.uShow.value = Math.max(fall, litter); rain.visible = U.uShow.value > 0.004;
-        const v = br.kgM2S > 0 ? Math.min(20, W.terminalSpeed(Math.sqrt(pl.grainMm[0] * pl.grainMm[1]))) : 1.5; S.vel = under ? [0.4, -0.5, W.GULF_ROW.flowMs * 0.05] : [0, -v, wind * 0.42]; U.uVel.value.set(...S.vel); if (under) { U.uShow.value = 0.7; rain.visible = true; }
+        const v = br.kgM2S > 0 ? Math.min(20, W.terminalSpeed(Math.sqrt(pl.grainMm[0] * pl.grainMm[1]))) : 1.5; S.vel = under ? [0.4, -0.5, W.GULF_ROW.flowMs * 0.05] : a.years ? [0.35 * Math.sin(S.wall * 0.31), -0.9, 0.55] : [0, -v, wind * 0.42]; if (a.years) { U.uShow.value = S.flakes; rain.visible = S.flakes > 0.02; } U.uVel.value.set(...S.vel); if (under) { U.uShow.value = 0.7; rain.visible = true; }
     }
+    /** The years after (later.js): snow, ice, dead wood, ferns, the lamp, and light coloured by what still hangs in the air (drawn). */
+    const lampCol = new THREE.Vector3(), tint = new THREE.Vector3();
+    function years(a, g) {
+        const y = a.years; U.uYears.value.set(y?.snow ?? 0, y?.ice ?? 0, y?.bare ?? 0, y?.ferns ?? 0); U.uSoot.value.set(y?.soot ?? 0, y?.brown ?? 0); lutMat.uniforms.uVeilTint.value.set(1, 1, 1); U.uLamp.value.set(0, 0, 0); S.iced = y?.ice ?? 0; lands.get(S.kind).meadow.visible = (y?.ferns ?? 0) > 0.02;
+        if (!y) { U.uLen.value = 1 / 40; U.uNightSky.value.set(...GROUND_DISPLAY.nightSky); U.uFloorE.value.set(...GROUND_DISPLAY.nightGround); return; }
+        lampCol.copy(S.lampCol ??= col(SCENE.lampK)); const flick = S.still ? 1 : 1 + 0.05 * Math.sin(S.wall * 9.1) + 0.04 * Math.sin(S.wall * 13.7 + 1); U.uLamp.value.copy(lampCol).multiplyScalar(SCENE.lampCd * y.lamp * flick / W.LUX_PER_UNIT * g);
+        const v = 1 - y.light; tint.set(1, 1 - GROUND_DISPLAY.dustTint[0] * v, 1 - GROUND_DISPLAY.dustTint[1] * v); lutMat.uniforms.uVeilTint.value.copy(tint); for (const u of [U.uSunE, U.uSkyE, U.uSunCol]) u.value.multiply(tint);
+        // the Sun's disc through the dust: dull until much of the light is back
+        U.uSunShow.value = y.light ** 1.6;
+        // in the dark the faint even light that is always drawn is turned well down: the lamp is what one sees by
+        const floor = 1 - 0.72 * y.lamp; U.uNightSky.value.set(...GROUND_DISPLAY.nightSky).multiplyScalar(floor * (1 - 0.5 * y.lamp)); U.uFloorE.value.set(...GROUND_DISPLAY.nightGround).multiplyScalar(floor);
+        // what falls: thin snow and soot while it is freezing, ash-grey (the amount is drawn)
+        S.flakes = y.yr < 7 ? 0.10 + 0.45 * y.snow * (1 - ramp(0.5, 0.95, y.light)) : 0; U.uLen.value = 1 / 22;
+    }
+    const ramp = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
     const clampPitch = (p) => Math.max(-55, Math.min(88, p));
     /** Turn the head to where the story is (one eased turn; a drag cancels it). */
     function lookAt(id, { instant = false } = {}) {
         if (!S.wit || S.look === id) return; S.look = id;
         let to = LOOK[id] ?? LOOK.before;
+        if (to === 'sunback') to = [((S.wit.sun0.azDeg - S.wit.place.toCraterDeg + 540) % 360 - 180) * 0.8, Math.max(10, Math.min(27, S.wit.sun0.altDeg - 20))];      // the Sun and the ground under it, both in the picture
         if (to === 'sun') { const s = W.sunAt(S.wit.place, S.wit.hour, S.t), az = ((s.azDeg - S.wit.place.toCraterDeg + 540) % 360) - 180; to = [Math.max(-70, Math.min(70, az * 0.75)), Math.max(12, Math.min(38, s.altDeg - 14))]; }
         if (instant || S.still) { S.yaw = to[0]; S.pitch = to[1]; S.turn = null; } else S.turn = { from: [S.yaw, S.pitch], to, t0: null, s: 2.2 };
         S.redraw = true;
@@ -585,7 +652,7 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
         const want = S.target; S.eye = snap || S.eye == null ? want : Math.exp(Math.log(S.eye) + (Math.log(want) - Math.log(S.eye)) * (1 - Math.exp(-dt / GROUND_DISPLAY.eyeS)));
         applyLight();
         S.wall += dt; S.flowKm = (S.flowKm + 4.2 * dt) % 26000; U.uTimeW.value = S.wall % 3600; U.uFlowKm.value = S.flowKm;
-        const L = lands.get(S.kind).L, f = S.rush > 0.02 ? L.inland.map((x) => x * S.rush * (S.rising ? 1 : -0.7)) : L.flow; S.drift[0] += f[0] * dt; S.drift[1] += f[1] * dt; U.uDrift.value.set(S.drift[0] % 5000, S.drift[1] % 5000);
+        const L = lands.get(S.kind).L, f = S.rush > 0.02 ? L.inland.map((x) => x * S.rush * (S.rising ? 1 : -0.7)) : L.flow.map((x) => x * (1 - (S.iced ?? 0))); S.drift[0] += f[0] * dt; S.drift[1] += f[1] * dt; U.uDrift.value.set(S.drift[0] % 5000, S.drift[1] % 5000);
         for (let k = 0; k < 3; k++) S.travel[k] = (S.travel[k] + (S.vel?.[k] ?? 0) * dt) % 176; U.uTravel.value.set(...S.travel.map((x) => x + 176));
         pose(dt);
         const te = renderer.toneMappingExposure, tm = renderer.toneMapping, share = S.rise ? S.rise.ground : 1;
@@ -646,13 +713,15 @@ export function createGround(renderer, canvas, { onLook = null, onWheel = null, 
         },
         /** test hook: draw now, with the eye already adapted. */
         renderNow() { S.dirty = true; draw(0, true); },
+        /** Paint what is on the screen once more (the film copies it for a dissolve): nothing is worked out again. */
+        repaint() { if (!S.now) { S.dirty = true; draw(0, true); return; } const d = S.dirty; S.dirty = false; draw(0); S.dirty = d; },
         look(yaw, pitch) { S.yaw = yaw; S.pitch = clampPitch(pitch); S.turn = null; S.redraw = true; },
         setShake(on) { S.shakeOn = !!on; },
         /** test hooks: take away the rock overhead, or the glowing layer (the browser gate's controls). */
         setCloud(on) { S.cloud = !!on; S.dirty = true; }, setGlow(on) { S.glow = !!on; S.dirty = true; },
         /** test hook: where a direction (degrees right of the crater, degrees up) lands on the canvas, in CSS px; null behind the viewer. */
         screenAt(azRel, el) { const a = azRel * Math.PI / 180, e = el * Math.PI / 180, v = new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a)).multiplyScalar(5000).add(camera.position); const f = v.clone().sub(camera.position).applyQuaternion(camera.quaternion.clone().invert()); if (f.z > 0) return null; v.project(camera); return { x: (v.x + 1) / 2 * canvas.clientWidth, y: (1 - v.y) / 2 * canvas.clientHeight }; },
-        get state() { return { on: S.on, place: S.wit?.place.key ?? null, hour: S.wit?.hour ?? null, t: S.t, yaw: S.yaw, pitch: S.pitch, turning: !!S.turn, frames: S.frames, eye: S.eye, fov: camera.fov, still: S.still, shake: S.shake ?? 0, waterY: U.uLevel.value, wind: U.uWind.value, down: U.uDown.value, rain: rain.visible ? U.uShow.value : 0, sunShow: U.uSunShow.value, glowMax: U.uGlowMax.value, stars: U.uStars.value, cover: U.uCover.value, tilt: [camera.rotation.x, camera.rotation.z], under: !!S.wit && W.waterAt(S.wit.place, S.wit.w, S.t).m + lands.get(S.kind).L.waterY > lands.get(S.kind).eyeY }; },
+        get state() { return { on: S.on, place: S.wit?.place.key ?? null, hour: S.wit?.hour ?? null, t: S.t, yaw: S.yaw, pitch: S.pitch, turning: !!S.turn, frames: S.frames, eye: S.eye, fov: camera.fov, still: S.still, shake: S.shake ?? 0, waterY: U.uLevel.value, wind: U.uWind.value, down: U.uDown.value, rain: rain.visible ? U.uShow.value : 0, sunShow: U.uSunShow.value, glowMax: U.uGlowMax.value, stars: U.uStars.value, cover: U.uCover.value, tilt: [camera.rotation.x, camera.rotation.z], years: S.now?.years ? { snow: U.uYears.value.x, ice: U.uYears.value.y, bare: U.uYears.value.z, ferns: U.uYears.value.w, lamp: U.uLamp.value.x, flakes: rain.visible ? S.flakes : 0 } : null, under: !!S.wit && S.wit.era !== 'years' && W.waterAt(S.wit.place, S.wit.w, S.t).m + lands.get(S.kind).L.waterY > lands.get(S.kind).eyeY }; },
         get now() { return S.now; },
     };
 }

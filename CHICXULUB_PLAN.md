@@ -1,6 +1,6 @@
 # Chicxulub reconstruction — status and next steps
 
-*Written 2026-11-23, last section 2026-12-27 (§Z). Page: `chicxulub.html`. Kernels: `js/chicxulub/*`. Gates:
+*Written 2026-11-23, last section 2026-12-29 (§AI). Page: `chicxulub.html`. Kernels: `js/chicxulub/*`. Gates:
 `node tests/chicxulub.mjs` (360 checks), `node tests/paleo-rotations.mjs` (23) and `tests/chicxulub-page.spec.js` (8).*
 
 ## 1. Where it stands
@@ -13,8 +13,10 @@
 | Backward: impactor posterior, escape hyperbola, orbit family by hour of day | built |
 | Constraint lab: 7 fitted rows, 5 held out, sensitivities, stiff/loose directions | built |
 | 3-D stage, one clock T−20 s → T+30 yr, planet view with four fronts | built — software-rendered only |
+| The opening beside the asteroid, and the tsunami round the crater as one breaking front (§AH) | built |
 | How the hole opens and falls in: the published iSALE-3D runs of Collins et al. 2020, read frame by frame, with the rock in section | built 2026-12-27 (§Z) — replaces the sketch |
-| Climate: one-reservoir box anchored on published darkness and peak cooling | built — cannot do the recovery |
+| Climate: the output of a published soot run, by latitude, land and sea apart (§AI) | built 2026-12-29 — replaces the one-reservoir box; one run, one amount of soot |
+| The years after on the planet and from the ground (§AI) | built — software-rendered only |
 | Earthquake (`seismic.js`): PREM arrival times, surface-wave ground motion and dynamic stress, antipodal focus, ripple on the stage | built 2026-12-14 — order of magnitude, coefficients from memory |
 | Volcanism (`volcanism.js`): where the Deccan was, how hard it shook, the energy budget, three readings | built 2026-12-14 — interpretive; Deccan numbers from memory |
 
@@ -31,8 +33,8 @@ with 5–20 % of its iridium in the global layer.
    inner rim (outer ring −2.5σ), resting on two sections.
 4. **The trajectory uses today's geography**: site latitude, obliquity, and
    present-day distances to every ejecta site.
-5. **The climate box has one heat reservoir**: right depth of cold by
-   construction, recovery far too slow, soot spread-up assumed.
+5. **The climate is one published soot run** (§AI): 15,000 Tg, which other evidence
+   puts lower; yearly means by latitude, no carbon cycle.
 6. The collapse is no longer a sketch (§Z), but it is one slice per angle at one
    speed, and the whole stage has never been seen on a GPU.
 
@@ -99,7 +101,7 @@ Each step names what it would change and how we would know it worked.
   family and the main-belt share would move a little); the two models are not
   independent, so 3° is a floor on the frame uncertainty, not its size.
 
-### D. Climate that can recover — *first attempt measured out, 2026-11-23*
+### D. Climate that can recover — *first attempt measured out, 2026-11-23; done 2026-12-29 (§AI)*
 
 - **Tried: a second ocean layer** (`impactWinterLayered`: surface 60 m takes
   the forcing; mixes with the water below when colder, floats when warmer).
@@ -289,6 +291,162 @@ camera stood, because the dust's shadow was taken at the camera and the exposure
   ×1.00, region ×1.07, planet ×1.15.
 - **Not modelled:** shadows cast in the fire's light, an uneven fireball, light scattered by the smoke onto the ground.
 - **Open:** never seen on a GPU. Next in the review: plan 3 (rock you can believe), plan 4 (one unbroken pull-back).
+
+### AK. One film — *built 2026-12-29*
+
+**Asked for:** "Start plan 4" of the review along the clock: a single Play from space to the ground at Tanis, up to orbit, through the dark years and on to today, with sound.
+
+**Built.** 19 parts, 270 s. `js/chicxulub/film.js` (PURE) is the running order: for every second of the film, which picture is on, at which moment of the event, from where, what is written, what may be heard. `film-words.js`
+(PURE) holds the lines, every number asked of the module that works it out. `film-view.js` puts it on the screen with the page's own pictures: `stage.film()`, `stand.js film` (ground and climb), `today-view.js film`. Between two of
+them the last frame of the old one is laid over the new one and fades; far jumps in time go through black. "Watch the film" in the header, `?film=1`.
+
+**Rules, each gated with a control** (`tests/chicxulub-film.mjs`): the event's clock never runs backwards although the film cuts between places; a line that names a moment is up while that moment passes; numbers are the modules' own (looked
+for again, finer); at most 17 letters a second; one Sun; cameras that neither jump nor sink; no music where the point is that nothing could be heard (the impact, the burning sky, the seconds before the blast); a part that did not load
+(no ground, no map of today) is left out and the film closes up.
+
+**Choices.** The hour: 15:00 at the crater. At that hour the Sun stands clear of the trees at Tanis, 26° from the stage's own Sun, and goes out at 8.2 min, before the horizon glows at 10.1: dark first, then the red line, then the
+sky. (At 16:18, nearest the stage's Sun, it went out behind the trees and after the glow.) The fall is in real time, 20 s. The way down to Tanis goes through the rock in flight: a second or two of darkness that
+is computed, not a fade.
+**Invented, and said so:** the music (eleven slow chords, about −27 dB of full scale), the landscape, the order and the cameras.
+
+**FOUND ON THE WAY: PLAY STOOD STILL ON A SMOOTH SCREEN.** Play kept its place in the slider (`value` written, then read back). A range input rounds what it is given to its step (0.0005), and at 60 frames a second a step of the 70 s
+story is 0.00024: rounded away, every time. At 20 frames a second it ran a third too slow. Proved on the code that was live (60 and 144 Hz: clock at T−20 s after 23 frames); every session here had only ever seen it on a software renderer at
+3–10 frames a second, where the steps are big enough. The place is now kept in `W.s`; the browser gate drives Play at 60 and 240 Hz with the old way as the control. Also: Pause and Play within one frame started two clocks (`W.run`).
+
+**Without a graphics card** each part is made when it is reached and the clock waits for it (making all of them first took most of a minute); with one they are made behind the title card.
+
+**Not done.** Nobody has heard the sound or seen the film on a real graphics card. No subtitles in other languages, no file to download.
+
+### AJ. The crater today — *built 2026-12-29*
+
+**Asked for:** "Start plan 3" of the review along the clock: the crater as it is now, buried under Yucatán, with the 2016 drill site, and the faint groove in the ground.
+
+**Built.**
+- `scripts/build-chicxulub-today.py` (`--src DIR [--check]`) → `data/chicxulub/today.{json,bin.gz}`, `today-photo.webp`, `core/*.webp` (0.9 MB in all): a 300 km square on the crater's centre with the
+  ground and sea floor (AWS Terrain Tiles z 10), the depth of its hollows (a grey closing with a disc 8 km across, after 0.8 km of smoothing), a simple Bouguer gravity map (Sandwell & Smith V34.1), Landsat's
+  colours, twelve photographs of the core with their depths, and 719 measured densities.
+- `js/chicxulub/today.js` (PURE): the ring test, the buried crater through the wells, how the hole filled, the rock in the drill hole, all captions. `stage-today.js` draws it in the stage's own renderer
+  (`setGuest`); `today-view.js` is the controls. `?today=1|ground|gravity|under|hole`.
+- Step 4¾ on the page: the wells against our crater, the ring against the published ones.
+
+**The ring in the ground, measured.** 331,449 circles, centres on a 5 km grid over 480 × 330 km, radii 40–140 km, nothing about a crater put in. Best: centre 3.6 km from the catalogue's, radius 86.5 km. Twelve ways of measuring
+(smoothing, disc, window, clipping): 1.0–4.2 km off, 84–87 km, each 1.2–3.0 ahead of the best circle elsewhere. A blind point falls that near once in ~3,000. The page's own second program, on the
+300 km square, picks (0, 0) and 84 km. The groove is followed for 143 km, 2.1–3.7 m deep. **Held-out check, read on the same day:** Pope, Ocampo &
+Duller 1993 traced a ring of more than 200 sinkholes on satellite pictures: 82.5 ± 2.5 km, centred on the coast 17 km east of Progreso, 8 km from the centre found here from heights alone. A radar track read hollows of
+5–10 m where it crossed that ring; our map, smoothed over 800 m, reads 2–4.
+**Why the first try failed** (review of 2026-12-28: "circles moved by 20 km scored about as well"): it used medians of height over 2 km rings and wide arcs. The groove is 2 km wide, and what marks it is depth against the
+ground beside it, not height.
+
+**Corrections of our own.**
+1. The review said the groove "carries on from our calculated rim". It does not: it runs 12 km outside it (74 km), between two steps the seismic lines find (75 and 95 km).
+2. **Our crater is too deep, held out.** Wells reach its rock 1.0–1.1 km down in the middle; ours is 2.8 km down with the kilometre of sea the page assumes, 1.8 with none. The published runs leave it as deep at 400 s, before the sea
+   comes back; Collins et al.'s depth law gives the finished 1.8. No well finds a rim. Not tuned; the picture of today starts from the wells' crater and says so. OPEN: how much of the 0.8–1.8 km is infill on the first day
+   (130 m measured on the ring), how much erosion of the rim, how much the assumed sea.
+3. Gravity was asked the same question and gave no clear centre (a horseshoe low on a slope): nothing rests on it.
+
+**A result nobody typed.** Sea-floor fossils put 600–700 m of water over the ring within ~30,000 years of the impact (Lowery et al. 2018, read). The same rock lies 637 m below the sea now. The hole did not sink or rise much; it filled up.
+And it filled late: 11 m in the first 13.5 million years, 100 m in the next 4.2 (17 fossil dates, read in the expedition's report).
+
+**Drawn, and said so.** The crater between the wells (after Morgan et al. 2022, Fig. 2; depths off that figure to ~100 m), the steady pace of the top 506 m (not cored), every place filling in step with the drill site (so the dates of
+the first land are not dates), past land's green, the boat's size. Heights ×12. **Left out:** the plate's drift, the sea's rises and falls.
+
+**Found on the way.** (1) three's camera sat in the wrong half for a cut through the hole until the half with only sea on it was the one taken away: the land stays behind the cut. (2) The buried surface came up through the sea floor in the far
+north-west, past the shelf's edge (`underM`). (3) Contour lines on an 8-bit gravity map broke into squares where the map was flat: 16 bits.
+
+**Speed** (no graphics card, 1050 × 548): 90–220 ms a frame, like the page's other views.
+
+**The wells, read at the source** (the owner allowed the hosts the same day). Six of eight are now read. Chicxulub-1 had been put 28 km from the middle off a figure; its printed coordinates say 19, and its contact is 1,080 m, not
+1,100. With that the drawn surface meets the seven other wells within 17 m (it was up to 56 m off), and our crater's miss grew from 0.7 to 0.8 km. Older readings of the oil wells' logs put the rock 40–170 m higher still.
+
+**Not done.** A cenote seen from the ground; the planet's drift on the globe; the depths of UNAM-6 and -7 one by one (read only as "between 222 and 332 m"). Never seen on a real graphics card.
+
+### AI. The years after — *built 2026-12-29*
+
+**Asked for:** "Start plan 2" of the review along the clock: see through the dust to the light and cold on the ground, stand at Tanis after a week, a
+year and at the first returning sunlight, and let land and sea cool separately so that the recovery matches the published models.
+
+**What was wrong, measured.** (1) The page was 13 °C cold ten years on; the published soot run is within 2. (2) The page had two darknesses: the ground
+went dark with the debris front, the readout and the strip on day 23. (3) From twelve hours to a year Play showed the same tan ball.
+
+**Built twice on the same day.** The first version (f27c5aa) fitted two boxes of heat, land and sea, to the soot run's yearly curve as printed in Morgan
+et al. 2022, on a made-up law for the light: dark for "almost two years", then clearing with an even fall-out. Its temperatures were within a degree. When the owner
+allowed PANGAEA, the run's own output showed the LIGHT to be wrong: 69 % back after three years, where the run has 11. So the boxes went and the run
+itself is used.
+- `scripts/build-chicxulub-soot-run.py` → `soot-run-data.js` (20 KB): Tabor et al. 2019, PANGAEA.909529, CC BY 4.0, CESM/WACCM, 15,000 Tg of soot, monthly for
+  20 years. Kept: sunlight at the ground by month (planet's mean), temperature by 24 belts of latitude, land and sea apart, before and at 78 moments.
+  The files have no land mask; land is where the skin cools by more than 13 °C in its first lit season without light (27 % of the planet).
+- `js/chicxulub/after.js` (PURE): that, joined into curves. Nothing fitted. `climate-runs-data.js` (eight runs off the review's figure) stays for the spread.
+- The planet: newly frozen ground white, dead green brown, the dust left out of the picture by the story until the sky clears and by a button at any time (the stage says
+  so, and how much light there really is). The snow line comes south for 2.7 years and goes back; most of the tropics never freeze. Seen from over the North Atlantic.
+- `js/chicxulub/later.js` (PURE): Stand there, from the second day to the twelfth year, at the same three places. At Tanis the river freezes after two months, the summer does
+  not come, noon is twilight after half a year, the coldest time is 2.7 years in at −21 °C, the ice goes out after 5.4 years and the Sun is back in the sixth.
+- One light for the whole page: `clearing(yr)`, reached at each place when the debris front closes over it (the whole planet after 24 h).
+
+**Checks.** The run's yearly means against the same run read off the figure: 0.27 °C (the nearest of the other seven runs is 1.4 away). Land 27 °C and sea 12 °C colder, against
+28 and 11 as the press gave that study's. Land cools 2.2 times as much as sea; 1.9 in another team's maps. **Against the ground itself:** the page's surface sea at 35° N against the
+6–7 °C measured off Texas and New Jersey (the table in Step 4).
+
+**The first half year.** The run starts in January. In the far north its first weeks are WARMER than a usual January (heated upper air shining down on a polar winter: +6 °C at Tanis's
+latitude). The event was in the northern spring (fossil fish), so for six months the pace of cooling is taken from the tropics, where the starting month hardly matters. The run's own
+months are used in words only: the first July at Tanis's latitude averages −4 °C, where it used to be 25.
+
+**Invented, and listed on the page.** How deep and patchy the snow lies, how leaves brown and fall, dead wood, the lamp, when and how thickly the
+ferns come. **Left out:** seasons and hours in the picture (always noon at the equinox), whether the river ran with 70–80 % less rain, burnt forests, inland against coast.
+
+**Found on the way.** (1) A sentence in a review ("below 1 % for almost two years") says nothing about how the light comes back; only the run does. (2) A constant haze greyed the sky in the
+eleventh year. (3) Leaves punched out of the living trees' pictures left bare posts: the dead trees are painted as their own set, limbs and all.
+
+**Speed** (no graphics card, 640 × 360): the crater, region and planet views and the ground view within 3 % of before; the planet with the dust left out is as fast.
+
+**Not done.** No rise to orbit from the years (the climb hands over to a planet drawn for one Sun and one hour). The same archive holds the dust and sulfur runs, rain, and every month on a grid:
+a choice of scenario, real seasons at each place, and maps instead of belts are all possible now. The run assumes 15,000 Tg of soot; Kaiho et al. 2016 have 500–2,600. Never seen on a real graphics card.
+
+### AH. The opening, and the tsunami round the crater — *built 2026-12-29*
+
+**Asked for:** a second review, along the clock instead of along the zoom; then "Start plan 1": the asteroid in the first picture on every
+screen with stars behind it, and a tsunami with a real crest and broken foam. (Plans 2–4 of that review: the years after, the crater today,
+one film. See "Next, from the review of 2026-12-28" below.)
+
+**What was wrong, measured.** (1) The page opened on a fixed view of the whole path, 530 km off: at T−20 s the asteroid was above the top
+of the picture for the first four seconds, and on a phone it came in behind the small globe. The only rock to be seen was the size
+comparison on the sea. (2) From ~10 to 25 minutes the tsunami was a flat pale sheet with a hard edge: the sea was whitened wherever the
+wave was tall for its depth, which is its whole slope (19 % of the sea round the crater), and the planet's painted wave lay over it.
+(3) "From the sea" stood 19 km up: its height was given in the crater's level, and the Earth curves 8.7 km away by there.
+
+**Built.**
+- `js/chicxulub/opening.js` (PURE): `heroPose` (how big the body is, where it sits and how high the Earth's edge lies are chosen; distance,
+  height and aim follow for any shape of picture), `openingShot` (the camera falls beside it; at every instant the aim is SOLVED in closed form so
+  that the body is at a chosen point of the picture), `pathView` (the whole path as a still, for less motion). The flight itself is untouched.
+- `js/chicxulub/sea-wave.js` (PURE): the twelve shallow-water lines as one surface. `frontAt`: between two lines a point is read on each at the
+  same distance from that line's own front (one front, 3 km from foot to top; blended where they stand, 17). `foamLine`: foam is made at the
+  front, as strongly as `tsunamiFoam` says there, then carried by the water at 2(√g(d+η) − √gd), and fades as its bubbles rise.
+- `js/chicxulub/stage-wave.js` (renderer): the grid as one texture, read per pixel; the sea's rings gathered onto the front; lace and streaks
+  tied to where the foam was made, so the water carries them.
+- The story steps back to the region for the wave (`WAVE_CHAPTER`, 11–35 min) and the caption is about it (`wavePhase`).
+- "From the sea": 300 m up, 330 km south, afloat. No camera is left under the wave (`keepDry`).
+- Stars (invented, disclosed), earthshine on the asteroid's dark side (assumed), a wake without edges, a glow no longer cut off by the sea.
+
+**A check nothing was fitted to.** The front moves at 0.95–1.08 of the exact speed of a breaking wave of its own height,
+√(g h₂(h₁+h₂)/2h₁); a low wave's √(gh) would be at least a tenth too slow. And the planet's one-degree run is early by 351 s where the two meet
+(first rise against wall, 1° cells): the globe's paint takes 350 s off near the crater, dying out by 1500 km.
+
+**Found on the way.**
+1. The sea was drawn from both sides, so the underside of the wave's far slope was painted over its near face. Only its top is drawn now (and
+   there is half as much to draw).
+2. Still sea level is one water depth ABOVE the scene's zero: the first "300 m up" was under water.
+3. The highest point of the wave drifts forward as it steepens, so a speed taken from the crest read 950 km/h; from the front it is 700–850.
+
+**Speed** (no graphics card, 640 × 360): the first picture 522 → 116 ms; the others 0.79–1.07 of before; a step of the clock during the wave 66 → 42 ms.
+
+**Not done.** The wave's lines know nothing of their neighbours (no bending of the crest). At true height from 300 m up the front is a band 4°
+tall when it is 10 km away and passes in 20 s, which Play crosses in a fraction of a second: that moment belongs to the film (plan 4). Nobody has
+seen any of it on a real graphics card.
+
+#### Next, from the review of 2026-12-28 (along the clock)
+
+2. **The years after.** Done 2026-12-29: §AI.
+3. **The crater today.** Done 2026-12-29: §AJ.
+4. **One film.** Done 2026-12-29: §AK.
 
 ### AG. One unbroken pull-back, from a person to the planet — *built 2026-12-28*
 
