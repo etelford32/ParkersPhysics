@@ -56,7 +56,7 @@ export async function listStill(page, root, tries = 30) {
     let was = '';
     for (let k = 0; k < tries; k++) {
         const runs = await listText(page, root), at = JSON.stringify(runs.map((r) => [r.id, r.box.map(Math.round)]));
-        if (at === was) return runs;
+        if (runs.length && at === was) return runs;
         was = at;
         await page.waitForTimeout(700);
     }

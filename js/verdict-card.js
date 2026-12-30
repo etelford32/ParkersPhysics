@@ -716,10 +716,11 @@ export class VerdictCard {
             card.querySelector('[data-ev="pill"]').remove();
             card.querySelector('[data-ev="collapse"]').remove();
             // The body is rebuilt on every refresh; what the reader opened stays open.
-            this._body.addEventListener('toggle', (e) => {
-                const id = e.target.dataset?.evFold;
-                if (id) this._folds[e.target.open ? 'add' : 'delete'](id);
-            }, true);
+            // Read at the press: `toggle` comes a task later, and a refresh in between shut it again.
+            this._body.addEventListener('click', (e) => {
+                const d = e.target.closest('summary')?.parentElement, id = d?.dataset.evFold;
+                if (id) this._folds[d.open ? 'delete' : 'add'](id);
+            });
         }
 
         // Drag: same machinery as every other panel (pointer events → touch
