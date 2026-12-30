@@ -19,11 +19,16 @@ test.setTimeout(240_000);
 const MIN = 4.5;
 
 async function measure(page) {
-    const runs = await listStill(page, '#app');
-    const shown = decodePng(await page.screenshot({ animations: 'disabled', timeout: 120_000 }));
-    const bare = decodePng(await photographWithoutText(page));
-    const scale = bare.width / page.viewportSize().width;
-    return runs.map((r) => ({ ...r, c: score(r, bare, scale, shown) }));
+    const at = (R) => JSON.stringify(R.map((r) => [r.id, r.box.map(Math.round)]));
+    for (let k = 0; ; k++) {
+        const runs = await listStill(page, '#app');
+        const shown = decodePng(await page.screenshot({ animations: 'disabled', timeout: 120_000 }));
+        const bare = decodePng(await photographWithoutText(page));
+        // The camera instrument steps aside for an open menu up to half a second late: pictures of a moving page prove nothing.
+        if (at(await listText(page, '#app')) !== at(runs) && k < 8) continue;
+        const scale = bare.width / page.viewportSize().width;
+        return runs.map((r) => ({ ...r, c: score(r, bare, scale, shown) }));
+    }
 }
 const failing = (R) => R.filter((r) => r.c < MIN).map((r) => `${r.c.toFixed(2)} #${r.id} .${r.cls} "${r.text}"`);
 

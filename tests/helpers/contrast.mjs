@@ -16,7 +16,8 @@ export const contrast = (a, b) => { const x = luminance(a), y = luminance(b); re
 export function listText(page, root) {
     return page.evaluate((root) => {
         const out = [], W = innerWidth, H = innerHeight;
-        // Text that lets the pointer through is still text: hit-test it like the rest.
+        // Text that lets the pointer through is still text: hit-test it like the rest (and look past
+        // what is laid over the page but invisible, such as the finished loading screen).
         const through = document.createElement('style'); through.textContent = '* { pointer-events: auto !important; }'; document.head.append(through);
         for (const host of document.querySelectorAll(root)) {
             const walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
@@ -33,7 +34,7 @@ export function listText(page, root) {
                     const x = r.left + r.width / 2, y = r.top + r.height / 2;
                     if (r.width < 4 || r.height < 5 || x < 0 || y < 0 || x > W || y > H) continue;
                     // Whole and uncovered: not under something else, not half scrolled away.
-                    const own = (px, py) => { const t = document.elementFromPoint(px, py); return t && (el.contains(t) || t.contains(el)); };
+                    const own = (px, py) => { const t = document.elementsFromPoint(px, py).find((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })); return t && (el.contains(t) || t.contains(el)); };
                     if (![[x, y], [x, r.top + 1], [x, r.bottom - 1]].every(([a, b]) => own(a, b))) continue;
                     let box = null;
                     for (let e = el.parentElement; e; e = e.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(e).overflowY)) { box = e.getBoundingClientRect(); if (r.top < box.top - 1 || r.bottom > box.bottom + 1) break; box = null; }
