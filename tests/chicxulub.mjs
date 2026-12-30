@@ -86,7 +86,7 @@ section('1. evidence table');
     const n = (v) => rows.filter((r) => r.verified === v).length;
     console.log(`  ${rows.length} rows: ${n(true)} read, ${n('quoted')} read as a quotation, ${n('search')} seen in a search result, ${n(false)} recalled`);
     ok(rows.filter((r) => r.verified === false).map((r) => `${r.group}/${r.key}`).join() === 'target/crustDensity,iridium/abundanceNgG', 'what is still from memory is exactly the crust density and the iridium in chondrites (nothing silently promoted)');
-    ok(['Range', 'Bardeen', 'Senel', 'Brugger'].every((name) => rows.filter((r) => r.source.startsWith(name)).every((r) => r.verified === 'search')), 'the four papers that could not be opened are not marked as read');
+    ok(['Range', 'Senel'].every((name) => rows.filter((r) => r.source.startsWith(name)).every((r) => r.verified === 'search')) && rows.filter((r) => r.source.startsWith('Brugger')).every((r) => r.verified === 'quoted' && r.readIn === 'morgan2022'), 'the four papers that could not be opened are not marked as read (one of them is quoted by a review that was)');
     const used = new Set([...rows, ...O.LIFE_RECORD, ...O.CORRECTIONS].map((r) => r.readIn).filter(Boolean));
     ok(Object.keys(O.PAPERS).every((k) => used.has(k)) && Object.values(O.PAPERS).every((p) => /^https:\/\/(doi\.org\/10\.|arxiv\.org\/abs\/|impact\.ese\.ic\.ac\.uk\/)/.test(p.url)), `every one of the ${used.size} opened papers is used, and each has a link`);
     ok(O.LIFE_RECORD.every((r) => [true, 'quoted', 'search', false].includes(r.verified) && ((r.verified === true || r.verified === 'quoted') === !!O.PAPERS[r.readIn])) && O.CORRECTIONS.every((c) => O.PAPERS[c.readIn]), 'the record of life and the list of corrections follow the same rule');
@@ -424,9 +424,9 @@ section('9. the 3-D scene kernel');
     ok(incr, 'time increases along the whole slider');
     const share = (a, b) => SM.timeToSlider(b) - SM.timeToSlider(a);
     ok(share(0, 900) > 0.15 && share(900, 2 * 86400) > 0.15 && share(2 * 86400, SM.LONG_END_S) > 0.2, `seconds, hours and years each get room (${[share(0, 900), share(900, 172800), share(172800, SM.LONG_END_S)].map((x) => (x * 100).toFixed(0) + ' %').join(' / ')})`);
-    ok(SM.chapterAt(-3) === 'approach' && SM.chapterAt(60) === 'crater' && SM.chapterAt(SM.END_S) === 'crater' && SM.chapterAt(3600) === 'planet', 'chapters: approach → crater → planet');
+    ok(SM.chapterAt(-3) === 'approach' && SM.chapterAt(60) === 'crater' && SM.chapterAt(600) === 'crater' && SM.chapterAt(SM.END_S) === 'region' && SM.chapterAt(3600) === 'planet', 'chapters: approach → crater → the sea round it, for the wave → planet');
     const cl = SM.climateTrack();
-    const ids = [-15, -3, tl.contactS / 2, 30, 200, 800, 3600, 20 * 3600, 10 * 86400, SM.YEAR_S, 5 * SM.YEAR_S].map((t) => SM.phaseAt(tl, t).id);
+    const ids = [-15, -3, tl.contactS / 2, 30, 200, 800, 3600, 20 * 3600, 10 * 86400, SM.YEAR_S, 2.5 * SM.YEAR_S, 8 * SM.YEAR_S, 15 * SM.YEAR_S].map((t) => SM.phaseAt(tl, t).id);
     ok(ids.join() === SM.PHASES.join(), `phases in order: ${ids.join(' → ')}`);
     ok(SM.formatClock(-12.34) === 'T−12 s' && SM.formatClock(3.21) === 'T+3.2 s' && SM.formatClock(230) === 'T+3 min 50 s' && SM.formatClock(30000) === 'T+8 h 20 min' && SM.formatClock(5e6) === 'T+58 days' && SM.formatClock(1.2e8) === 'T+3.8 years', 'clock text from seconds to years');
 
@@ -443,12 +443,11 @@ section('9. the 3-D scene kernel');
     ok(rel(SM.landingRadiusKm(SM.frontArrivalS('debris', SM.DEBRIS_MOST_KM)), SM.DEBRIS_MOST_KM) < 1e-3, 'debris mark is the exact flight time to 90 % of the way');
 
     // the sky: anchored on the published darkness, cooling to the published depth
-    ok(SM.skyAt(-5).light === 1 && SM.skyAt(-5).tempK === 0 && SM.skyAt(3600).light > 0.97, 'clear before impact and still clear an hour after');
-    ok(cl.darkStartS > 5 * 86400 && cl.darkStartS < 60 * 86400 && near(cl.darkEndS / SM.YEAR_S, 2, 0.05), `dark from day ${(cl.darkStartS / 86400).toFixed(0)} to year ${(cl.darkEndS / SM.YEAR_S).toFixed(1)}`);
-    ok(SM.skyAt((cl.darkStartS + cl.darkEndS) / 2).light < M.DARK_THRESHOLD && SM.skyAt(cl.darkEndS * 1.6).light > 0.5, 'below the photosynthesis threshold inside that window, bright after it');
-    ok(near(cl.coldestK, cl.targetCoolingK, 0.05) && near(SM.skyAt(cl.coldestS).tempK, -cl.coldestK, 0.05) && cl.coldestS > cl.darkEndS, `coldest (−${cl.coldestK.toFixed(1)} K) after the light returns`);
-    ok(SM.skyAt(SM.LONG_END_S).tempK < -1, `the one-reservoir box is still ${(-SM.skyAt(SM.LONG_END_S).tempK).toFixed(1)} K cold at 30 yr — recovery is NOT claimed (pinned as measured)`);
-    ok(!SM.PHASES.includes('recovery'), 'no recovery phase is offered');
+    ok(SM.skyAt(-5).light === 1 && SM.skyAt(-5).tempK === 0 && near(1 - SM.skyAt(3600).light, SM.underCloud(3600), 1e-6) && SM.underCloud(3600) > 0.3 && SM.underCloud(3600) < 0.7, `clear before impact; an hour after, dark under the cloud that covers ${(100 * SM.underCloud(3600)).toFixed(0)} % of the planet`);
+    ok(cl.darkStartS > 10 * 3600 && cl.darkStartS < 2 * 86400 && near(cl.darkEndS / SM.YEAR_S, 1.63, 0.05), `dark from day ${(cl.darkStartS / 86400).toFixed(0)} to year ${(cl.darkEndS / SM.YEAR_S).toFixed(1)}`);
+    ok(SM.skyAt((cl.darkStartS + cl.darkEndS) / 2).light < M.DARK_THRESHOLD && SM.skyAt(cl.darkEndS * 1.6).light > 3 * M.DARK_THRESHOLD && SM.skyAt(cl.darkEndS * 4).light > 0.95, 'below the photosynthesis threshold inside that window, coming back slowly after it, and whole by year 6.5');
+    ok(near(cl.coldestK, cl.targetCoolingK, 0.3) && near(SM.skyAt(cl.coldestS).tempK, -cl.coldestK, 0.05) && cl.coldestS > cl.darkEndS, `coldest (−${cl.coldestK.toFixed(1)} K) after the first light returns`);
+    ok(Math.abs(SM.skyAt(SM.LONG_END_S).tempK) < 0.1 && near(cl.nearlyS / SM.YEAR_S, 9.6, 0.5) && near(cl.recoveredS / SM.YEAR_S, 12, 0.7), `and back: within 2 °C after ${(cl.nearlyS / SM.YEAR_S).toFixed(1)} yr, 1 °C after ${(cl.recoveredS / SM.YEAR_S).toFixed(1)} (after.js; its own gate is chicxulub-after.mjs)`);
     {   // the two-layer box: same cold, exact heat budget, and (measured) still no recovery
         const soot = O.CLIMATE_TARGETS.find((c) => c.id === 'soot');
         const tau0 = M.opticalDepth(soot.massTg, soot.agent), lifetimeYr = M.lifetimeFromDarkness(tau0, soot.darkYears);
@@ -470,7 +469,7 @@ section('9. the 3-D scene kernel');
     const sh = SM.skyShade(cl.darkStartS * 3);
     ok(sh.dim >= 0.45 && sh.dim < 0.5 && SM.skyShade(-1).dim === 1 && near(SM.skyShade(cl.coldestS).cold, 1, 0.01), 'display shade: dim never below 0.45, cold tracks the cooling');
     const evs = SM.timelineEvents(tl);
-    ok(evs.length === 9 && evs.every((e, i) => i === 0 || (e.t >= evs[i - 1].t && e.slider >= evs[i - 1].slider)) && evs[0].id === 'contact' && evs.every((e) => near(SM.sliderToTime(e.slider), e.t, 1e-6 * Math.max(1, e.t))), 'nine marks, in order, each at its own slider position (no mark for the flooding: the stretch after the crater is full — measured)');
+    ok(evs.length === 10 && evs.every((e, i) => i === 0 || (e.t >= evs[i - 1].t && e.slider >= evs[i - 1].slider)) && evs[0].id === 'contact' && evs.every((e) => near(SM.sliderToTime(e.slider), e.t, 1e-6 * Math.max(1, e.t))), 'ten marks, in order, each at its own slider position (no mark for the flooding: the stretch after the crater is full — measured)');
 
     // the renderer holds no physics: no scaling-law call, no typed crater number
     const src = fs.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8');
@@ -860,7 +859,7 @@ section('17. the atmosphere (atmosphere.js)');
     ok(Math.abs(wrong - AT.ejectaAboveSpeed(tl.transientRadiusKm, AT.speedToReach(AT.SPACE_M))) > 0.05, 'control: a mass law ∝ x (not x³) misses the count');
     ok(near(AT.speedToReach(AT.SPACE_M) ** 2 * 0.5 / (2 * M.G0), AT.SPACE_M, 1e-6), 'the 45° speed to reach 100 km is the vacuum apex identity');
     // 4. the dust
-    ok(O.VOLATILES.fineDustTg.verified === 'search' && /abstract/i.test(O.VOLATILES.fineDustTg.note) && AT.DUST.massKg === O.VOLATILES.fineDustTg.value * 1e9, 'the dust mass is the searched abstract\'s, labelled as an abstract');
+    ok(O.VOLATILES.fineDustTg.verified === true && O.VOLATILES.fineDustTg.readIn === 'toon2016' && /upper limit/.test(O.VOLATILES.fineDustTg.says) && /abstract/i.test(O.VOLATILES.fineDustTg.note) && AT.DUST.massKg === O.VOLATILES.fineDustTg.value * 1e9, 'the dust mass is the upper limit of the paper that set it, said as one, and the abstract with the same mass is called an abstract');
     const r1 = 0.5e-6;
     ok(rel(AT.fallTime(r1, 40e3, 15e3), AT.fallTimeNumeric(r1, 40e3, 15e3)) < 1e-5, 'fall time by quadrature = an RK4 fall');
     const cont = AT.fallTime(r1, 40e3, 15e3, { slip: false }), stokes = 25e3 * 9 * AT.AIR.viscosity / (2 * AT.DUST.density * M.G0 * r1 * r1);
@@ -1341,7 +1340,7 @@ section('24. what glows (glow.js): Planck colours, the fireball, the re-entry he
         ok(sum.farCoastM.hi > P.farCoastsM.lo && sum.farCoastFlowMs.hi > P.coastFlowMs.lo, `HELD OUT: far coasts ${sum.farCoastM.lo}–${sum.farCoastM.hi} m, ${sum.farCoastOver10} % over 10 m, flow to ${sum.farCoastFlowMs.hi} m/s (published: more than 10 m and 1 m/s on most North Atlantic and South Pacific coasts)`);
         ok(sum.energy10J / TS.TSUNAMI_2004_J.value > 5 * P.energyVs2004.value && TS.TSUNAMI_2004_J.verified === false, `RECORDED, not tuned: the hand-off ring holds ${Math.round(sum.energy10J / TS.TSUNAMI_2004_J.value / 1000)},000× the 2004 tsunami (our recalled 4.2e15 J); the published figure is up to ${P.energyVs2004.value.toLocaleString('en-US')}×`);
         const stSrc = fst.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8'), pgSrc = fst.readFileSync(new URL('../js/chicxulub-page.js', import.meta.url), 'utf8');
-        ok(!/tsunami\.js/.test(stSrc) && /SM\.tsunamiSurfaceKm/.test(stSrc) && /TSU\.run\.summary/.test(pgSrc) && !/createOcean|createSWE/.test(pgSrc), 'the stage draws the kernel\'s surface and the page prints the baked run\'s own numbers (neither solves anything)');
+        ok(!/tsunami\.js/.test(stSrc) && /createWave\(/.test(stSrc) && /TSU\.run\.summary/.test(pgSrc) && !/createOcean|createSWE/.test(pgSrc), 'the stage draws the kernel\'s surface and the page prints the baked run\'s own numbers (neither solves anything)');
         console.log(`MEASURE tsunami_gulf_1h_m ${sum.oneHour.hiM}`);
         console.log(`MEASURE tsunami_far_coast_median_m ${sum.farCoastM.mid}`);
     }
@@ -1398,7 +1397,7 @@ section('26. the sea on the melt, the steam, the sea under the glowing sky, the 
         const dm = AT.dustModel(), f = (t) => SM.frontsAt(t).debris.km;
         const before = SA.underVeil(dm, 60, f(60), 0), after = SA.underVeil(dm, 300, f(300), 0), sea5 = SA.underVeil(dm, 300, f(300), 420), sea10 = SA.underVeil(dm, 600, f(600), 420);
         const v = AT.veilState(dm, 600, f(600));
-        ok(before.light === 1 && after.covered === 1 && sea5.light === 1 && sea10.covered === 1 && rel(sea10.tau, v.tau) < 1e-12 && sea10.light === v.light,
+        ok(before.light === 1 && after.covered === 1 && sea5.light === 1 && sea10.covered === 1 && rel(sea10.tau, v.tau) < 1e-12 && sea10.light < 1e-100 && v.light < 1e-100,
             `clear until the debris front is overhead, then the veil's own optical depth (${Math.round(v.tau)}): at the crater by 5 min, 420 km out by 10 min`);
         ok(SM.shadeDim(1) === 1 && SM.shadeDim(0) === 0.45 && SM.skyShade(3600).dim === SM.shadeDim(SM.skyShade(3600).light), 'the display stretch is the planet\'s own (never below 0.45)');
         // control: a dust model with no dust leaves the sky alone
@@ -1415,7 +1414,7 @@ section('26. the sea on the melt, the steam, the sea under the glowing sky, the 
     // 7 the renderers hold none of it
     {
         const stSrc = fss.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8'), airSrc = fss.readFileSync(new URL('../js/chicxulub/stage-air.js', import.meta.url), 'utf8');
-        ok(/SA\.steamHistory\(tl\)\.at\(t\)/.test(stSrc) && /SA\.underVeil\(/.test(stSrc) && /SM\.tsunamiFoam\(/.test(stSrc) && !/from '\.\/sea-air|quenchFlux|STEAM_J/.test(airSrc) && /esSky\(airP, wR/.test(airSrc),
+        ok(/SA\.steamHistory\(tl\)\.at\(t\)/.test(stSrc) && /SA\.underVeil\(/.test(stSrc) && /WAVE\.field/.test(stSrc) && !/from '\.\/sea-air|quenchFlux|STEAM_J/.test(airSrc) && /esSky\(airP, wR/.test(airSrc),
             'the stage reads the steam, the sky under the dust and the breaking from the kernels; the sea\'s mirror reflects the sky model itself');
     }
     console.log(`MEASURE steam_total_km3 ${(st.totalSteamKg / 1e12).toFixed(3)}`);

@@ -30,6 +30,7 @@ const row = (o) => Object.freeze(o);
 
 /** The papers that were OPENED for this table (not merely cited), with a link a reader can follow. */
 export const PAPERS = Object.freeze({
+    bardeen2017: row({ cite: 'Bardeen et al. 2017, PNAS 114', url: 'https://doi.org/10.1073/pnas.1708980114' }),
     carry2012: row({ cite: 'Carry 2012, Planet. Space Sci. (arXiv copy)', url: 'https://arxiv.org/abs/1203.4336' }),
     chiarenza2020: row({ cite: 'Chiarenza et al. 2020, PNAS 117', url: 'https://doi.org/10.1073/pnas.2006087117' }),
     collins2005: row({ cite: 'Collins, Melosh & Marcus 2005, Meteorit. Planet. Sci. 40', url: 'https://impact.ese.ic.ac.uk/static/effects.pdf' }),
@@ -38,10 +39,14 @@ export const PAPERS = Object.freeze({
     during2022: row({ cite: 'During et al. 2022, Nature 603', url: 'https://doi.org/10.1038/s41586-022-04446-1' }),
     goderis2021: row({ cite: 'Goderis et al. 2021, Sci. Adv. 7', url: 'https://doi.org/10.1126/sciadv.abe3647' }),
     gulick2019: row({ cite: 'Gulick et al. 2019, PNAS 116', url: 'https://doi.org/10.1073/pnas.1909479116' }),
+    gulick2017: row({ cite: 'Gulick et al. 2017, Proc. IODP 364 (the drilling expedition\'s report)', url: 'https://doi.org/10.14379/iodp.proc.364.2017' }),
     kaiho2016: row({ cite: 'Kaiho et al. 2016, Sci. Rep. 6', url: 'https://doi.org/10.1038/srep28427' }),
     lowery2018: row({ cite: 'Lowery et al. 2018, Nature 558', url: 'https://doi.org/10.1038/s41586-018-0163-6' }),
     nesvorny2021: row({ cite: 'Nesvorný, Bottke & Marchi 2021, Icarus (arXiv copy)', url: 'https://arxiv.org/abs/2107.03458' }),
+    tabor2019: row({ cite: 'Tabor et al. 2019, the soot run\'s output (PANGAEA)', url: 'https://doi.org/10.1594/PANGAEA.909529' }),
+    morgan2022: row({ cite: 'Morgan et al. 2022, Nat. Rev. Earth Environ. 3, 338 (accepted copy)', url: 'https://doi.org/10.1038/s43017-022-00283-y' }),
     rodiouchkina2025: row({ cite: 'Rodiouchkina et al. 2025, Nat. Commun. 16', url: 'https://doi.org/10.1038/s41467-024-55145-6' }),
+    toon2016: row({ cite: 'Toon, Bardeen & Garcia 2016, Atmos. Chem. Phys. 16', url: 'https://doi.org/10.5194/acp-16-13185-2016' }),
     wilf2023: row({ cite: 'Wilf et al. 2023, Cambridge Prisms: Extinction 1', url: 'https://doi.org/10.1017/ext.2023.13' }),
 });
 
@@ -78,7 +83,8 @@ export const CRATER = Object.freeze({
     }),
     burialDepthKm: row({
         value: 1, lo: 0.6, hi: 1.1, kind: 'measured',
-        source: 'Cenozoic carbonate cover: 617 m at the drill site on the peak ring, about 1 km in the middle (Exp. 364 Proceedings)', verified: 'search',
+        source: 'Cenozoic carbonate cover: 617 m at the drill site on the peak ring, about 1 km in the middle (Exp. 364 Proceedings; Morgan et al. 2022)',
+        verified: true, readIn: 'gulick2017', says: '617.33 m at the drill site; the 1 km in the middle was read off the seismic section in Morgan et al. 2022, Fig. 2',
     }),
     drillSite: row({
         name: 'IODP–ICDP Expedition 364, Hole M0077A',
@@ -87,8 +93,7 @@ export const CRATER = Object.freeze({
         suevite: [617.33, 747.02], granitoid: [747.02, 1334.69],
         firstDayDepositM: 130, kind: 'measured',
         source: 'Morgan, Gulick et al., Exp. 364 Proceedings; Gulick et al. 2019 PNAS',
-        verified: 'search',
-        note: 'The position is from the drilling report. The rock depths were read in Gulick et al. 2019: crater rock from 617.34 to 747.14 m below the sea floor, granite under it.',
+        verified: true, readIn: 'gulick2017', says: 'in 19.8 m of water; crater rock from 617.33 to 747.02 m below the sea floor, granite from there to the bottom at 1334.69 m',
     }),
     firstDayM: row({
         value: 130, kind: 'measured', source: 'Gulick et al. 2019 PNAS (melt rock and broken rock laid on the peak ring in the first day)',
@@ -288,23 +293,27 @@ export const VOLATILES = Object.freeze({
     sulfurModelGt: row({ value: 325, sigma: 130, kind: 'inferred', source: 'Artemieva & Morgan 2017 GRL (shock simulation)',
         verified: 'quoted', readIn: 'rodiouchkina2025', says: '325 ± 130 Gt, the figure recent climate models used; Gulick et al. 2019 quotes it as ± 60' }),
     co2Gt: row({ value: 425, sigma: 160, kind: 'inferred', source: 'Artemieva & Morgan 2017 GRL', verified: 'search' }),
-    sootTg: row({ value: 15000, kind: 'inferred', source: 'Bardeen et al. 2017 PNAS (from Wolbach\'s boundary soot)', verified: 'search' }),
+    sootTg: row({ value: 15000, kind: 'inferred', source: 'Bardeen et al. 2017 PNAS (from Wolbach\'s boundary soot)',
+        verified: true, readIn: 'bardeen2017', says: '15,000 Tg of fine soot in the boundary layer (Wolbach et al.); 5,000 Tg would still keep sunlight below 1 % for a year',
+        note: 'Put in near the tropopause, heated by the Sun and lifted to as much as 90 km. The same paper ran 750 Tg too: 5 to 10 % of the light for two years, and nearly as cold.' }),
     sootLowTg: row({ lo: 500, hi: 2600, kind: 'inferred', source: 'Kaiho et al. 2016 Scientific Reports (black carbon in the stratosphere, from molecules in the boundary clay)',
         verified: true, readIn: 'kaiho2016', says: 'three cases: 500, 1500 and 2600 Tg of black carbon',
         note: 'Six to thirty times less than the figure above. How much soot reached the stratosphere is not settled.' }),
-    fineDustTg: row({ value: 2e6, kind: 'inferred', source: 'Senel et al. 2023 Nature Geoscience (0.8–8 µm silicate dust); mass from the same group\'s EGU 2024 abstract (EGU24-6595)', verified: 'search',
-        note: 'A plume of 2 × 10¹⁸ g of micrometre-sized silicate dust, quoted in a search result of the EGU 2024 abstract — an ABSTRACT, not the Nature Geoscience paper, whose own number was not read.' }),
+    fineDustTg: row({ value: 2e6, kind: 'inferred', source: 'Toon, Bardeen & Garcia 2016 ACP: the most rock vapour that can have condensed to fine dust; climate models have used it since',
+        verified: true, readIn: 'toon2016', says: '2 × 10¹⁸ g is an upper limit; the lower limit is zero',
+        note: 'Two teams gave their models this mass and got two different winters: in one the grains clumped and fell out after a few months (Morgan et al. 2022). The 2023 paper on the micrometre-sized silicate dust (Senel et al., Nature Geoscience) was not read; its group\'s EGU 2024 ABSTRACT has the same mass.' }),
 });
 
 export const CLIMATE_TARGETS = Object.freeze([
     row({ id: 'soot', agent: 'soot', massTg: 15000, peakCoolingK: 16, darkYears: 2,
           source: 'Bardeen et al. 2017 PNAS: −16 °C global mean; sunlight below 1 % for almost 2 yr',
-          verified: 'search' }),
+          verified: true, readIn: 'bardeen2017', says: 'the global mean falls by as much as 16 °C, about 28 on land and over 11 in the ocean; sunlight under 1 % for nearly 2 years',
+          note: 'The same team\'s soot run (its own output, read): −15.7 °C in its coldest year, the third; under 1 % of sunlight for 20 months; land 27 °C colder, sea 12.' }),
     row({ id: 'dust', agent: 'fine silicate dust', massTg: null, peakCoolingK: 15, darkYears: 2,
           source: 'Senel et al. 2023: up to −15 °C; photosynthesis shut down for almost 2 yr; dust lingers ~15 yr',
           verified: 'search', note: 'Cooling and duration confirmed; the injected mass is not, so the box is not run for it.' }),
     row({ id: 'sulfate', agent: 'sulfate aerosol', massTg: 100000 * 98 / 32, peakCoolingK: 26, darkYears: null,
-          source: 'Brugger, Feulner & Petri 2017 GRL: at least −26 °C global annual mean, about 30 yr to recover', verified: 'search',
+          source: 'Brugger, Feulner & Petri 2017 GRL: at least −26 °C global annual mean, about 30 yr to recover', verified: 'quoted', readIn: 'morgan2022', says: 'sulfate models: 15 to 26 °C colder in the second to fourth year, 15 to 30 years to recover',
           note: 'For 100 Gt of sulfur (Gulick et al. 2019, read), carried here as sulfuric acid (×98/32). This row used to pair the result with 325 Gt.' }),
 ]);
 
@@ -341,6 +350,7 @@ export const LIFE_RECORD = Object.freeze([
 
 /** What opening the papers changed (2026-12-27), for the page's list. The test never fitted (Tanis) is worked out on the page. */
 export const CORRECTIONS = Object.freeze([
+    { id: 'recovery', readIn: 'tabor2019', text: 'The recovery: this page was still 13 °C cold ten years on. It now uses the output of a published soot run, land and sea apart, which is within 2 °C by then. In that run the light comes back slowly, too: a tenth of it after three years, half after nearly six.' },
     { id: 'sulfur', readIn: 'rodiouchkina2025', text: 'Sulfur: about five times less than this table said. Rocks from five places give 67 ± 39 billion tonnes; the 325 came from a simulation. Climate models that used 325 probably made the first years too cold, though cooling does not fall in step with sulfur.' },
     { id: 'sulfate-run', readIn: 'gulick2019', text: 'The −26 °C sulfate result stood beside the wrong amount: that model was given 100 billion tonnes of sulfur, not 325.' },
     { id: 'iridium', readIn: 'goderis2021', text: 'The iridium figure, 55 ± 3, is Donaldson and Hildebrand\'s of 2001. This table had credited the paper that quotes it.' },

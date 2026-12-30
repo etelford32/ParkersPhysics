@@ -29,6 +29,7 @@ import { joinedDepth, waveShow, WAVE_RAMP, DEG_M } from './tsunami.js';
 import { azimuthal, toVec } from './paleo-map.js';
 import { runupShow } from './scene-model.js';
 import { createModel } from '../paleo/rotations.js';
+import { FROST_GLSL } from './after.js';
 
 const RAD = Math.PI / 180;
 
@@ -51,6 +52,7 @@ export const PLACES = Object.freeze([
  * `sea`: [depth m, r, g, b]; `land`: [height m, r, g, b] in the wet belts, `dry` the same in the dry ones.
  */
 export const DISPLAY = Object.freeze({
+    snow: '#e8eef6', ice: '#c4d6e6', dead: '#62543f',      // the years after: frozen land, frozen sea, and plants that have died (drawn colours)
     verified: false,
     sea: [[0, 0.130, 0.470, 0.450], [150, 0.070, 0.320, 0.360], [1000, 0.024, 0.150, 0.270], [3000, 0.013, 0.085, 0.185], [6000, 0.008, 0.050, 0.120]],
     land: [[0, 0.115, 0.165, 0.062], [400, 0.110, 0.150, 0.058], [1200, 0.190, 0.165, 0.095], [3000, 0.300, 0.270, 0.225]],
@@ -58,6 +60,7 @@ export const DISPLAY = Object.freeze({
     dryBelt: { latDeg: 25, halfDeg: 13 },        // the subtropics, either side
     reliefX: 18, seaReliefX: 5,                  // the relief's slope in the light, × true
     coastKm: 24, coastLoM: 12, coastHiM: 140,    // the coast's raggedness: noise as high as the ground rises in coastKm, held between two heights
+    nearLagS: 350,         // how far ahead of the fine runs' wall the one-degree run's first rise is, close to the crater (measured, tests/chicxulub-wave.mjs)
     frontHours: 0.22, frontInk: 0.8,             // the wave's front: how long the sea stays bright behind it, and how bright
     waveInk: [0.05, 0.19],                       // the sea it has crossed: tinted by the highest water there, low → high
     floodHoldH: 5, floodFadeH: 24, farHoldH: 40, // flooded ground: shown until the run's last hour, then fading
@@ -250,8 +253,10 @@ export const PLANET_GLSL = /* glsl */`
 #define PG_OCT 5      // octaves of the coast's raggedness; a software renderer gets fewer
 #endif
 uniform sampler2D uPgMap; uniform sampler2D uPgWave; uniform sampler2D uPgFlood; uniform mat3 uPgFrame;
-uniform float uPgReady; uniform float uPgOn; uniform float uPgWaveOn; uniform float uPgHours; uniform float uPgFloodInk;
+uniform float uPgReady; uniform float uPgOn; uniform float uPgWaveOn; uniform float uPgHours; uniform float uPgFloodInk; uniform vec2 uPgNear;
 uniform vec4 uPgMapGrid; uniform vec4 uPgWaveGrid;
+uniform sampler2D uPgZone; uniform vec2 uPgYears;      // the years after (after.js): temperatures by latitude; x: whether there is frost to draw, y: how much of the green has died
+${FROST_GLSL}
 ${glRamp('pgSea', DISPLAY.sea)}
 ${glRamp('pgWet', DISPLAY.land)}
 ${glRamp('pgDry', DISPLAY.dry)}
@@ -260,13 +265,18 @@ vec2 pgLatLon(vec3 n) { vec3 q = uPgFrame * n; return vec2(asin(clamp(q.z, -1.0,
 // a read at a texel's centre is that node: rows from the north pole (map) or the first row's southern edge (wave)
 vec4 pgMapAt(vec2 ll) { return textureLod(uPgMap, vec2(((ll.y - uPgMapGrid.y) / uPgMapGrid.z + 0.5) / uPgMapGrid.w, ((uPgMapGrid.x - ll.x) / uPgMapGrid.z + 0.5) / (180.0 / uPgMapGrid.z + 1.0)), 0.0); }
 // the sea the computed wave has crossed: x = opacity, y = whiteness, z = how high it stood there (0–1)
-vec3 pgWaveAt(vec2 ll) {
+vec3 pgWaveAt(vec2 ll, float lagH) {
     float v = (ll.x - uPgWaveGrid.x) / uPgWaveGrid.z / uPgWaveGrid.w; if (v < 0.0 || v > 1.0) return vec3(0.0);
     vec4 t = textureLod(uPgWave, vec2(fract((ll.y - uPgWaveGrid.y) / 360.0), v), 0.0);
-    float age = uPgHours - t.r; if (age <= 0.0) return vec3(0.0, 0.0, t.g);
+    float age = uPgHours - t.r - lagH; if (age <= 0.0) return vec3(0.0, 0.0, t.g);
     float f = exp(-age / ${F(DISPLAY.frontHours)}), a = mix(${F(DISPLAY.waveInk[0])}, ${F(DISPLAY.waveInk[1])}, t.g);
     return vec3(mix(a, ${F(DISPLAY.frontInk)}, f), 0.55 * f, t.g);
 }
+// the planet's run has cells of a degree: its first rise runs one or two of them ahead of the wall the fine runs round the crater have
+// (measured where they meet, 350–500 km out: 250–450 s early). Taken off near the crater, dying out by 1500 km.
+float pgLag(vec3 n) { return ${F(DISPLAY.nearLagS / 3600)} * (1.0 - smoothstep(500.0, 1500.0, acos(clamp(n.y, -1.0, 1.0)) * 6371.0)); }
+// close to the crater the wave is not paint but the sea itself (stage-wave.js): the paint starts where that scene ends (x: km out; y: how much of this holds)
+float pgOutside(vec3 n) { return mix(1.0, smoothstep(uPgNear.x - 45.0, uPgNear.x, acos(clamp(n.y, -1.0, 1.0)) * 6371.0), uPgNear.y); }
 vec3 pgWaveRgb(float s) { return s < 0.5 ? mix(${V(lin(WAVE_RAMP[0]))}, ${V(lin(WAVE_RAMP[1]))}, s * 2.0) : mix(${V(lin(WAVE_RAMP[1]))}, ${V(lin(WAVE_RAMP[2]))}, s * 2.0 - 1.0); }
 // on the globe the ramp stops at its middle, a pale sea-colour: its far end is a yellow made for the flat map's dark ground
 vec3 pgWavePaint(vec3 w) { return mix(pgWaveRgb(min(w.z, 0.5)), vec3(1.0), w.y); }
@@ -281,6 +291,13 @@ PgLook pgLook(vec3 n) {
     o.sea = h > 0.0 ? 0.0 : 1.0;
     vec3 land = mix(pgWet(h), pgDry(h), pgDryness(ll.x)) * (0.82 + 0.36 * chxFbm(n * 60.0 + 5.0, PG_OCT - 2));
     o.rgb = o.sea > 0.5 ? pgSea(-h) : land;
+    if (uPgYears.y > 0.0 && o.sea < 0.5) { float g0 = max(0.0, o.rgb.g - 0.62 * max(o.rgb.r, o.rgb.b)); o.rgb = mix(o.rgb, ${V(lin(DISPLAY.dead))} * (0.75 + 0.5 * chxFbm(n * 34.0 + 9.0, PG_OCT - 2)), uPgYears.y * clamp(g0 * 14.0 + 0.55, 0.0, 1.0)); }
+    if (uPgYears.x > 0.5) {
+        // frozen ground is drawn white, thinly and broken where it is only just frozen (drawn; how frozen is the kernel's)
+        float fr = afFrost(textureLod(uPgZone, vec2(0.5, (ll.x + 90.0) / 180.0), 0.0), max(0.0, h) / 1000.0, 1.0 - o.sea), rag = chxFbm(n * 74.0 + 21.0, PG_OCT - 2);
+        fr = smoothstep(0.0, 1.0, clamp(fr * 1.7 - 0.7 * rag, 0.0, 1.0)); vec3 white = o.sea > 0.5 ? ${V(lin(DISPLAY.ice))} : ${V(lin(DISPLAY.snow))};
+        o.rgb = mix(o.rgb, white * (0.86 + 0.28 * rag), fr * (o.sea > 0.5 ? 0.82 : 0.93));
+    }
     // the relief leans the light: true slopes × the display's factor
     vec3 q = uPgFrame * n, e = vec3(-q.y, q.x, 0.0); e /= max(length(e), 1e-4); vec3 no = cross(q, e);
     float x = o.sea > 0.5 ? ${F(DISPLAY.seaReliefX)} : ${F(DISPLAY.reliefX)};
@@ -289,7 +306,7 @@ PgLook pgLook(vec3 n) {
     o.wave = 0.0;
     if (uPgOn < 0.5) { o.rgb = ${V([0.0116, 0.0685, 0.1559])}; o.normal = n; }        // the continents switched off: plain ocean
     if (uPgWaveOn > 0.0) {
-        if (o.sea > 0.5) { vec3 w = pgWaveAt(ll); o.rgb = mix(o.rgb, pgWavePaint(w), w.x * uPgWaveOn); o.wave = w.x * uPgWaveOn; }
+        if (o.sea > 0.5) { vec3 w = pgWaveAt(ll, pgLag(n)); w.x *= pgOutside(n); o.rgb = mix(o.rgb, pgWavePaint(w), w.x * uPgWaveOn); o.wave = w.x * uPgWaveOn; }
         else if (uPgFloodInk > 0.0 && uPgOn > 0.5) {
             // ground the wave went over: between the old shore and where the run-up line of this bearing stopped
             float d = acos(clamp(n.y, -1.0, 1.0)) * 57.29577951, b = atan(n.x, 1e-7 - n.z) / 6.28318531;      // (never atan(0, 0), which a GPU may answer with anything)

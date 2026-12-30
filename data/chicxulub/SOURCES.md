@@ -11,13 +11,13 @@ Collins et al. 2005, one PNAS article on PMC. Each row now says how its number w
 
 | `verified` | Meaning | Rows |
 |---|---|---|
-| `true` | Read in the paper that reports it (`readIn`, `says`) | 20 |
-| `'quoted'` | Read in a paper that quotes the original | 6 |
-| `'search'` | Seen only in a web-search result quoting the source | 31 |
+| `true` | Read in the paper that reports it (`readIn`, `says`) | 24 |
+| `'quoted'` | Read in a paper that quotes the original | 8 |
+| `'search'` | Seen only in a web-search result quoting the source | 25 |
 | `false` | Written from memory: the crust density and the iridium in chondrites | 2 |
 
 `PAPERS` in `observations.js` lists what was opened, with links. **Not opened**: Range et al. 2022 and Senel et al. 2023 (their
-publishers refuse automated readers), Bardeen et al. 2017 (PMC served a check page), Brugger et al. 2017, Artemieva & Morgan 2017,
+publishers refuse automated readers), Brugger et al. 2017, Artemieva & Morgan 2017,
 Renne et al. 2013, Fischer-Gödde et al. 2024. Their rows stay at `'search'`.
 
 ### What it changed
@@ -47,6 +47,42 @@ search-confirmed; its width in the fit (a factor of 2.5) was left alone on purpo
 - **The sea over the peak ring**: this page's flood covers it 21 minutes after the impact, sooner than Gulick et al.'s 30–60. A miss, kept.
 
 `scripts/chicxulub-report.mjs` prints the reconstruction; `node tests/chicxulub.mjs` gates the table (§1).
+
+## The crater today (2026-12-29)
+
+`data/chicxulub/today.*` and `core/*.webp`, written by `scripts/build-chicxulub-today.py` (every input sha-pinned in `today.json` `pins`). Never hand-edit.
+
+- **Ground**: AWS Terrain Tiles, zoom 10 (~143 m at this latitude): SRTM on land, ETOPO1 at sea. Treetops and roofs are in it.
+- **Gravity**: Sandwell & Smith V34.1 (topex.ucsd.edu), read by byte range. From satellites over the sea; over land the grid carries a global gravity model its notes do not name. Turned into a Bouguer anomaly with flat slabs
+  (0.1119 mGal per metre of land, 0.0687 per metre of water).
+- **Seen from space**: Landsat WELD annual true colour 1998–2000 (the middle of three years at each point) with Blue Marble's large-scale colour, both NASA GIBS.
+- **The core**: photographs out of the PDFs of the Expedition 364 Proceedings (Gulick et al. 2017, chapters 105, 106 and 107; **CC BY 4.0, credit on the page**), turned so that down is down. Unit boundaries and the 17 fossil dates: the same,
+  read. Section tops and densities: PANGAEA 862027 and 883480 (CC BY 3.0).
+- **Wells** (`today.js WELLS`): M0077 in the expedition's report. Chicxulub-1 (1,080 m), Sacapuc-1 (1,000 m), Yucatán-6 (1,040–1,080 m), with their coordinates: Urrutia-Fucugauchi et al. 2025 (doi 10.3389/feart.2025.1550746), **read**; the
+  oil company's own reports had put the breccia at 910–938, 925 and 1,000 m. Yaxcopoil-1 (794 m, 62 km out) and UNAM-5 (332 m, 110 km): Urrutia-Fucugauchi et al. 2011, Geofísica Internacional, **read**; it gives the three UNAM wells as
+  "between 222 and 332 m". UNAM-6 and -7 one by one (282.8, 222.2 m) in search results only; their distances (152, 127 km) read in the 2025 paper.
+- **Rings** (`today.js RINGS`): 40, 75 and 95 km read in Morgan et al. 2022; the sinkholes' ring, 165 ± 5 km across, more than two hundred of them, centred on the coast 17 km east of Progreso, read in Pope, Ocampo & Duller 1993 (NASA-CR-204937).
+- **Water over the ring just after the impact**: 600–700 m, Lowery et al. 2018, read.
+- **How it was found** (oil surveys in the 1970s, shocked rock from old wells in 1990): search results.
+
+## The years after: one run's own output, and eight off a figure (2026-12-29)
+
+**Tabor et al. 2019**, *Simulations of the Impact Winter at the Cretaceous-Paleogene Boundary*, PANGAEA, doi 10.1594/PANGAEA.909529, **CC BY 4.0** (keep the
+credit): the output behind Tabor et al. 2020, GRL 47, e60121. `cntl_mon_30yr.nc.gz`, `soot_mon_20yr.nc.gz`, `dust_mon_20yr.nc.gz` and `SO2_mon_20yr.nc.gz` (sha-pinned, not committed). The first two, reduced to
+`js/chicxulub/soot-run-data.js` by `scripts/build-chicxulub-soot-run.py --dir <dir> [--check]`. **Changes made**: sunlight at the ground averaged over the planet and divided by the
+same month's before; air temperature averaged over 24 belts of latitude, land and sea apart (a mask of our own: how fast the skin cools without light), over a year around each moment;
+the first six months' pace from the tropics (the run starts in January). Since 2026-12-30 the same script writes `js/chicxulub/winter-runs-data.js`: the dust and the sulfur run reduced the same way, what each calendar month adds in all three runs (steps of
+0.4 °C), and rain and evaporation at the latitudes of Tanis, the Gulf shore and the Deccan. How much sulfur that run was given was not found in the files. The big file is on tape: the server answers "please wait" for some minutes.
+
+**Morgan et al. 2022**, *The Chicxulub impact and its environmental consequences*, Nature Reviews Earth & Environment 3, 338–354, doi 10.1038/s43017-022-00283-y, read in full from
+the accepted copy (par.nsf.gov, purl 10349743; sha-pinned). `js/chicxulub/climate-runs-data.js` is read off its Fig. 4 by `scripts/build-chicxulub-climate-runs.py --pdf <file> [--check]`: 4a's
+eight curves (Tabor et al. 2020 and Senel et al. 2021, each with soot, sulfate and dust; two of Brugger et al. 2021; vector art, one vertex a year), and 4b,c, Brugger et al. 2021's
+temperature before the impact and in the coldest year (colour bands; CC BY 4.0). The land and sea cooling of the soot study as the press gave it, 28 and 11 °C, was seen in search results; the run's own
+output gives 27 and 12.
+
+**Bardeen et al. 2017**, *On transient climate change at the Cretaceous−Paleogene boundary due to atmospheric soot injections*, PNAS 114, doi 10.1073/pnas.1708980114, was read on 2026-12-30 (PMC5594694; two days earlier the site had
+served a check page). It gives: 15,000 Tg of fine soot (and 750, 1,500, 5,000 and 35,000 Tg), −16 °C, 28 on land, 11 in the ocean, sunlight under 1 % for nearly two years; soot put in near the tropopause and lifted to as much as 90 km; more than 200 °C of
+warming at 45–60 km; ozone down to 20 % and an ultraviolet index about three times normal from the sixth year. Its two evidence rows are now `true`; the fine dust's mass (2 × 10¹⁸ g) is `true`, read in Toon, Bardeen & Garcia 2016 (ACP 16, 13185, doi 10.5194/acp-16-13185-2016), which calls it an upper limit with a lower limit of zero; the same paper puts the dust and most of the sulfur in at about 70 km and lets them sink below 50.
 
 ## Read from the source: the crater's opening and collapse (2026-12-27)
 

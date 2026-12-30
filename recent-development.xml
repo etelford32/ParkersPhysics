@@ -29,6 +29,16 @@
     </item>
 
     <item>
+      <title>Chicxulub: the dark years month by month, in three winters</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-three-winters</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-three-winters</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;What hid the Sun after the impact: soot, sulfur or dust? Choose one, and the planet, the ground at Tanis and the charts follow a published climate run that was given that one alone, now with real seasons.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Under the soot the first July at Tanis in North Dakota averages 1 °C, where it used to be 26, and a year later the snow is still there in July. Under the sulfur it is never dark, and nearly as cold. Under the dust the first real summer is back after a year.&lt;/li&gt;&lt;li&gt;Rise to orbit works in the dark years too: up through the soot, which a published study lifts as high as 90 km, out into full sunlight, and on until you see how far the ground is frozen that month.&lt;/li&gt;&lt;li&gt;Stop the clock and the planet shows that month: snow far to the south in January, less in July. How deep the snow lies is a rule of thumb, and the landscape is invented; the page says which is which.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html?stand=tanis&amp;amp;then=years&quot;&gt;Open Stand there in the years after&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: the clouds, sea, night and weather a satellite would see</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-real-planet</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-real-planet</guid>
@@ -36,6 +46,56 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;EarthView now draws the low cloud it had been missing, in true greys, with a clean blue horizon, real stars, moonlit nights and a sharper ground when you zoom in. The weather layers are redrawn on top.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Low cloud was missing: off Peru the page drew 2 % cloud where NASA’s mask had 64 %. By day it now adds visible-light pictures, and at night over the sea it compares infrared with the real sea temperature.&lt;/li&gt;&lt;li&gt;Africa, Europe and the Indian Ocean use NOAA’s hourly picture. The tooltip gives each region’s source and age.&lt;/li&gt;&lt;li&gt;City lights go down to single towns, clouds and sea are lit by the Moon at its real place and phase, and the stars are the real ones.&lt;/li&gt;&lt;li&gt;Pressure lines carry their numbers, wind streaks stay evenly spread at every zoom, and forecast rain and satellite rain share one scale. They draw from our own forecast at about 28 km detail once a run is stored in the new form, and from the coarser one until then.&lt;/li&gt;&lt;li&gt;The aurora has height. NOAA’s map sets where it is and how strong; its folds, the ripple on the sea and the finest cloud lumps are invented.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub, the film: from space to stone in four and a half minutes</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-film</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-film</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;One Play runs through the whole page: the last twenty seconds in real time, the crater cut open, a river bank in North Dakota as the Sun goes out and the sky burns, up to orbit, the dark years, and the rock that lies there today.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The film uses the page’s own views, in the order things happened: it cuts between places, but its clock never runs backwards. The small line under the picture says what is calculated, published or invented.&lt;/li&gt;&lt;li&gt;With sound, if you want it. When things are heard is calculated: the impact and the burning sky are silent, and the blast reaches North Dakota two and a half hours late. The music is invented.&lt;/li&gt;&lt;li&gt;Touch the picture and it stops: look around, then press Play and it carries on. Nineteen marks on the slider take you straight to a part.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html?film=1&quot;&gt;Open Watch the film&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Play on the Chicxulub page now runs on fast screens</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-play-fixed</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-play-fixed</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;On a computer that draws the page smoothly, pressing Play did nothing: the clock stayed at 20 seconds before the impact. It now runs at the right pace on every screen.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The clock kept its place in the slider, and the slider rounds. At 60 pictures a second each step was too small to survive the rounding. On slow computers the steps were big enough, so we had not seen it.&lt;/li&gt;&lt;li&gt;The same fault made “Stand there” stand still and the filling of the crater run too slowly. A test now holds Play to its pace at 60 and 240 pictures a second.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub today: buried, found, and drilled</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-today</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-today</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Watch 66 million years of limestone bury the crater, then look for it: from space, in the bare ground, in gravity, or with the ground turned to glass. Then go down the hole drilled into it in 2016, beside photographs of the rock.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;We tried 331,449 circles on a map of the hollows in the ground, all over the northern peninsula, with nothing said about a crater. The best one is centred 4 km from the crater’s known centre: a groove 2 to 4 m deep that bends round it for 140 km.&lt;/li&gt;&lt;li&gt;Down the drill hole: 12 real photographs of the core, from sea-floor mud through the rock laid down on the day of the impact to shattered granite from deep in the crust.&lt;/li&gt;&lt;li&gt;For its first 13 million years the crater gained only 11 m of mud. The first 111 m are dated by fossils; the rest is drawn at a steady pace, and marked.&lt;/li&gt;&lt;li&gt;A miss, shown on the page: wells find the crater’s floor about 0.8 km higher than the crater this page works out, even if there had been no sea.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html?today=ground&quot;&gt;Open Find the ring in the ground&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/chicxulub.html?today=hole&quot;&gt;Open Go down the drill hole&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the dark years, and the way back</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-years-after</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-years-after</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;See under the dust as the continents freeze, stand at Tanis with a lamp a year after the impact, and watch the light come back. The page now uses the output of a published climate simulation; before, the page stayed cold for decades.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Correction: ten years on, the page was still 13 °C too cold. It now uses the output of a published soot simulation: 16 °C of cooling at worst, a tenth of the light back after three years, and within 2 °C of normal in ten.&lt;/li&gt;&lt;li&gt;See through the dust: the frozen ground spreads south for almost three years, then draws back. Most of the tropics and the sea never freeze.&lt;/li&gt;&lt;li&gt;Stand there now has “The years after”: the river at Tanis frozen in two months, a July that averages −4 °C, dead trees, the first Sun in the sixth year, and ferns.&lt;/li&gt;&lt;li&gt;The snow, the lamp and the plants are drawn, and the page says so. The picture has no seasons: its temperatures are averages over a year.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html?stand=tanis&amp;amp;then=years&quot;&gt;Open Stand at Tanis, in the years after&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: fall beside the asteroid, and a tsunami that breaks</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-opening-wave</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-opening-wave</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The page now opens beside the asteroid, 274 km up with the Earth below, and Play falls with it to the sea. The tsunami is a breaking front about a kilometre high instead of a flat pale sheet.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The asteroid is in the first picture on every screen. Before, it was off the top for the first seconds, and on a phone it hid behind the small globe.&lt;/li&gt;&lt;li&gt;The wave breaks at its front and trails streaks of foam that the water carries away, and the story now stops to look at it.&lt;/li&gt;&lt;li&gt;From the sea: you stand 300 m above the water, 330 km away, and rise over the wave when it comes.&lt;/li&gt;&lt;li&gt;A check nobody tuned: the front runs at the speed theory gives for a breaking wave of its height, to within 8 %.&lt;/li&gt;&lt;li&gt;The asteroid’s face and the stars are invented, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub reconstruction&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
     <item>
@@ -456,66 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;Close in, EarthView now draws Landsat and Sentinel-2 imagery at up to 30 m per pixel, about eight times sharper than before. It is built from the last few weeks of passes, keeping for each spot a look where the ground was clear.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;For every pixel the middle look by brightness is kept whole, so clouds (the brightest) and their shadows (the darkest) drop out while at least half the passes saw clear ground.&lt;/li&gt;&lt;li&gt;Where fewer than three passes saw the ground, the coarser daily imagery shows instead; nothing is filled in from a single look.&lt;/li&gt;&lt;li&gt;The detail line says what you are looking at, for example &amp;quot;median of 7 looks · 2026-12-11 – 2026-12-19 · Landsat + Sentinel-2&amp;quot;.&lt;/li&gt;&lt;li&gt;Fixed on the way: when yesterday&amp;#39;s daily image existed but had not covered your area, EarthView now shows the day before instead of the base map.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView: a Map view that looks straight down, and a Fly view over the ground</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-map-fly-cameras</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-map-fly-cameras</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Close to the ground the globe camera swung in wide arcs, because it turns about a point deep under the surface. EarthView now has two ground cameras: Map looks straight down with north up, and Fly stands on the horizon.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In the Map, drag to move the ground with the pointer and scroll to zoom toward where you point. In Fly, W A S D move, Q and E go down and up, and a drag looks around.&lt;/li&gt;&lt;li&gt;Scroll in at the closest globe view and push once more: you land in the Map over the place under the pointer. Push out twice at the top of the Map to return to the globe. Esc also returns.&lt;/li&gt;&lt;li&gt;The Map and Fly views ride the turning Earth, so they stay over their place while the clock runs.&lt;/li&gt;&lt;li&gt;The Orbit / Map / Fly switch is in the layer panel under &amp;quot;Go to a region&amp;quot;, with a N↑ button to turn north up.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView: come down to 300 m above the ground, and zoom toward where you point</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-land-camera</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-land-camera</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;With 3D terrain on, the camera now comes down to 300 m above the ground drawn under it, where it used to stop at 25 km. The height is read from the same terrain the view draws, so the camera can never end up inside a hill, and at that height the relief is drawn at its true scale.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The scroll wheel now zooms toward the ground under the pointer instead of the middle of the screen. Pointed at a valley off to one side, the valley stays under the pointer as you zoom.&lt;/li&gt;&lt;li&gt;Close to the ground the terrain no longer shakes as the camera moves. Its positions are now stored relative to a nearby point, so the graphics card&amp;#39;s rounding no longer moves the ground by up to a pixel.&lt;/li&gt;&lt;li&gt;The detail of the terrain mesh now follows your height above the ground, not above sea level. Over high mountains it gets as fine as it should, while the view still reaches the horizon.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Rain odds now come from the ECMWF ensemble, after it won a head-to-head test</title>
-      <link>https://parkersphysics.com/recent-development.html#rain-odds-ecmwf</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#rain-odds-ecmwf</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The daily rain odds on Climalytix and EarthView now come from the European ECMWF ensemble instead of NOAA&amp;#39;s GEFS. We scored both the same way, on the same 834 rain gauges and 91 forecasts, and ECMWF was better on every day from 1 to 13.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Chance of a wet day, scored against each gauge&amp;#39;s own normal: 0.43 on day 1 instead of 0.39, 0.25 on day 5 instead of 0.19, about a day and a half of extra lead.&lt;/li&gt;&lt;li&gt;Averaging the two models did not beat ECMWF alone, so we did not ship a blend.&lt;/li&gt;&lt;li&gt;ECMWF&amp;#39;s free data stops at 15 days, so weeks 2 to 4 still come from GEFS. If ECMWF has no run, GEFS answers with its own calibration and the card says so.&lt;/li&gt;&lt;li&gt;Every card names the model behind its numbers and credits ECMWF&amp;#39;s open data (CC BY 4.0). The validation page now draws both models&amp;#39; skill side by side.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/validation.html&quot;&gt;Open Validation record&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Ring Current: a 7-day Dst outlook, scored on our own archive</title>
-      <link>https://parkersphysics.com/recent-development.html#dst-outlook</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#dst-outlook</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;The Ring Current page now forecasts the Dst index hour by hour for the next seven days, every day, not only when a CME is on its way, and only from what has already been measured: the L1 solar wind that has already passed the spacecraft out to a day and a half, then how Dst decays toward its typical level and where it stood one solar rotation earlier.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Every lead time was scored on 131 days of our own archive, on weeks the fit never saw, against two references: Dst staying where it is, and Dst at its typical level. Against the first, error falls by about a third in the first hours and by about half at 2–7 days. Against the typical level the margin is large in the first day but only about a tenth at 2–7 days. The table shows both, with 95 % intervals.&lt;/li&gt;&lt;li&gt;The wind terms cut the error at 1 hour from 4.4 to 3.6 nT and at 1 day from 15.4 to 12.0 nT. In storm hours the first-hour forecast is now well ahead of Dst staying put, where Dst&amp;#39;s history alone could not beat it.&lt;/li&gt;&lt;li&gt;Each term is used only at the lead times where it measurably helped. The 27-day term shifted to 21, 25, 30 or 34 days never helps, so the effect is the Sun&amp;#39;s rotation and not a fitting accident. If the wind feed has a gap, the first day falls back to Dst alone and the panel says so.&lt;/li&gt;&lt;li&gt;The shaded band is the range the forecast missed by 80 % of the time on held-out weeks, and it covers 78–80 % of them.&lt;/li&gt;&lt;li&gt;It cannot see a CME or stream that has not reached L1 yet, and storm onsets are its biggest misses. When a CME is in flight, the flux-rope forecast of its Dst is drawn beside it in violet, never blended.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/ring-current.html&quot;&gt;Open Ring Current&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Orbit Bands: the air, the drag and the traffic in each band of low Earth orbit</title>
-      <link>https://parkersphysics.com/recent-development.html#orbit-bands</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#orbit-bands</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Missions</category>
-      <description>&lt;p&gt;A new page that takes the altitude bands mission planners think in, from the entry interface at 80 km to the top of low Earth orbit at 2000 km, and asks of each one: how thick is the air, how fast does it bring a spacecraft down, how much does that change with the Sun and in a storm, and how many objects actually fly there.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Density, drag, height lost per day and orbital lifetime for every band under today&amp;#39;s NOAA solar and geomagnetic indices, for the kind of spacecraft you pick, from a Starlink-class bus to a dense upper stage.&lt;/li&gt;&lt;li&gt;A lifetime-against-altitude chart at solar minimum, now and solar maximum, with the 5-year and 25-year deorbit rules marked, on the same altitude axis as a histogram of the real catalogue: over 11,000 of the 17,000 active satellites live between 450 and 600 km.&lt;/li&gt;&lt;li&gt;What each named storm does to each band, measured against the same day&amp;#39;s Sun with a quiet magnetic field. The page says where the model overshoots: for the May 2024 storm it gives about five times the drag at the station band, where the measured jump was about two.&lt;/li&gt;&lt;li&gt;Most break-up debris is on stretched orbits that cross several bands, so each band counts what lives there and what passes through.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/orbit-bands.html&quot;&gt;Open Orbit Bands&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/station-traffic.html&quot;&gt;Open Station Traffic&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Station Traffic: who is arriving at, docked to and leaving the ISS and Tiangong</title>
-      <link>https://parkersphysics.com/recent-development.html#station-traffic</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#station-traffic</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Missions</category>
-      <description>&lt;p&gt;A new page that tracks every crew and cargo vehicle around the two crewed stations — Crew and Cargo Dragon, Cygnus, Soyuz, Progress, Starliner, HTV-X, Shenzhou and Tianzhou — from the public orbital elements alone, and says for each one whether it is at the station, approaching, departing or flying somewhere else.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Every status comes from the orbits, not a schedule: a vehicle is approaching when it is in the station&amp;#39;s orbital plane and closing in phase, which happens when it flies a lower, faster orbit behind the station.&lt;/li&gt;&lt;li&gt;A phasing chart puts the station at the centre and every vehicle at its true distance ahead or behind along the orbit and its height above or below, with a line showing where it drifts in the next orbit.&lt;/li&gt;&lt;li&gt;Pick a vehicle to see its range to the station over the next 48 hours and its closest coasting approach. These are computed with no engine burns, and the page says so: a real rendezvous is a planned series of burns.&lt;/li&gt;&lt;li&gt;Checked against the real catalogue: every vehicle docked at the ISS is published with the ISS&amp;#39;s own orbital elements, and each row now says when that is so. Docked and holding nearby still look the same from the elements, the docking port is unknown, and every set&amp;#39;s age is shown with old ones flagged.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/station-traffic.html&quot;&gt;Open Station Traffic&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

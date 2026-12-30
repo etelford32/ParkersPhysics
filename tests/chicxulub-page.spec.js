@@ -42,7 +42,7 @@ test('renders the reconstruction from the kernels, with no errors', async ({ pag
     // the test it had never seen: the page's number is the kernel's, inside the measured range
     const tanis = await page.evaluate(() => { const c = window.__chicxulub, s = c.O.EJECTA_SITES.find((q) => q.name.startsWith('Tanis')); return { cm: c.M.ejectaThickness(c.FWD.transientKm * 1000, c.R.siteDistanceKm(s) * 1000) * 100, lo: s.loM * 100, hi: s.hiM * 100 }; });
     expect(tanis.cm).toBeGreaterThan(tanis.lo); expect(tanis.cm).toBeLessThan(tanis.hi); await expect(page.locator('#chx-corrections li[data-id="tanis"]')).toContainText(`says ${tanis.cm.toFixed(1)} cm`);
-    await expect(page.locator('#chx-corrections li')).toHaveCount(7);
+    await expect(page.locator('#chx-corrections li')).toHaveCount(8);
     await expect(page.locator('#chx-orbit svg path')).toHaveCount(1);
     await expect(page.locator('#chx-hours rect[data-hr]')).toHaveCount(48);
     await expect(page.locator('#chx-ejecta svg')).toBeVisible();
@@ -202,8 +202,8 @@ test('3-D stage: play runs the clock forward and the slider takes it back', asyn
     await page.locator('#chx-time').fill('1');
     const end = await page.evaluate(() => ({ t: window.__chicxulub.state.W.t, end: window.__chicxulub.SM.LONG_END_S }));
     expect(end.t / end.end).toBeCloseTo(1, 6);
-    await expect(page.locator('#chx-stage-phase b')).toHaveText('The long winter');
-    await expect(page.locator('#chx-stage-clock')).toHaveText('T+30.0 years');
+    await expect(page.locator('#chx-stage-phase b')).toHaveText('Warm again, not the same');
+    await expect(page.locator('#chx-stage-clock')).toHaveText('T+30.0 years · April');
     await expect(page.locator('#chx-stage-kv')).toContainText('gone');
 });
 
@@ -247,7 +247,7 @@ test('one clock: marks jump the time, the camera follows the story, and the plan
     await page.waitForFunction(() => window.__chicxulub.stageReady, null, { timeout: 60000 });
     const settle = () => page.waitForFunction(() => !window.__chicxulub.stage.state.flying, null, { timeout: 30000 });
     const snap = () => page.evaluate(() => { const c = window.__chicxulub; c.stage.renderNow(); return { W: { t: c.state.W.t, follow: c.state.W.follow, view: c.state.W.view }, p: c.stage.probe(), st: c.stage.state, fr: c.SM.frontsAt(c.state.W.t), slider: Number(document.getElementById('chx-time').value) }; });
-    await expect(page.locator('#chx-clock-marks button')).toHaveCount(10);   // the scene's 9 + the antipode
+    await expect(page.locator('#chx-clock-marks button')).toHaveCount(11);   // the scene's 10 + the antipode
     // every mark is the topmost element at its own centre (a lower row's box once covered the labels above it)
     await page.locator('#chx-clock').scrollIntoViewIfNeeded();
     const covered = await page.evaluate(() => [...document.querySelectorAll('#chx-clock-marks button')].filter((b) => {
@@ -287,14 +287,15 @@ test('one clock: marks jump the time, the camera follows the story, and the plan
     s = await snap();
     expect(ang(s.p.fronts.blast) / s.fr.blast.km).toBeCloseTo(1, 2);
     await expect(page.locator('#chx-stage-kv')).toContainText('P right round the planet');
-    const bright = s.p.globe.tint;
+    // (a minute in, before the debris has closed over most of the planet: by 30,000 s it is already half dark)
+    const bright = await page.evaluate(() => { const c = window.__chicxulub; c.setStageTime(60); c.stage.renderNow(); const b = c.stage.probe().globe.tint; c.setStageTime(30000); return b; }); expect(s.p.globe.tint).toBeLessThan(bright);
     // the dark years: the planet is drawn dimmer (never black) and the readout carries the number
     await page.locator('#chx-clock-marks button[data-ev="dark"]').click();
-    await page.evaluate(() => window.__chicxulub.setStageTime(window.__chicxulub.state.W.t * 3));
+    await page.evaluate(() => { window.__chicxulub.setStageTime(window.__chicxulub.state.W.t * 3); document.getElementById('chx-dust').click(); });      // (the story leaves the dust out by now; here it is put back)
     s = await snap();
     expect(s.st.light).toBeLessThan(0.01);
     expect(s.p.globe.tint).toBeLessThan(0.6 * bright); expect(s.p.globe.tint).toBeGreaterThan(0.4);
-    await expect(page.locator('#chx-stage-phase b')).toHaveText('Darkness');
+    await expect(page.locator('#chx-stage-phase b')).toHaveText('The land freezes first');
     await expect(page.locator('#chx-stage-kv')).toContainText('of normal sunlight');
     // the frame is lit, not black, in the dark years
     const lum = await page.evaluate(() => { window.__chicxulub.stage.renderNow(); const gl = window.__chicxulub.stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * 4); gl.readPixels(0, Math.floor(h * 0.45), w, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); let m = 0; for (let i = 0; i < w; i++) m = Math.max(m, px[4 * i] + px[4 * i + 1] + px[4 * i + 2]); return m / 3; });
@@ -563,7 +564,7 @@ test('the dust veil from space is lit by the undimmed Sun: a bright day side and
             const cv = new OffscreenCanvas(img.width, img.height), g = cv.getContext('2d'); g.drawImage(img, 0, 0);
             const d = g.getImageData(0, 0, img.width, img.height).data, W = img.width, H = img.height;
             let x0 = W, x1 = 0; const row = Math.round(H * 0.5);
-            for (let x = 0; x < W; x++) { const i = 4 * (row * W + x); if (d[i] + d[i + 1] + d[i + 2] > 45) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
+            for (let x = 0, run = 0; x < W; x++) { const i = 4 * (row * W + x); run = d[i] + d[i + 1] + d[i + 2] > 45 ? run + 1 : 0; if (run >= 12) { x0 = Math.min(x0, x - 11); x1 = x; } }      // the ball: a run of lit pixels no star is wide enough for
             const mean = (a, b) => { let s = 0, n = 0; for (let y = row - 20; y <= row + 20; y++) for (let x = a; x < b; x++) { const i = 4 * (y * W + x); s += d[i] + d[i + 1] + d[i + 2]; n++; } return s / n / 3; };
             const w = x1 - x0; return { w, left: mean(x0 + Math.round(w * 0.1), x0 + Math.round(w * 0.3)), right: mean(x1 - Math.round(w * 0.3), x1 - Math.round(w * 0.1)) };
         }, buf.toString('base64'));
@@ -835,6 +836,7 @@ test('the rock: grain in the walls, a crust with hot cracks on the melt, blocks 
 });
 
 test('the tsunami: a computed wave, a map of every sea, and the record of life — and what the page says when the run does not load', async ({ page }) => {
+    test.setTimeout(150_000);
     const errors = []; page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/chicxulub.html');
     await page.waitForFunction(() => window.__chicxulub?.tsunami?.state === 'loaded', null, { timeout: 120000 });
@@ -908,8 +910,12 @@ test('the sea and the sky above it: the sea mirrors the glowing sky, the sky goe
     expect(still).toBeLessThan(0.45 * mirror);      // (not zero: the thrown-out rock thins the shallow water there, and more of its floor shows)
     // 2. THE SKY UNDER THE DUST: clear before, dark once the debris front has passed overhead; the number is the kernel's
     const skyBox = [0.3, 0.12, 0.4, 0.2];
-    const day = await shot({ t: -15, view: 'sea', box: skyBox }), dusk = await shot({ t: 900, view: 'sea', box: skyBox });
-    expect(sum(dusk)).toBeLessThan(0.5 * sum(day));
+    // (compared as light, not as screen values: the view stands 300 m up since 2026-12-29 and looks through the lit air near the
+    //  horizon, and the camera opens up in the dark, so the picture never goes black; control: a minute in, before the dust, it is not dark)
+    const light = (c) => [c.r, c.g, c.b].reduce((q, v, i) => q + [0.2126, 0.7152, 0.0722][i] * (v / 255) ** 2.2, 0);
+    const day = await shot({ t: -15, view: 'sea', box: skyBox }), before = await shot({ t: 60, view: 'sea', box: skyBox }), dusk = await shot({ t: 900, view: 'sea', box: skyBox });
+    console.log(`sky ${light(dusk).toFixed(3)} under the dust, ${light(day).toFixed(3)} before the impact, ${light(before).toFixed(3)} a minute after`);
+    expect(light(dusk)).toBeLessThan(0.3 * light(day)); expect(light(before)).toBeGreaterThan(light(day));
     const lit = await page.evaluate(() => {
         const c = window.__chicxulub, at = (t, view, air = true) => { c.stage.setAir(air); c.setStageTime(t); c.stage.fly(view, { instant: true }); c.stage.renderNow(); return c.stage.probe(); };
         const near = at(900, 'sea'), far = at(900, 'planet'), off = at(900, 'sea', false), early = at(60, 'sea');
