@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Tue, 29 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 30 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>EarthView: the clouds, sea, night and weather a satellite would see</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-real-planet</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-real-planet</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;EarthView now draws the low cloud it had been missing, in true greys, with a clean blue horizon, real stars, moonlit nights and a sharper ground when you zoom in. The weather layers are redrawn on top.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Low cloud was missing: off Peru the page drew 2 % cloud where NASA’s mask had 64 %. By day it now adds visible-light pictures, and at night over the sea it compares infrared with the real sea temperature.&lt;/li&gt;&lt;li&gt;Africa, Europe and the Indian Ocean use NOAA’s hourly picture. The tooltip gives each region’s source and age.&lt;/li&gt;&lt;li&gt;City lights go down to single towns, clouds and sea are lit by the Moon at its real place and phase, and the stars are the real ones.&lt;/li&gt;&lt;li&gt;Pressure lines carry their numbers, wind streaks stay evenly spread at every zoom, and forecast rain and satellite rain share one scale. They draw from our own forecast at about 28 km detail once a run is stored in the new form, and from the coarser one until then.&lt;/li&gt;&lt;li&gt;The aurora has height. NOAA’s map sets where it is and how strong; its folds, the ripple on the sea and the finest cloud lumps are invented.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Chicxulub, the film: from space to stone in four and a half minutes</title>
@@ -66,6 +76,16 @@
       <category>New layer / feature</category>
       <category>Earth</category>
       <description>&lt;p&gt;The page now opens beside the asteroid, 274 km up with the Earth below, and Play falls with it to the sea. The tsunami is a breaking front about a kilometre high instead of a flat pale sheet.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The asteroid is in the first picture on every screen. Before, it was off the top for the first seconds, and on a phone it hid behind the small globe.&lt;/li&gt;&lt;li&gt;The wave breaks at its front and trails streaks of foam that the water carries away, and the story now stops to look at it.&lt;/li&gt;&lt;li&gt;From the sea: you stand 300 m above the water, 330 km away, and rise over the wave when it comes.&lt;/li&gt;&lt;li&gt;A check nobody tuned: the front runs at the speed theory gives for a breaking wave of its height, to within 8 %.&lt;/li&gt;&lt;li&gt;The asteroid’s face and the stars are invented, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub reconstruction&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>EarthView: opens on a planet, with one menu</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-one-menu</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-one-menu</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;EarthView now opens on a quiet, slowly turning Earth with everything folded away. The forecast card and the layers panel are one menu, and clouds are drawn in 3-D on ordinary computers.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;One menu with Forecast and Map tabs and one search box for places and layers. Ninety-four switches became 16 controls, and no layer was dropped.&lt;/li&gt;&lt;li&gt;Clouds were wrong over much of the world: every infrared request asked NASA for a layer name that does not exist. They now show what the satellites saw.&lt;/li&gt;&lt;li&gt;The 3-D clouds never switched on for a 60 Hz screen. They do now, and step back if the computer cannot keep up. Phones keep the flat clouds.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
     <item>
@@ -496,26 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;With 3D terrain on, the camera now comes down to 300 m above the ground drawn under it, where it used to stop at 25 km. The height is read from the same terrain the view draws, so the camera can never end up inside a hill, and at that height the relief is drawn at its true scale.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The scroll wheel now zooms toward the ground under the pointer instead of the middle of the screen. Pointed at a valley off to one side, the valley stays under the pointer as you zoom.&lt;/li&gt;&lt;li&gt;Close to the ground the terrain no longer shakes as the camera moves. Its positions are now stored relative to a nearby point, so the graphics card&amp;#39;s rounding no longer moves the ground by up to a pixel.&lt;/li&gt;&lt;li&gt;The detail of the terrain mesh now follows your height above the ground, not above sea level. Over high mountains it gets as fine as it should, while the view still reaches the horizon.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Rain odds now come from the ECMWF ensemble, after it won a head-to-head test</title>
-      <link>https://parkersphysics.com/recent-development.html#rain-odds-ecmwf</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#rain-odds-ecmwf</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The daily rain odds on Climalytix and EarthView now come from the European ECMWF ensemble instead of NOAA&amp;#39;s GEFS. We scored both the same way, on the same 834 rain gauges and 91 forecasts, and ECMWF was better on every day from 1 to 13.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Chance of a wet day, scored against each gauge&amp;#39;s own normal: 0.43 on day 1 instead of 0.39, 0.25 on day 5 instead of 0.19, about a day and a half of extra lead.&lt;/li&gt;&lt;li&gt;Averaging the two models did not beat ECMWF alone, so we did not ship a blend.&lt;/li&gt;&lt;li&gt;ECMWF&amp;#39;s free data stops at 15 days, so weeks 2 to 4 still come from GEFS. If ECMWF has no run, GEFS answers with its own calibration and the card says so.&lt;/li&gt;&lt;li&gt;Every card names the model behind its numbers and credits ECMWF&amp;#39;s open data (CC BY 4.0). The validation page now draws both models&amp;#39; skill side by side.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/validation.html&quot;&gt;Open Validation record&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Ring Current: a 7-day Dst outlook, scored on our own archive</title>
-      <link>https://parkersphysics.com/recent-development.html#dst-outlook</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#dst-outlook</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;The Ring Current page now forecasts the Dst index hour by hour for the next seven days, every day, not only when a CME is on its way, and only from what has already been measured: the L1 solar wind that has already passed the spacecraft out to a day and a half, then how Dst decays toward its typical level and where it stood one solar rotation earlier.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Every lead time was scored on 131 days of our own archive, on weeks the fit never saw, against two references: Dst staying where it is, and Dst at its typical level. Against the first, error falls by about a third in the first hours and by about half at 2–7 days. Against the typical level the margin is large in the first day but only about a tenth at 2–7 days. The table shows both, with 95 % intervals.&lt;/li&gt;&lt;li&gt;The wind terms cut the error at 1 hour from 4.4 to 3.6 nT and at 1 day from 15.4 to 12.0 nT. In storm hours the first-hour forecast is now well ahead of Dst staying put, where Dst&amp;#39;s history alone could not beat it.&lt;/li&gt;&lt;li&gt;Each term is used only at the lead times where it measurably helped. The 27-day term shifted to 21, 25, 30 or 34 days never helps, so the effect is the Sun&amp;#39;s rotation and not a fitting accident. If the wind feed has a gap, the first day falls back to Dst alone and the panel says so.&lt;/li&gt;&lt;li&gt;The shaded band is the range the forecast missed by 80 % of the time on held-out weeks, and it covers 78–80 % of them.&lt;/li&gt;&lt;li&gt;It cannot see a CME or stream that has not reached L1 yet, and storm onsets are its biggest misses. When a CME is in flight, the flux-rope forecast of its Dst is drawn beside it in violet, never blended.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/ring-current.html&quot;&gt;Open Ring Current&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

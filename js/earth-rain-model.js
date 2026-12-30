@@ -106,6 +106,17 @@ export function sceneColorFor(srgb, exposure) {
     }
     return x;
 }
+/** sceneColorFor, for a table that must have an answer everywhere: a colour the curve cannot make (a deep
+ *  crimson, 198 28 74, sends the solver to 1e10 and draws black) is eased toward its own grey until it can. */
+export function sceneColorSoft(srgb, exposure) {
+    let c = [...srgb];
+    for (let i = 0; exposure != null && i < 20; i++) {
+        const x = sceneColorFor(c, exposure), e = Math.max(...acesFilmic(x, exposure).map((v, k) => Math.abs(v - srgbDecode(c[k]))));
+        if (e < 0.05) return x;
+        const m = (c[0] + c[1] + c[2]) / 3; c = c.map((v) => v + (m - v) * 0.12);
+    }
+    return sceneColorFor(c, exposure);
+}
 function solve3(A, b) {
     const det = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
     const D = det(A) || 1e-12;

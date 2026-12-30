@@ -145,7 +145,8 @@ export function windColorCss(s01, altKm) {
  */
 export const WIND_PALETTE_NOTE =
     'Blue = wind. Brighter = faster. Deeper shade = lower altitude ' +
-    '(10 m darkest → 250 hPa palest; shade follows √altitude).';
+    '(10 m darkest → 250 hPa palest; shade follows √altitude). ' +
+    'The streaks move at one pace at every zoom, so read speed from the colour.';
 
 // ── Pure helpers the test uses (exported so the gate measures the SAME
 //    quantities a reader would, not a re-derivation) ─────────────────────

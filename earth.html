@@ -3604,8 +3604,8 @@ import './js/telemetry.js';
 <button type="button" id="evm-natural" aria-pressed="true">Natural</button>
 <div class="lyr" data-l="lyr-weather" title="Air temperature 2 m above the ground, on the scale below. The dark notch is the freezing line."><input type="checkbox" id="lyr-weather"><span class="lyr-status" data-layer="weather-temp" title="waiting"></span><label for="lyr-weather">Temperature</label></div>
 <div class="lyr" data-l="lyr-tempvol" title="Ray-marched 3-D temperature volume: surface 2 m + real 850/500 hPa anchors (Open-Meteo pressure levels), lapse-extrapolated to the tropopause. The bright sheet is the 0 °C freezing level. Vertical scale exaggerated for visibility; temperatures are real. Scrub the timeline — the next 24 h evolve via the in-browser multi-level advection model (each level advected by its own steering wind), blending into NWP out to +72 h."><input type="checkbox" id="lyr-tempvol"><span class="lyr-status" data-layer="tempvol" title="waiting"></span><label for="lyr-tempvol">Temperature in 3D</label></div>
-<div class="lyr" data-l="lyr-precip-rate" title="Open-Meteo precipitation rate as a NEXRAD-style radar palette (mm/hr)."><input type="checkbox" id="lyr-precip-rate"><label for="lyr-precip-rate">Rain</label></div>
-<div class="lyr" data-l="lyr-obs-precip-rate" title="NASA IMERG: precipitation seen by satellites, for the slider’s day."><input type="checkbox" id="lyr-obs-precip-rate"><span class="lyr-status" data-layer="precip-rate" title="waiting"></span><label for="lyr-obs-precip-rate">Rain, satellite</label><span class="lyr-count" data-obs-date="precip-rate">latest</span></div>
+<div class="lyr" data-l="lyr-precip-rate" title="How hard it is forecast to rain or snow, mm an hour. Our own GFS run where it covers the clock."><input type="checkbox" id="lyr-precip-rate"><label for="lyr-precip-rate">Rain</label></div>
+<div class="lyr" data-l="lyr-obs-precip-rate" title="Rain and snow that satellites saw (NASA GPM IMERG, every half hour, about 5½ hours behind). The same colours as the forecast."><input type="checkbox" id="lyr-obs-precip-rate"><span class="lyr-status" data-layer="precip-rate" title="waiting"></span><label for="lyr-obs-precip-rate">Rain, satellite</label><span class="lyr-count" data-obs-date="precip-rate">latest</span></div>
 <div class="lyr" data-l="lyr-humidity" title="Relative humidity (%): tan = dry, blue = saturated. Hidden below 30% RH so deserts stay readable."><input type="checkbox" id="lyr-humidity"><label for="lyr-humidity">Humidity</label></div>
 <div class="lyr" data-l="lyr-mist" title="Mist and fog: gated on RH ≥ 85% AND low-cloud fraction ≥ 0.3. Coastal valleys and tropical convergence zones glow soft white."><input type="checkbox" id="lyr-mist"><label for="lyr-mist">Mist and fog</label></div>
 <div class="lyr" data-l="lyr-convergence" title="Wind convergence / uplift — the dynamical signal the forecast grows precipitation from. Indigo→cyan = converging air rising (storms building); amber = diverging air sinking (clearing). Scrub the timeline to watch storm-genesis lines develop."><input type="checkbox" id="lyr-convergence"><label for="lyr-convergence">Uplift</label></div>
@@ -3637,9 +3637,9 @@ import './js/telemetry.js';
 </div>
 <div class="evm-opts" id="evm-o-wind" hidden>
 <div class="evm-chips">
-<div class="lyr" data-l="lyr-wind" title="Wind 10 m above the ground, as moving streaks: brighter is faster."><input type="checkbox" id="lyr-wind"><span class="lyr-status" data-layer="wind" title="waiting"></span><label for="lyr-wind">Surface</label></div>
-<div class="lyr" data-l="lyr-wind-850" title="850 hPa winds (~1.5 km) — the boundary-layer steering flow that carries low cloud decks. Real Open-Meteo pressure-level data on the 5° grid, same feed the multi-level advection model steers with. Rendered as particle trails on its own shell above the surface streaks."><input type="checkbox" id="lyr-wind-850"><span class="lyr-status" data-layer="wind-850" title="waiting"></span><label for="lyr-wind-850">1.5 km</label></div>
-<div class="lyr" data-l="lyr-wind-500" title="500 hPa winds (~5.6 km) — the mid-troposphere steering flow that drives mid/high cloud and storm motion. Real Open-Meteo pressure-level data, shared with the advection forecaster."><input type="checkbox" id="lyr-wind-500"><span class="lyr-status" data-layer="wind-500" title="waiting"></span><label for="lyr-wind-500">5.5 km</label></div>
+<div class="lyr" data-l="lyr-wind" title="Wind 10 m above the ground, as moving streaks: brighter is faster. From our 0.25° GFS run when it is on hand (the legend says which run). The streaks keep one pace on the screen at every zoom, so read speed from the colour, not from how fast they move."><input type="checkbox" id="lyr-wind"><span class="lyr-status" data-layer="wind" title="waiting"></span><label for="lyr-wind">Surface</label></div>
+<div class="lyr" data-l="lyr-wind-850" title="850 hPa winds (~1.5 km) — the boundary-layer steering flow that carries low cloud decks. From our 0.25° GFS run when it is on hand, else Open-Meteo's on a 5° grid. Drawn as streaks on its own shell above the surface ones."><input type="checkbox" id="lyr-wind-850"><span class="lyr-status" data-layer="wind-850" title="waiting"></span><label for="lyr-wind-850">1.5 km</label></div>
+<div class="lyr" data-l="lyr-wind-500" title="500 hPa winds (~5.6 km) — the mid-troposphere steering flow that drives mid/high cloud and storm motion. From our 0.25° GFS run when it is on hand, else Open-Meteo's on a 5° grid."><input type="checkbox" id="lyr-wind-500"><span class="lyr-status" data-layer="wind-500" title="waiting"></span><label for="lyr-wind-500">5.5 km</label></div>
 <div class="lyr" data-l="lyr-jet" title="Real 250 hPa winds (~10.4 km) — the actual polar/subtropical jet stream from Open-Meteo pressure levels, replacing the old &gt;18 m/s surface-wind proxy. Long fast trails on the highest wind shell; the wx-panel 'Jet peak' row reads this level."><input type="checkbox" id="lyr-jet"><span class="lyr-status" data-layer="jet" title="waiting"></span><label for="lyr-jet">Jet stream</label></div>
 <div class="lyr" data-l="lyr-ocean-currents" title="Animated major-current climatology; this is a reference field, not a live current observation."><input type="checkbox" id="lyr-ocean-currents"><span class="lyr-status" data-layer="ocean-currents" title="climatological surface currents"></span><label for="lyr-ocean-currents">Ocean currents</label></div>
 </div>
@@ -3673,7 +3673,7 @@ import './js/telemetry.js';
 <span class="lyr-src" id="lyr-aurora-src" title="Where the oval is drawn from">oval: —</span><div class="lyr-aurora-detail" id="lyr-aurora-detail"><label class="lyr-ad-iso" title="Contours of NOAA's probability of visible aurora, drawn on the ground at the 1° grid's own resolution"><input type="checkbox" id="lyr-aurora-iso" checked> Contours</label><span class="lyr-ad-key" aria-label="contour key"><i style="--c:#9fd8ff"></i>10 %<i style="--c:#ffd166"></i>30 %<i style="--c:#ff5c8a"></i>50 %</span><div class="lyr-ad-stats" id="lyr-aurora-stats"></div></div>
 </div>
 <div class="evm-row" data-g="lights">
-<div class="lyr" data-l="lyr-lights" title="City lights as seen from orbit: emitted light, switched on after civil twilight (Sun 6° below the horizon)."><input type="checkbox" id="lyr-lights" checked><label for="lyr-lights">City lights</label></div>
+<div class="lyr" data-l="lyr-lights" title="City lights as seen from orbit: emitted light, switched on after civil twilight (Sun 6° below the horizon). The map is NASA's Black Marble, a 2016 picture, sharp to 500 m when you zoom in. After dark the clouds, land and sea are lit by the Moon where it really is, at its real phase (how bright is a display choice)."><input type="checkbox" id="lyr-lights" checked><label for="lyr-lights">City lights</label></div>
 </div>
 <div class="evm-row" data-g="near">
 <button type="button" class="evm-switch" role="switch" aria-checked="false"><i></i><span>Near space</span></button>
@@ -4212,6 +4212,13 @@ import './js/telemetry.js';
                 <span style="position:absolute;right:0;">50 °C</span>
             </div>
         </div>
+        <!-- Rain key, painted from js/rain-scale.js: one logarithmic scale for the
+             forecast and the satellites. Ticks are placed by the same function. -->
+        <div id="wx-rain-legend-box" style="display:none;">
+            <div style="margin:4px 0 4px;font-size:9px;color:#556;text-transform:uppercase;letter-spacing:.06em">Rain, mm an hour</div>
+            <canvas id="wx-rain-legend" width="200" height="8" style="width:100%;height:8px;border-radius:3px;display:block;"></canvas>
+            <div id="wx-rain-ticks" style="position:relative;height:12px;font-size:9px;color:#668;margin-top:2px;margin-bottom:6px;"></div>
+        </div>
         <div class="wx-section-title">Pressure &amp; wind</div>
         <div class="wx-row"><span class="wx-k">P low</span>    <span class="wx-v" id="wx-pmin">—</span></div>
         <div class="wx-row"><span class="wx-k">P high</span>   <span class="wx-v" id="wx-pmax">—</span></div>
@@ -4687,6 +4694,7 @@ import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
 import { createFrameGovernor, earthSteps } from './js/frame-governor.js';
 import { PrecipShafts, gpuMassProfile, plantedWeatherTextures, shaftRangeFade } from './js/precip-shafts.js';
 import { CloudShadowMap } from './js/cloud-shadow-map.js';
+import { EarthStars } from './js/earth-stars.js';
 import { EarthSkyPass } from './js/earth-sky-pass.js';
 import { cameraTarget as expoTarget, adaptGain as expoAdapt, appliedExposure as expoApplied, EXPOSURE as EXPO } from './js/earth-exposure.js';
 import { normalToLatLon as csNormalToLatLon } from './js/cloud-shadow.js';
@@ -4700,6 +4708,11 @@ import { regionList, regionById, regionView, parseAtParam, viewTier, groundKmPer
 import { labelRegion } from './js/geo-regions.js';
 import { WeatherHistory }        from './js/weather-history.js';
 import { WeatherFrameResolver }  from './js/weather-frame-resolver.js';
+import { RainLayers } from './js/rain-layer.js';
+import { rainPos } from './js/rain-scale.js';
+import { AURORA, AURORA_VOLUME_VERT, AURORA_VOLUME_FRAG } from './js/aurora-volume.js';
+import { WindGPU } from './js/wind-gpu.js';          // trails moved on the graphics card
+import { EarthGlobeFields, needsOf, CLOUD_VARS } from './js/earth-globe-fields.js';   // our 0.25° forecast on the globe
 import { WeatherForecastFeed }   from './js/weather-forecast-feed.js';
 import { ForecastRegistry, PersistenceForecaster, OpenMeteoNWPForecaster, ForecastPaintProvider, CHANNEL_NAMES, FORECAST_HORIZONS_H } from './js/weather-forecast.js';
 import { WeatherForecastWorkerBridge } from './js/weather-forecast-worker-bridge.js';
@@ -4736,7 +4749,10 @@ import { makeScreenSegments } from './js/screen-line.js';
 import { ovalSummary, isolines as ovationIsolines, probabilityAt as ovationProbabilityAt, ISO_LEVELS as OVATION_ISO_LEVELS } from './js/ovation-analysis.js';
 import { WeatherPatchFeed }      from './js/weather-patch.js';
 import { EarthDetailInset, stitchGlobalBase, GIBS_LAYERS } from './js/earth-detail-inset.js';
+import { describePeriods } from './js/clear-ground.js';
+import { cloudNearShare } from './js/cloud-near.js';
 import { EarthFineInset } from './js/earth-fine-inset.js';
+import { EarthSeaNight } from './js/earth-sea-night.js';
 import { describeLooks } from './js/hls-composite.js';
 import { describeMatch } from './js/tier-match.js';
 import { describeS2 } from './js/s2-mosaic.js';
@@ -4753,7 +4769,9 @@ import { mountEvMenu } from './js/ev-menu.js';
 import { makePanelDraggable, resetPanelPosition, makePanelResizable, resetPanelSize } from './js/draggable-panel.js';
 import { NWSAlerts, ALERT_COLORS, ALERT_CSS_COLORS, ALERT_PULSE_FREQ, SEVERITY_ORDER, classifyAlertEvent } from './js/nws-alerts.js';
 import { getAlertIconTexture, precomputeAlertIcons } from './js/alert-icons.js';
-import { IsobarLayer, geoWindMs, ISOBAR_LEVELS } from './js/isobar-engine.js';
+import { IsobarLayer, geoWindMs } from './js/isobar-engine.js';
+import { PressureLayer } from './js/pressure-layer.js';
+import { gridFromFields } from './js/pressure-lines.js';
 import { WeatherScrubBridge, isobarLane } from './js/weather-scrub-bridge.js';
 import { FrontLayer }                            from './js/front-engine.js';
 import {
@@ -5244,23 +5262,16 @@ function _governResolution(frameMs) {
 window.__evGovernor = () => ({ ...(_frameGov?.state() ?? {}), pixelRatio: _prNow, marchRung: _marchRung, clouds: window.__evCloudMode?.() });
 let _prLastFrameMs = 0;
 
-// ─── Starfield ────────────────────────────────────────────────
-var _starMat = null;   // dimmed by day from inside the atmosphere (plan 4.1, _tickSky)
-{
-    const pos = new Float32Array(5000 * 3);
-    for (let i = 0; i < 5000; i++) {
-        const r   = 30 + Math.random() * 50;
-        const th  = Math.acos(2 * Math.random() - 1);
-        const phi = Math.random() * TWO_PI;
-        pos[i*3]   = r * Math.sin(th) * Math.cos(phi);
-        pos[i*3+1] = r * Math.sin(th) * Math.sin(phi);
-        pos[i*3+2] = r * Math.cos(th);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    _starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.05, sizeAttenuation: true });
-    scene.add(new THREE.Points(geo, _starMat));
+// ─── The stars (js/earth-stars.js): SkyView's catalogue, real places and brightness ───
+const earthStars = new EarthStars();
+scene.add(earthStars.points);
+{   // after the planet itself is up: the list is 400 KB and nothing waits for it
+    const go = () => earthStars.load();
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1500);
 }
+window.__evStars = () => ({ status: earthStars.status, count: earthStars.count, opacity: earthStars.uniforms.u_opacity.value, visible: earthStars.points.visible,
+    /** World direction → CSS pixels in the canvas (null behind the camera). */
+    project(dir) { const v = new THREE.Vector3(...dir).applyMatrix4(new THREE.Matrix4().extractRotation(camera.matrixWorldInverse)); if (v.z >= 0) return null; v.applyMatrix4(camera.projectionMatrix); const el = renderer.domElement; return [(v.x + 1) / 2 * el.clientWidth, (1 - v.y) / 2 * el.clientHeight]; } });
 
 // ═══════════════════════════════════════════════════════════════
 //  SUN DIRECTION (updated once per frame from real date/GMST)
@@ -5309,6 +5320,7 @@ const SUN_EQ = sunDirectionEquatorial(julianDay(new Date()));
 const earthU = createEarthUniforms(SUN_EQ.clone());
 earthU.u_kp.value = 1;  // set non-zero default so aurora is ready
 const cloudU = createCloudUniforms(SUN_EQ.clone());
+cloudU.u_moon = earthU.u_moon;     // one Moon (js/earth-sea-night.js writes it)
 // ONE regional cloud window (Tier B, js/cloud-regional.js) for the decal, the
 // march and the ground shadow: the entries are SHARED objects, set before any
 // material compiles (three caches the uniform objects per program).
@@ -5605,6 +5617,12 @@ window.__evTerrain = () => ({
     store: { size: getDemTileStore().size, ...getDemTileStore().stats },
 });
 
+// THICKNESS SETS THE TONE (js/cloud-tone.js): a thin cloud is dim and see-through,
+// a storm core bright and solid, and the flat shells take the 3-D march's light.
+// `?cloudtone=legacy` draws every cloud white, as until 2026-12-28 (the A/B and
+// the gate's control).
+var _cloudTone = new URLSearchParams(location.search).get('cloudtone') !== 'legacy';
+const TONE_DEFINES = { ...(_cloudTone ? { CLOUD_TONE: 1 } : {}), CLOUD_NEAR: 1 };
 const cloudGeo = new THREE.IcosahedronGeometry(R_CLOUDS, ICO_LEVEL);
 const cloudMat = new THREE.ShaderMaterial({
     vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG,
@@ -5612,7 +5630,7 @@ const cloudMat = new THREE.ShaderMaterial({
     // Seam-safe mosaic taps — see normalToUVMip in js/geo/coords.glsl.js.
     // DECAL_BEND 1: the composite shell sinks toward the column's cloud base
     // by its low-cloud share (CLOUD_VERT; weather-derived decalShellAltKm).
-    defines: { ...SEAMLESS_DEFINES, DECAL_BEND: 1 }, extensions: { derivatives: true },
+    defines: { ...SEAMLESS_DEFINES, ...TONE_DEFINES, DECAL_BEND: 1 }, extensions: { derivatives: true },
     // DoubleSide for the UNDERSIDE: CLOUD_FRAG draws a back face only while
     // the camera is beneath the shell there (darkened by the deck's T/R);
     // from outside every back face is discarded and the picture is unchanged.
@@ -5667,7 +5685,7 @@ var cloudShellMeshes = null;
             uniforms: Object.assign({}, cloudU, { u_shell_lift: { value: lift } }),
             transparent: true, depthWrite: false,
             side: bend != null ? THREE.DoubleSide : THREE.FrontSide,
-            defines: { SHELL_SPLIT: 1, SHELL_LAYER: layer, ...SEAMLESS_DEFINES, ...(bend != null ? { DECAL_BEND: bend } : {}) },
+            defines: { SHELL_SPLIT: 1, SHELL_LAYER: layer, ...SEAMLESS_DEFINES, ...TONE_DEFINES, ...(bend != null ? { DECAL_BEND: bend } : {}) },
             extensions: { derivatives: true },
         });
         const mesh = new THREE.Mesh(geo, mat);
@@ -5713,6 +5731,9 @@ var _cloudAccKey = [0, 0, 0, 0, 0, 0];   // last frame's Sun / spin / exaggerati
     cloudVolumeU.u_sat_detail        = cloudU.u_sat_detail;
     cloudVolumeU.u_sat_detail_bounds = cloudU.u_sat_detail_bounds;
     cloudVolumeU.u_sat_detail_on     = cloudU.u_sat_detail_on;
+    cloudVolumeU.u_sat_motion    = cloudU.u_sat_motion;
+    cloudVolumeU.u_sat_motion_on = cloudU.u_sat_motion_on;
+    cloudVolumeU.u_tone.value    = _cloudTone ? 1 : 0;
     cloudVolumeU.u_weather      = cloudU.u_weather;
     cloudVolumeU.u_sun_dir      = cloudU.u_sun_dir;
     cloudVolumeU.u_satellite_on = cloudU.u_satellite_on;
@@ -5728,6 +5749,8 @@ var _cloudAccKey = [0, 0, 0, 0, 0, 0];   // last frame's Sun / spin / exaggerati
     // reads the surface's own night map and Lights switch — one entry each.
     cloudVolumeU.u_night        = earthU.u_night;
     cloudVolumeU.u_city_lights  = earthU.u_city_lights;
+    cloudVolumeU.u_lamps_bm     = earthU.u_lamps_bm;
+    cloudVolumeU.u_moon         = earthU.u_moon;
     cloudVolumeMesh = createVolumeMesh(cloudVolumeU);
     if (!GEO_SEAMLESS_ON) { delete cloudVolumeMesh.material.defines.GEO_SEAMLESS; cloudVolumeMesh.material.needsUpdate = true; }
     cloudVolumeMesh.visible = false;
@@ -5743,6 +5766,8 @@ var _cloudAccKey = [0, 0, 0, 0, 0, 0];   // last frame's Sun / spin / exaggerati
         // The march's jitter is integrated while the view holds still
         // (`?cloudacc=0` shows each frame as marched — the A/B).
         accumulate: new URLSearchParams(location.search).get('cloudacc') !== '0',
+        // The strip along the horizon is marched at full resolution.
+        edge: true,
     });
     cloudVolumeCompositor.quad.renderOrder = 3.0;
     scene.add(cloudVolumeCompositor.quad);
@@ -5763,6 +5788,7 @@ window.__cloudLook = {
     set: (on) => { cloudVolumeU.u_look.value = on ? 1 : 0; cloudVolumeCompositor?.resetAccumulation(); return cloudVolumeU.u_look.value; },
     get: () => cloudVolumeU.u_look.value,
     accumulate: (on) => cloudVolumeCompositor?.setAccumulate(on),
+    carry: (on) => cloudVolumeCompositor?.setCarry(on),
     state: () => ({ look: cloudVolumeU.u_look.value, accumulate: !!cloudVolumeCompositor?.accumulate,
                     alpha: cloudVolumeCompositor?.lastAlpha ?? null, pxAngle: cloudVolumeU.u_px_angle.value }),
     // Test hook (inert): render the march ALONE `frames` times (a new jitter
@@ -5772,7 +5798,9 @@ window.__cloudLook = {
     // horizontal neighbours, which is what the jitter stipple is. `accumulated`
     // reads the frame-accumulated history the page shows; otherwise the last
     // raw march.
-    soloStats: ({ steps = 24, frames = 1, accumulated = false } = {}) => {
+    // `pan` turns the planet that many radians a frame under the camera; `keep` holds the
+    // picture, and `err` is the rms difference in light from the one last kept.
+    soloStats: ({ steps = 24, frames = 1, accumulated = false, pan = 0, keep = false } = {}) => {
         const C = cloudVolumeCompositor;
         const vis = cloudVolumeMesh.visible, st = cloudVolumeU.u_steps.value;
         cloudVolumeMesh.visible = true;
@@ -5783,6 +5811,7 @@ window.__cloudLook = {
         for (let i = 0; i < frames; i++) {
             cloudVolumeU.u_frame.value = (cloudVolumeU.u_frame.value + 1) % 4096;
             C.extraMotion = 0;
+            cloudVolumeU.u_earth_rot.value += pan;
             C.render(renderer, camera);
         }
         cloudVolumeMesh.visible = vis;
@@ -5802,7 +5831,15 @@ window.__cloudLook = {
                 if (x + 1 < w) { const a2 = v(k + 7); if (a2 > 0.05) { rough += Math.abs(a2 - al); nr++; } }
             }
         }
-        return { w, h, n, rgb: n ? [r / n, g / n, b / n] : [0, 0, 0], alpha: n ? a / n : 0, rough: nr ? rough / nr : 0,
+        const light = new Float32Array(w * h);
+        for (let k = 0; k < light.length; k++) light[k] = 0.2126 * v(4 * k) + 0.7152 * v(4 * k + 1) + 0.0722 * v(4 * k + 2);
+        let err = null;
+        if (window.__cloudLook._kept?.length === light.length) { let s = 0; for (let k = 0; k < light.length; k++) s += (light[k] - window.__cloudLook._kept[k]) ** 2; err = Math.sqrt(s / light.length); }
+        if (keep) window.__cloudLook._kept = light;
+        // grain: how far a pixel's light is from the mean of its four neighbours'
+        let grain = 0;
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const k = y * w + x; grain += Math.abs(light[k] - (light[k - 1] + light[k + 1] + light[k - w] + light[k + w]) / 4); }
+        return { w, h, n, err, grain: grain / (w * h), rgb: n ? [r / n, g / n, b / n] : [0, 0, 0], alpha: n ? a / n : 0, rough: nr ? rough / nr : 0,
                  // light and shade over the SOLID cloud: standard deviation ÷ mean of its luminance
                  shade: ns ? Math.sqrt(Math.max(l2 / ns - (l1 / ns) ** 2, 0)) / (l1 / ns) : 0, solid: ns,
                  accumulated: accumulated && C.accumulate, lastAlpha: C.lastAlpha };
@@ -5827,34 +5864,51 @@ if (cloudVolumeU && EARTH_SURFACE_FRAG.includes('#define EARTH_CLOUD_SHADOW_MAP'
 // whole below 60 km; the orbit shells (atm/strat) fade out over the same band
 // and the star points dim as the sky they sit in brightens.
 var skyPass = null;
+// `?limb=legacy`: the edge of the planet as it was drawn until 2026-12-28 (half-resolution
+// cloud edge, clouds and air stretched differently, the cloud's own air rule). The A/B
+// and the horizon gate's negative control; __evLimb() switches it live.
+var _limbNew = new URLSearchParams(location.search).get('limb') !== 'legacy';
 var _skyWeight = 0;
 const _SKY_ON = EARTH_SURFACE_FRAG.includes('#define EARTH_SKY_INSIDE');
 if (_SKY_ON) {
     skyPass = new EarthSkyPass({ steps: _softwareGL ? 12 : 24 });
     scene.add(skyPass.mesh);
 }
+if (cloudVolumeCompositor) cloudVolumeCompositor.setEdge(_limbNew);
+window.__evLimb = (on) => {
+    if (on !== undefined) { _limbNew = !!on; cloudVolumeCompositor?.setEdge(_limbNew); cloudVolumeCompositor?.resetAccumulation(); }
+    return { on: _limbNew, strip: cloudVolumeCompositor?.quad.material.uniforms.u_edge.value.toArray() ?? null, airR: skyPass?.uniforms.u_es_r.value ?? null, exag: _atmoExag };
+};
+// Close to the camera the cloud thins so that the ground shows (js/cloud-near.js):
+// below about 100 km the satellite's picture of it has no more detail to give.
+// `?cloudnear=0` / __evCloudNear(false) keeps it whole (the A/B and the gate's control).
+window.__evCloudNear = (on) => {
+    if (on !== undefined) { for (const u of [earthU, cloudU, cloudVolumeU]) if (u) u.u_cloud_near.value = on ? 1 : 0; cloudVolumeCompositor?.resetAccumulation(); }
+    return earthU.u_cloud_near.value > 0.5;
+};
+window.__evCloudNear(new URLSearchParams(location.search).get('cloudnear') !== '0');
 function _tickSky() {
     if (!skyPass) { _skyWeight = 0; return; }
     skyPass.air = atmMat.visible;                         // the Atmosphere switch: no air along the limb when off
-    _skyWeight = skyPass.update(camera, _sunDirScratch, R_EARTH, AtmoScale.airExaggerationAt(camera.position.length() / R_EARTH));
+    _skyWeight = skyPass.update(camera, _sunDirScratch, R_EARTH, AtmoScale.naturalExaggerationAt(camera.position.length() / R_EARTH));
     earthU.u_ap_inside.value = _skyWeight;
+    // One air for the sky, the ground's haze and the cloud's (js/earth-sky.js), at one stretch.
+    earthU.u_es_r.value = skyPass.uniforms.u_es_r.value;
+    earthU.u_ap_limb.value = _limbNew ? 1 : 0;
+    if (cloudVolumeU) { cloudVolumeU.u_es_r.value = skyPass.uniforms.u_es_r.value; cloudVolumeU.u_air_march.value = _limbNew ? 1 : 0; }
     // The marched air along the limb replaces the two painted glow shells
     // (40-sided spheres: from low orbit their edge was a bright polygon).
     const fade = skyPass.space && skyPass.forceWeight === null ? 0 : 1 - _skyWeight;
     atmMesh.visible = stratMesh.visible = fade > 0;      // the Atmosphere switch owns their MATERIALS' visible
     if (atmU.u_atm_fade) atmU.u_atm_fade.value = fade;
     if (stratU.u_atm_fade) stratU.u_atm_fade.value = fade;
-    if (_starMat) {
-        // Daylight at the camera: the Sun's elevation over the camera's own horizon.
-        const up = _skyCamUp.copy(camera.position).normalize();
-        const day = THREE.MathUtils.smoothstep(up.dot(_sunDirScratch), -0.18, 0.05);
-        _starMat.opacity = 1 - _skyWeight * day;
-        // An opaque material compiles with OPAQUE (alpha forced to 1): the
-        // switch needs a recompile, which happens only at the day/space edge.
-        const tr = _starMat.opacity < 1;
-        if (tr !== _starMat.transparent) { _starMat.transparent = tr; _starMat.needsUpdate = true; }
-        _starMat.visible = _starMat.opacity > 0.002;
-    }
+    // Daylight at the camera (the Sun's elevation over its own horizon) hides the stars from inside the air.
+    const up = _skyCamUp.copy(camera.position).normalize();
+    earthStars.update(camera, {
+        opacity: 1 - _skyWeight * THREE.MathUtils.smoothstep(up.dot(_sunDirScratch), -0.18, 0.05),
+        airTopR: 1 + 40 * AtmoScale.naturalExaggerationAt(camera.position.length() / R_EARTH) / AtmoScale.R_EARTH_KM,
+        pixelRatio: renderer.getPixelRatio(),
+    });
 }
 const _skyCamUp = new THREE.Vector3();
 // ── Eye adaptation from inside the atmosphere (plan 4.5, js/earth-exposure.js) ──
@@ -5893,7 +5947,7 @@ window.__evExposure = () => ({
 window.__evSky = () => ({
     on: !!skyPass, weight: _skyWeight, inside: earthU.u_ap_inside.value,
     visible: !!skyPass?.mesh.visible, steps: skyPass?.uniforms.u_steps.value ?? 0,
-    starOpacity: _starMat?.opacity ?? null,
+    starOpacity: earthStars.uniforms.u_opacity.value,
     // Inert unless called: force the inside weight (null = the real rule).
     force(w = null) { if (skyPass) skyPass.forceWeight = w; },
     // The air seen from space: false puts the painted glow shells back (the control).
@@ -6403,10 +6457,17 @@ window.__evCloudMode = () =>
 // its nightside mask stays in sync with the earth/cloud terminators.
 const auroraU   = createAuroraUniforms(SUN_EQ.clone());
 const auroraGeo = new THREE.IcosahedronGeometry(R_AURORA, ICO_LEVEL);
+// The oval as a glowing layer between 95 and 330 km (js/aurora-volume.js), marched
+// from the inside of its top so it works from below it too; it finds the planet
+// itself, so no depth test. `?aurora=shell` is the painted shell it replaced (the A/B).
+const _auroraVolume = new URLSearchParams(location.search).get('aurora') !== 'shell';
+Object.assign(auroraU, { u_lift: { value: 0 }, u_px: { value: 1e-3 }, u_gain: { value: 1 }, u_to_local: { value: new THREE.Matrix3() } });
 const auroraMat = new THREE.ShaderMaterial({
-    vertexShader: AURORA_VERT, fragmentShader: AURORA_FRAG,
+    vertexShader: _auroraVolume ? AURORA_VOLUME_VERT : AURORA_VERT,
+    fragmentShader: _auroraVolume ? AURORA_VOLUME_FRAG(_softwareGL || _isMobileUA ? 18 : 36) : AURORA_FRAG,
     uniforms: auroraU,
     transparent: true, depthWrite: false,
+    side: _auroraVolume ? THREE.BackSide : THREE.FrontSide, depthTest: !_auroraVolume,
     blending: THREE.AdditiveBlending,
 });
 const auroraMesh = new THREE.Mesh(auroraGeo, auroraMat);
@@ -6707,12 +6768,6 @@ const _weatherOverlays = {
         cloudTexture:   cloudU.u_cloud_layers.value,
         upliftTexture:  upliftTex,
     }),
-    'precip-rate': createWeatherOverlay({
-        THREE, radius: R_EARTH * 1.0040, icoLevel: ICO_LEVEL, mode: 'precip-rate',
-        weatherTexture: earthU.u_weather.value,
-        cloudTexture:   cloudU.u_cloud_layers.value,
-        upliftTexture:  upliftTex,
-    }),
     mist: createWeatherOverlay({
         THREE, radius: R_EARTH * 1.0028, icoLevel: ICO_LEVEL, mode: 'mist',
         weatherTexture: earthU.u_weather.value,
@@ -6760,6 +6815,14 @@ const _weatherOverlays = {
     }),
 };
 for (const ov of Object.values(_weatherOverlays)) earthMesh.add(ov.mesh);
+
+// Rain: the forecast and the satellites through one scale (js/rain-layer.js).
+const rainLayers = new RainLayers(earthMesh, {
+    exposure: HDR_ON ? TONE_EXPOSURE : null, radius: R_EARTH * 1.004, ico: ICO_LEVEL,
+    onStatus: (state, text) => _setLayerPipById('precip-rate', state, text),
+});
+rainLayers.setForecastTexture(cloudU.u_cloud_layers.value);
+window.__evRainLayers = rainLayers;
 
 // Live cloud imagery is delivered by SatelliteFeed below — it polls a
 // GOES-East / GOES-West / Himawari geostationary mosaic with
@@ -6872,8 +6935,17 @@ function _applyRelief16(r) {
 }
 window.__evRelief = () => ({ ..._relief, texel: earthU.u_topo_texel.value.toArray() });
 
+// The measured sea colour, the 2016 city lights (500 m close in) and the real Moon:
+// js/earth-sea-night.js. ?seanight=legacy is the depth-chart sea, the old lights and no Moon
+// (the A/B, and the control of tests/earth-sea-night.spec.js); __evSeaNight(false) likewise.
+const earthSeaNight = new EarthSeaNight({ THREE, earthU, anisotropy: EARTH_TEX_ANISO });
+window.__evSeaNight = (on, o) => earthSeaNight.set(on, o);
+window.__evSpin = () => earthMesh.rotation.y;                      // radians the globe is turned by
+window.__evPrograms = () => renderer.info.programs.map((p) => p.program);   // for the sampler count
+
 loadEarthTextures(earthU, cloudU, { anisotropy: EARTH_TEX_ANISO }).then(() => {
     document.getElementById('loading').classList.add('done');
+    earthSeaNight.load();
     _reliefLoad.then(_applyRelief16).catch(e => { _relief.state = 'failed'; _relief.error = String(e?.message || e); });
     _scheduleBaseUpgrade();
 });
@@ -7472,9 +7544,9 @@ function _renderHoverReadouts(lat, lon) {
         // Decoder caps at 10 mm/hr; show "10+" when at the ceiling so users
         // know the displayed value is clipped, not the true rate.
         const p = cl.precipMmHr;
-        const txt = p >= 9.95 ? '10+ mm/hr' : `${p.toFixed(p < 1 ? 2 : 1)} mm/hr`;
+        const txt = p >= 9.95 && !_globeFields?.has('precipMm') ? '10+ mm/hr' : `${p.toFixed(p < 1 ? 2 : 1)} mm/hr`;
         rows.push(wxRow('🌧') +
-            `<span class="ct-rd-val">${txt}</span></div>`);
+            `<span class="ct-rd-val">${txt}</span>${rainLayers.seen.visible ? ` · seen from space: ${rainLayers.seenAt(lat, lon).toFixed(1)}` : ''}</div>`);
     }
 
     // Mist & fog — derived from RH × low-cloud (matches the layer's gating
@@ -8216,7 +8288,16 @@ document.addEventListener('temp-volume-error', () => {
         });
     };
     wireOverlay('lyr-humidity',   'humidity');
-    wireOverlay('lyr-precip-rate', 'precip-rate');
+    for (const id of ['lyr-precip-rate', 'lyr-obs-precip-rate']) {
+        document.getElementById(id)?.addEventListener('change', e => {
+            if (id === 'lyr-precip-rate') rainLayers.setForecastOn(e.target.checked); else rainLayers.setSeenOn(e.target.checked);
+            document.getElementById('wx-rain-legend-box').style.display =
+                document.getElementById('lyr-precip-rate').checked || document.getElementById('lyr-obs-precip-rate').checked ? '' : 'none';
+        });
+    }
+    RainLayers.paintKey(document.getElementById('wx-rain-legend'));
+    document.getElementById('wx-rain-ticks').innerHTML = [0.1, 0.5, 2, 8, 32].map((v) =>
+        `<span style="position:absolute;left:${(rainPos(v) * 100).toFixed(1)}%;transform:translateX(${v === 0.1 ? 0 : -50}%);">${v}</span>`).join('');
     wireOverlay('lyr-mist',        'mist');
     wireOverlay('lyr-convergence', 'convergence');
     wireOverlay('lyr-cape',        'cape');
@@ -8740,7 +8821,7 @@ class WindParticles {
     }
 
     /** True when this instance has any wind field to advect against. */
-    hasData() { return this._lvlU != null || this.windBuf != null; }
+    hasData() { return this._lvlU != null || this.windBuf != null || !!this.fineAt?.(0, 0); }
 
     /**
      * Point this instance at a pressure-level coarse grid (m/s U/V views
@@ -8752,6 +8833,7 @@ class WindParticles {
         if (u && v && gridW > 0 && gridH > 0) {
             this._lvlU = u; this._lvlV = v;
             this._lvlW = gridW; this._lvlH = gridH;
+            this._lvlTex = null;             // rebuilt when the trails next ask for it
         } else {
             this._lvlU = null; this._lvlV = null;
             this._lvlW = 0; this._lvlH = 0;
@@ -8766,6 +8848,18 @@ class WindParticles {
      *           latMin:number, lonMin:number, latSpan:number, lonSpan:number}} p
      */
     setPatchWind(p) { this._patch = p || null; }
+
+    /** The pressure-level grid as the texture js/wind-gpu.js reads (R, G = u, v ÷ full scale · 0.5 + 0.5). */
+    levelTexture() {
+        if (!this._lvlU) return null;
+        if (!this._lvlTex) {
+            const n = this._lvlW * this._lvlH, d = new Float32Array(n * 4), k = 0.5 / this._maxWindMs;
+            for (let i = 0; i < n; i++) { d[i * 4] = (this._lvlU[i] || 0) * k + 0.5; d[i * 4 + 1] = (this._lvlV[i] || 0) * k + 0.5; d[i * 4 + 3] = 1; }
+            const t = this._lvlTex = new THREE.DataTexture(d, this._lvlW, this._lvlH, THREE.RGBAFormat, THREE.FloatType);
+            t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.flipY = true; t.needsUpdate = true;
+        }
+        return this._lvlTex;
+    }
 
     /** ((lat, lon) → signed convergence [-1,1] | null) for spawn biasing. */
     setUpliftSampler(fn) { this._upliftSample = fn || null; }
@@ -8879,6 +8973,13 @@ class WindParticles {
      * weather-patch footprint, cross-fades to the patch's m/s field.
      */
     _lookupWind(lat, lon, out) {
+        // Our 0.25° run, where it covers the clock (js/earth-globe-fields.js).
+        const w = this.fineAt?.(lat, lon);
+        if (w) {
+            const k = 1 / this._maxWindMs;
+            out.u = Math.max(-1, Math.min(1, w[0] * k)); out.v = Math.max(-1, Math.min(1, w[1] * k)); out.s = Math.min(1, Math.hypot(w[0], w[1]) * k);
+            return;
+        }
         if (this._lvlU) { this._lookupLevelWind(lat, lon, out); return; }
         if (!this.windBuf) { out.u = 0; out.v = 0; out.s = 0; return; }
         this._lookupGlobalWind(lat, lon, out);
@@ -9035,6 +9136,17 @@ class WindParticles {
         if (dt > WIND_DT_MAX_S) dt = WIND_DT_MAX_S;
 
         this._setFocusFromCamera(camera, parent);
+
+        // The trails on the graphics card (js/wind-gpu.js) stand in for the
+        // whole of the work below; this instance keeps the layer's switch,
+        // its lookups and the focus the other wind glyphs read.
+        const field = this.gpu && this.mesh.visible ? this.gpuField() : null;
+        if (this.gpu) this.gpu.setVisible(!!field);
+        if (field) {
+            this.gpu.setField(field.tex, field.maxMs);
+            this.gpu.update(dt, camera, { radius: this._radius, gain: WIND_GPU_GAIN * _trailBoostMul });
+            return;
+        }
 
         // Hidden layer → keep the focus/zoom state fresh (WindArrows reads
         // it) but skip the advection + vertex rebuild entirely. With four
@@ -9507,6 +9619,25 @@ var trailCompositor = new TrailCompositor(THREE, renderer, {
 trailCompositor.setSamples(_TRAIL_SAMPLES_BY_TIER[Math.min(_cloudQIdx, 2)]);
 if (new URLSearchParams(location.search).get('trailcomp') === '0') trailCompositor.setEnabled(false);
 trailCompositor.adopt(windParticles.mesh);
+// Trails on the graphics card where it can keep float state (js/wind-gpu.js);
+// `?wind=cpu` keeps the page's own particles (the A/B).
+const WIND_GPU_GAIN = 1.25;
+const _windOnGpu = new URLSearchParams(location.search).get('wind') !== 'cpu' && WindGPU.supported(renderer);
+function _attachWindGPU(wp, level = null) {
+    wp.fineAt = (lat, lon) => {
+        const u = _globeFields?.at(level ? 'u' + level : 'uMs', lat, lon), v = u == null ? null : _globeFields.at(level ? 'v' + level : 'vMs', lat, lon);
+        return v == null ? null : [u, v];
+    };
+    if (!_windOnGpu) return;
+    wp.gpu = new WindGPU({ THREE, renderer, parent: earthMesh, ramp: (s, o) => wp._speedColor(s, o), topMs: wp._maxWindMs,
+        side: _softwareGL ? 64 : _isMobileUA ? 80 : 128, renderOrder: wp.mesh.renderOrder });
+    wp.gpuField = () => _globeFields?.windTexture(level)
+        ?? (level ? (wp.levelTexture() ? { tex: wp.levelTexture(), maxMs: wp._maxWindMs } : null) : (wp.windBuf ? { tex: windTex, maxMs: MAX_WIND_MS } : null));
+    wp.mesh.geometry.setDrawRange(0, 0);
+    trailCompositor.adopt(wp.gpu.mesh);
+}
+_attachWindGPU(windParticles);
+window.__evWind = windParticles;
 window.setTrailCompositing = (on) => {
     trailCompositor.setEnabled(!!on);
     console.info(`[WindDebug] trail compositing ${on ? 'ON' : 'OFF'}`);
@@ -9528,6 +9659,7 @@ window.__evTrailCompositor = (opts = {}) => {
 const windArrows       = new WindArrows(earthMesh, (lat, lon, out) =>
     windParticles._lookupWind(lat, lon, out));
 const solarWindParticles = new SolarWindParticles(scene, 3000, SUN_EQ);
+var _NEAR_SPACE = ['lyr-magnetopause', 'lyr-bowshock', 'lyr-magnetosheath'];
 
 // ═══════════════════════════════════════════════════════════════
 //  VERTICAL WIND-PROFILE COLUMNS
@@ -9670,11 +9802,12 @@ function _sampleRGBA4(buf, lat, lon, out) {
 const _wxSampleTmp = new Float32Array(4);
 function _sampleWeatherAt(lat, lon) {
     if (!_sampleRGBA4(_lastWeatherBuf, lat, lon, _wxSampleTmp)) return null;
+    const g = _globeFields, u = g?.at('uMs', lat, lon), v = g?.at('vMs', lat, lon);
     return {
-        tempC:   _wxSampleTmp[0] * 110 - 60,    // -60…+50 °C
-        presHpa: _wxSampleTmp[1] * 210 + 850,   // 850…1060 hPa
-        rhPct:   _wxSampleTmp[2] * 100,         //   0…100 %
-        speedMs: _wxSampleTmp[3] * MAX_WIND_MS, //   0…60 m/s
+        tempC:   g?.at('tempC', lat, lon)  ?? _wxSampleTmp[0] * 110 - 60,    // -60…+50 °C
+        presHpa: g?.at('mslHpa', lat, lon) ?? _wxSampleTmp[1] * 210 + 850,   // 850…1060 hPa
+        rhPct:   g?.at('rhPct', lat, lon)  ?? _wxSampleTmp[2] * 100,         //   0…100 %
+        speedMs: u != null && v != null ? Math.hypot(u, v) : _wxSampleTmp[3] * MAX_WIND_MS, //   0…60 m/s
     };
 }
 function _sampleCloudAt(lat, lon) {
@@ -9683,7 +9816,8 @@ function _sampleCloudAt(lat, lon) {
         clLow:       _wxSampleTmp[0] * 100,     //   0…100 %
         clMid:       _wxSampleTmp[1] * 100,
         clHigh:      _wxSampleTmp[2] * 100,
-        precipMmHr:  _wxSampleTmp[3] * 10,      //   0…10  mm/hr (capped)
+        precipMmHr:  _globeFields?.at('precipMm', lat, lon) != null       // a 3 h amount → a rate
+            ? _globeFields.at('precipMm', lat, lon) / 3 : _wxSampleTmp[3] * 10,   //   0…10  mm/hr (capped)
     };
 }
 function _sampleUpliftAt(lat, lon) {
@@ -9991,6 +10125,7 @@ function _ensureWindLevel(key) {
     st.inst.setVisible(false);
     st.inst.setUpliftSampler(_windUpliftSample);
     trailCompositor.adopt(st.inst.mesh);   // same offscreen sum as the surface
+    _attachWindGPU(st.inst, d.uKey.slice(1));
     _windLevelAppliedT = null;   // new consumer — bust the frame memo
     _refreshWindLevelData();
     return st.inst;
@@ -11481,22 +11616,24 @@ function _updateLayerTooltips() {
     const al = _dataRecency.alerts;
     const tsu = _dataRecency.tsunami;
 
+    const fine = _globeFieldLine ? `Drawn from our own ${_globeFieldLine}\n` : '';
     const wxTip = wx
-        ? `Source: ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
+        ? `${fine}Source: ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
         : 'Weather data not yet loaded';
     const satTip = sat
         ? `Source: ${sat.source}\n` +
           (sat.goesTime ? `Frame: ${_timeAgo(sat.goesTime)} (newest disc; 10-min cadence, follows the time scrubber)\n` : '') +
+          (sat.sources ?? []).map(x => `${x.where}: ${x.how}, ${x.at}\n`).join('') +
           (sat.discAges ? `${sat.discAges}\n` : '') +
           (sat.modisDate ? `MODIS: ${sat.modisDate} (daily composite)\n` : '') +
           (_satTiming.describe ? `${_satTiming.describe}\n` : '') +
           `Last fetch: ${_timeAgo(sat.updated)}`
         : 'Satellite data not yet loaded';
     const windTip = wx
-        ? `Wind field: ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
+        ? `${fine}Wind field: ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
         : 'Wind data not yet loaded';
     const isoTip = wx
-        ? `Mean sea-level pressure contours from ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
+        ? `${fine}Mean sea-level pressure contours from ${wx.source}\nUpdated: ${_timeAgo(wx.fetchTime)}\nRefreshes every 10 min`
         : 'Isobar data not yet loaded';
     const stormTip = st
         ? `${st.count} active storm${st.count !== 1 ? 's' : ''}\nUpdated: ${_timeAgo(st.updated)}\nRefreshes every 30 min`
@@ -11630,7 +11767,8 @@ let _baseGridStr  = '—';
 let _patchGridStr = '';
 function _refreshGridReadout() {
     const el = document.getElementById('wx-grid');
-    if (el) el.textContent = _patchGridStr ? `${_baseGridStr} ${_patchGridStr}` : _baseGridStr;
+    const base = _globeFieldLine ?? _baseGridStr;       // our 0.25° run, or the 5° frame it stands in for
+    if (el) el.textContent = _patchGridStr ? `${base} ${_patchGridStr}` : base;
 }
 
 {
@@ -11699,14 +11837,19 @@ function _refreshGridReadout() {
 
 // ── GIBS imagery detail inset (zoom LOD) ───────────────────────────────────
 // Second subscriber to the same FocusFootprint events: past the activation
-// threshold it stitches VIIRS true-colour WMTS tiles over the visible
-// footprint (down to ~150 m/px at full zoom) and the surface shader blends
-// them over the Blue Marble base with the shared inset-edge falloff.
-// `?imagerymask=0` is the A/B for the no-data mask (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1):
-// the unimaged swath gaps of the daily VIIRS mosaic are drawn as the black they arrive as.
-const earthDetailInset = new EarthDetailInset(
-    new URLSearchParams(location.search).get('imagerymask') === '0'
-        ? { layer: { ...GIBS_LAYERS.imagery, noDataMask: false } } : {});
+// threshold it stitches the ground seen WITHOUT CLOUD over the visible
+// footprint (js/clear-ground.js: the clearest of NASA's last four 8-day
+// pictures, 500 m) and the surface shader blends it over the Blue Marble base
+// with the shared inset-edge falloff.
+// `?ground=daily` is yesterday's photograph, clouds and all, as it was until
+// 2026-12-29 (the A/B and the gate's control); `?imagerymask=0` is that one
+// without its no-data mask (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1).
+const _groundDaily = ['daily'].includes(new URLSearchParams(location.search).get('ground')) || new URLSearchParams(location.search).get('imagerymask') === '0';
+earthU.u_detail_sea.value = _groundDaily ? 0 : 1;
+const earthDetailInset = new EarthDetailInset({
+    layer: !_groundDaily ? GIBS_LAYERS.clearGround
+        : new URLSearchParams(location.search).get('imagerymask') === '0' ? { ...GIBS_LAYERS.imagery, noDataMask: false } : GIBS_LAYERS.imagery,
+});
 
 document.addEventListener('earth-detail-inset', (ev) => {
     const { canvas, bounds } = ev.detail;
@@ -11740,7 +11883,8 @@ document.addEventListener('earth-detail-clear', () => {
 const earthFineInset = (() => {
     const q = new URLSearchParams(location.search);
     if (q.get('hls') === '0' || q.get('topoinset') === '1') return null;
-    return new EarthFineInset({ s2: q.get('s2') !== '0', match: ({ '0': 'off', off: 'off', down: 'down', '1': 'down' })[q.get('tiermatch')] || 'up' });
+    const lean = matchMedia('(max-width: 640px)').matches || navigator.connection?.saveData === true;
+    return new EarthFineInset({ wide: !lean, s2: q.get('s2') !== '0', match: ({ '0': 'off', off: 'off', down: 'down', '1': 'down' })[q.get('tiermatch')] || 'up' });
 })();
 window.__evFineInset = earthFineInset;
 document.addEventListener('earth-fine-inset', (ev) => {
@@ -12816,7 +12960,13 @@ setTimeout(_paintFlowLearner, 500);
 // ═══════════════════════════════════════════════════════════════
 //  SATELLITE FEED — NASA GIBS GOES-16 + MODIS cloud imagery
 // ═══════════════════════════════════════════════════════════════
-const satFeed = new SatelliteFeed();
+// The 4096-wide mosaic is for a real graphics card with memory to spare; phones
+// and software renderers keep 2048. `?cloudwide=1|0` forces it.
+const _cloudWide = { 1: true, 0: false }[new URLSearchParams(location.search).get('cloudwide')]
+    ?? (!_softwareGL && !matchMedia('(pointer: coarse)').matches && renderer.capabilities.maxTextureSize >= 8192
+        && !(Number.isFinite(navigator.deviceMemory) && navigator.deviceMemory < 8));
+const satFeed = new SatelliteFeed({ large: _cloudWide });
+regionalClouds.visibleMaxPx = _cloudWide ? 4096 : 2048;
 satFeed.start();
 // The mosaic follows the SAME shared clock as the weather grid, the sun and
 // the NASA daily layers (see js/satellite-feed.js setTime): a scrubbed
@@ -13016,7 +13166,9 @@ function _getObsNoDataTexture() {
 // "waiting" → "fetching" so the user gets feedback.
 for (const layer of EARTH_OBS_LAYERS) {
     const checkbox = document.getElementById(`lyr-obs-${layer.id}`);
-    if (!checkbox) continue;
+    // Rain has its own half-hourly layer (js/rain-layer.js); the daily picture is
+    // still fetched for the forecast's bias check and is not drawn.
+    if (!checkbox || layer.id === 'precip-rate') continue;
     checkbox.addEventListener('change', e => {
         const overlay = _obsOverlays[layer.id] ?? _createObsOverlay(layer.id);
         overlay.mesh.visible = e.target.checked;
@@ -13032,7 +13184,7 @@ window.addEventListener('earth-obs-update', e => {
     const { textures, meta, enabled } = e.detail;
     for (const layerId of enabled) {
         const tex = textures[layerId];
-        if (!tex) continue;
+        if (!tex || layerId === 'precip-rate') continue;
         const overlay = _obsOverlays[layerId] ?? _createObsOverlay(layerId);
         // ShaderMaterial path (PR-E): u_tex uniform replaces the old
         // mat.map. u_has_tex flips from 0 → 1 so the fragment shader's
@@ -13050,6 +13202,7 @@ window.addEventListener('earth-obs-update', e => {
 // the feed; hover reveals the failure reason when something's red.
 window.addEventListener('earth-obs-status', (e) => {
     const d = e.detail ?? {};
+    if (d.layerId === 'precip-rate') return;          // js/rain-layer.js reports its own
     const dateChip = document.querySelector(`.lyr-count[data-obs-date="${d.layerId}"]`);
     if (dateChip) {
         dateChip.classList.remove('live', 'replay', 'clamped', 'error');
@@ -13611,6 +13764,7 @@ const SAT_LEAD_K_PER_S  = windGainAt(SAT_ADVECT_ALT_KM) / CLOUD_R_EARTH_M;
 // the newest disc; a full code adds AGE_FULL_SCALE_S seconds of lead. Set
 // once — the volumetric path interpolates the same constant (SAT_AGE_S).
 cloudU.u_sat_age_k.value = SAT_AGE_FULL_SCALE_S * SAT_LEAD_K_PER_S;
+cloudU.u_sat_age_per_ms.value = SAT_AGE_FULL_SCALE_S / CLOUD_R_EARTH_M;
 
 function _applySatelliteTiming(d) {
     if (!d) return;
@@ -13649,6 +13803,7 @@ function _tickCloudTiming(simTimeMs) {
     cloudU.u_sat_weight.value = _satTiming.weight;
     earthU.u_sat_weight.value = _satTiming.weight;   // ground-shadow confidence
     cloudU.u_sat_lead_k.value = lead * SAT_LEAD_K_PER_S;
+    cloudU.u_sat_k_per_ms.value = lead / CLOUD_R_EARTH_M;
     if (cloudVolumeU) {
         cloudVolumeU.u_sat_lead.value      = lead;
         cloudVolumeU.u_sat_prev_lead.value = leadPrev;
@@ -13660,9 +13815,17 @@ function _tickCloudTiming(simTimeMs) {
 // strided fingerprint of the mosaic on screen — enough to tell two frames
 // apart and to say whether the observation is empty — and the wind field
 // the advection reads. Neither allocates more than a handful of numbers.
-window.__evCloudMosaic = () => {
+// `box` { s, n, w, e } instead: the share of that area with cloud in it (more
+// than a quarter strength, the measure tests/vis-cloud.mjs holds to NASA's mask).
+window.__evCloudMosaic = (box) => {
     if (!_satMosaicCPU) return null;
     const { data, w, h, hasIR, updated } = _satMosaicCPU;
+    if (box) {
+        let n = 0, c = 0;
+        for (let j = Math.floor((90 - box.n) / 180 * h); j < (90 - box.s) / 180 * h; j++)
+            for (let i = Math.floor((box.w + 180) / 360 * w); i < (box.e + 180) / 360 * w; i++) { n++; c += data[(j * w + i) * 4] > 64; }
+        return c / n;
+    }
     let cloud = 0, conf = 0, n = 0, hash = 2166136261 >>> 0;
     for (let o = 0; o < data.length; o += 4 * 97) {
         cloud += data[o]; conf += data[o + 3]; n++;
@@ -13696,6 +13859,17 @@ window.__evCloudTime = () => ({
     hdr:          cloudVolumeCompositor?.hdr ?? null,
 });
 
+// The clouds' own drift, measured from two hourly pictures (js/cloud-motion.js).
+function _setCloudMotion(m) {
+    cloudU.u_sat_motion_on.value = m && _cloudTone ? 1 : 0;
+    if (!m || m === cloudU.u_sat_motion.value.userData?.from) return;
+    const t = new THREE.DataTexture(m.texels, m.cols, m.rows, THREE.RGBAFormat);
+    t.wrapS = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.userData = { from: m }; t.needsUpdate = true;
+    cloudU.u_sat_motion.value.dispose(); cloudU.u_sat_motion.value = t;
+}
+window.addEventListener('satellite-motion', e => _setCloudMotion(e.detail));
+window.__evCloudMotion = () => { const m = cloudU.u_sat_motion.value.userData?.from; return m && cloudU.u_sat_motion_on.value ? { hour: m.hour, tracked: m.tracked, texels: m.texels, cols: m.cols, rows: m.rows } : null; };
 window.addEventListener('satellite-update', e => {
     const { compositeTex, goesTex, modisTex, source, goesTime, modisDate, diag } = e.detail;
     // Prefer composite (GOES+MODIS merged), then individual sources
@@ -13715,6 +13889,8 @@ window.addEventListener('satellite-update', e => {
             : (goesTime instanceof Date ? goesTime.getTime() : null);
         cloudU.u_satellite.value    = tex;
         cloudU.u_satellite_on.value = 1.0;
+        if (cloudVolumeU && tex.image?.width) cloudVolumeU.u_sat_texel_km.value = 40030 / tex.image.width;
+        _setCloudMotion(e.detail.motion ?? null);
         _applySatelliteTiming(e.detail);
         // Surface shader shares the mosaic for shadow confidence feathering
         // and the mosaic-reinforced shadow cover (Phase 2.4).
@@ -13742,22 +13918,72 @@ window.addEventListener('satellite-update', e => {
         goesTime:  goesTime ?? null,
         modisDate: modisDate ?? null,
         discAges:  e.detail.discAges ?? null,   // names the oldest disc (Phase 0.6)
+        sources:   e.detail.sources ?? null,    // visible light / infrared / age, per region
         updated:   new Date(),
     };
     _updateLayerTooltips();
 });
 
+// ── Our own 0.25° forecast (js/earth-globe-fields.js, EARTHVIEW_VISUALS_PLAN.md 6.1) ──
+// The page's three weather textures are 1° pictures of a 5° grid. Where our GFS run
+// covers the clock, finer versions of the same three are drawn on the graphics card and
+// every shader entry below reads those instead; the originals stay as the fallback for
+// anything the run does not have. `var`: the frame loop starts above this block.
+const _wxBase = { weather: earthU.u_weather.value, cloud: cloudU.u_cloud_layers.value, wind: windTex };
+function _bindWeatherTextures(t) {
+    earthU.u_weather.value = cloudU.u_weather.value = tempVolU.u_weather.value = t.weather;
+    earthU.u_cloud_layers.value = cloudU.u_cloud_layers.value = t.cloud;
+    cloudU.u_wind.value = t.wind;
+    for (const ov of Object.values(_weatherOverlays)) {
+        ov.mat.uniforms.u_weather.value = t.weather;
+        ov.mat.uniforms.u_cloud_layers.value = t.cloud;
+    }
+    rainLayers.setForecastTexture(t.cloud);
+}
+var _globeFields = new EarthGlobeFields({
+    THREE, renderer, base: _wxBase, bind: _bindWeatherTextures,
+    // Phones, software renderers and data saver get every second node; ?globefield=1 forces all of them.
+    small: new URLSearchParams(location.search).get('globefield') !== '1' && (_softwareGL || _isMobileUA || !!navigator.connection?.saveData),
+    enabled: new URLSearchParams(location.search).get('globefield') !== '0',
+    needs: () => needsOf((id) => !!document.getElementById(id)?.checked, [
+        // Forecast cloud only for a time the satellites have not seen; rain for the shafts near the ground.
+        ...(document.getElementById('lyr-clouds')?.checked && _satTiming.weight < 0.95 ? CLOUD_VARS : []),
+        ...(precipShafts?.visible && camera.position.length() < 1.16 ? ['precipMm', 'tempC', 'rhPct'] : []),
+    ]),
+    refresh: () => wxResolver?.invalidate(),
+    onStatus: (st) => { _setOverlaysHaveData(); _showGlobeFieldStatus(st); },
+});
+window.__evGlobeFields = _globeFields;
+// A layer draws once real numbers are in its texture: the 5° frame's, or our own run's alone.
+var _wxFrameIsReal = false;
+function _setOverlaysHaveData() {
+    const own = (...v) => v.every((x) => _globeFields.has(x));
+    for (const [k, ov] of Object.entries(_weatherOverlays)) {
+        if (k === 'residual') continue;               // its data is a verified forecast, not the weather frame
+        ov.setHasData(_wxFrameIsReal || (k === 'humidity' ? own('rhPct') : k === 'mist' ? own('rhPct', 'cloudLowPct') : k === 'convergence' ? own('uMs', 'vMs') : false));
+    }
+    rainLayers.setHasForecast(_wxFrameIsReal || own('precipMm'));
+}
+var _globeFieldLine = null;
+function _showGlobeFieldStatus(st) {
+    const line = st.line ?? null;
+    if (line === _globeFieldLine) return;
+    _globeFieldLine = line;
+    _refreshGridReadout();
+    _updateLayerTooltips();
+}
+
 function updateWeatherTextures(weatherBuf, wBuf, cloudBuf) {
     // Update weather DataTexture (temperature/pressure/humidity overlay)
-    earthU.u_weather.value.image.data.set(weatherBuf);
-    earthU.u_weather.value.needsUpdate = true;
+    _wxBase.weather.image.data.set(weatherBuf);
+    _wxBase.weather.needsUpdate = true;
     // Update wind buffer for particle advection. The WindParticles class
     // reads from this Float32Array directly — no DataTexture needed.
     windParticles.setWindData(wBuf);
     // Update cloud-layer fractions (low/mid/high clouds + precipitation)
-    if (cloudBuf && cloudU.u_cloud_layers.value) {
-        cloudU.u_cloud_layers.value.image.data.set(cloudBuf);
-        cloudU.u_cloud_layers.value.needsUpdate = true;
+    if (cloudBuf) {
+        _wxBase.cloud.image.data.set(cloudBuf);
+        _wxBase.cloud.needsUpdate = true;
     }
     // Wind for the cloud shaders' advection (see windTex). wBuf R/G are
     // U/V in [-1,1] MAX_WIND units; pack to snorm bytes. This is the SAME
@@ -13835,7 +14061,12 @@ const _satSurfaceK = (lat, lon) =>
         ? _satSurfaceTmp[0] * 110 - 60 + 273.15 : null;
 
 document.addEventListener('weather-update', e => {
-    const { weatherBuffer, windBuffer, cloudBuffer, meta } = e.detail;
+    const { meta } = e.detail;
+    // The page's own code works from the same numbers the globe is drawn from (0.25° run where it
+    // covers this instant, the 5° frame elsewhere).
+    const { weather: weatherBuffer, wind: windBuffer, cloud: cloudBuffer } = _globeFields.refine(
+        { weather: e.detail.weatherBuffer, wind: e.detail.windBuffer, cloud: e.detail.cloudBuffer },
+        meta?.replayT != null && (meta.replay || meta.isForecast) ? meta.replayT : Date.now());
     updateWeatherTextures(weatherBuffer, windBuffer, cloudBuffer);
 
     // Couple the high-res patch to the time scrubber. A past instant
@@ -13874,15 +14105,8 @@ document.addEventListener('weather-update', e => {
     // (humidity / precip-rate / mist). Skip when the feed flags itself
     // as the procedural demo — those buffers carry uniform fake values
     // that would render as a featureless globe-wide haze.
-    if (!meta?.demo) {
-        for (const [ovKey, ov] of Object.entries(_weatherOverlays)) {
-            // The residual layer's source of truth is the validation event
-            // (a verified forecast), not the weather frame — same pattern
-            // as the CAPE layer's pressure-level gate.
-            if (ovKey === 'residual') continue;
-            ov.setHasData(true);
-        }
-    }
+    _wxFrameIsReal = !meta?.demo || _wxFrameIsReal;
+    _setOverlaysHaveData();
 
     // Rebuild isobar contours from the fresh pressure field — but only while
     // the layer is visible. Marching squares + chain assembly over 360×180 is
@@ -13893,7 +14117,7 @@ document.addEventListener('weather-update', e => {
     // latest-wins; ~58 ms off the main thread per repaint, measured
     // 2026-10-31) and the panel refreshes when the result lands.
     if (isobarLayer.visible) {
-        isobarLayer.requestUpdate(weatherBuffer).then(() => updateIsobarPanel());
+        isobarLayer.requestUpdate(_pressureField()).then(() => updateIsobarPanel());
         _isobarStale = false;
     } else {
         _isobarStale = true;
@@ -14015,11 +14239,12 @@ function renderSatelliteProvenance(detail) {
         ? ` · cov ${(diag.composite.coverage * 100).toFixed(0)}%`
         : '';
     const headline = detail.mosaic
-        ? `mosaic · ${regions.length}/3 sat${diag?.polar ? '+polar' : ''} · ${whenStr}${covStr}`
+        ? `mosaic · ${regions.length}/3 sat${detail.composite ? '+NOAA' : ''}${diag?.polar ? '+polar' : ''} · ${whenStr}${covStr}`
         : `${detail.source ?? 'satellite'} · ${whenStr}${covStr}`;
     el.textContent = headline;
 
-    const titleLines = Array.isArray(detail.layers) ? [...detail.layers] : [];
+    const titleLines = (detail.sources ?? []).map(s => `${s.where}: ${s.how}, ${s.at}`);
+    if (Array.isArray(detail.layers)) titleLines.push(...detail.layers);
     if (diag?.composite) {
         titleLines.push(`coverage ${(diag.composite.coverage * 100).toFixed(1)}% · mean cloud ${(diag.composite.meanCloudiness * 100).toFixed(0)}%`);
         if (diag.composite.gapMaxDeg >= 15) {
@@ -15336,7 +15561,16 @@ document.addEventListener('click', (e) => {
 // ═══════════════════════════════════════════════════════════════
 //  ISOBAR LAYER — marching-squares pressure contours
 // ═══════════════════════════════════════════════════════════════
-const isobarLayer = new IsobarLayer(earthMesh);
+// js/pressure-layer.js over js/pressure-lines.js. `?isobars=old` is the layer it replaced
+// (one-pixel coloured lines on the 1° picture of the 5° frame) — the A/B.
+const isobarLayer = new URLSearchParams(location.search).get('isobars') === 'old'
+    ? new IsobarLayer(earthMesh)
+    : new PressureLayer(earthMesh, { renderer, exposure: HDR_ON ? TONE_EXPOSURE : null });
+// The pressure field on hand for the clock: our 0.25° run at every half degree, else the page's own frame.
+function _pressureField() {
+    const p = _globeFields?.has('mslHpa') && isobarLayer instanceof PressureLayer ? _globeFields.feed.pair('mslHpa') : null;
+    return p ? gridFromFields(p.A, p.B, p.f) : _lastWeatherBuf;
+}
 if (wxScrubBridge) isobarLayer.setWorker(isobarLane(wxScrubBridge));
 window.__evIsobars = isobarLayer;
 // Frontal-line overlay. Sits between the isobar contours and the H/L sprites
@@ -15356,9 +15590,8 @@ document.getElementById('lyr-isobars').addEventListener('change', e => {
     // landed in the meantime, rebuild from the newest buffer now so the
     // layer doesn't reappear showing an old pressure field.
     if (e.target.checked && _isobarStale && _lastWeatherBuf) {
-        isobarLayer.update(_lastWeatherBuf);
+        isobarLayer.requestUpdate(_pressureField()).then(() => updateIsobarPanel());
         _isobarStale = false;
-        updateIsobarPanel();
     }
 });
 document.getElementById('lyr-fronts')?.addEventListener('change', e => {
@@ -15405,7 +15638,7 @@ function updateIsobarPanel() {
     const topL = extrema.filter(e => e.type === 'L')[0];
     const fmtE = e => {
         if (!e) return '—';
-        const { lat, lon } = { lat: (e.y / 180) * 180 - 90, lon: (e.x / 360) * 360 - 180 };
+        const lat = e.lat ?? e.y - 90, lon = e.lon ?? e.x - 180;
         const ls = lat >= 0 ? `${lat.toFixed(0)}°N` : `${(-lat).toFixed(0)}°S`;
         const lo = lon >= 0 ? `${lon.toFixed(0)}°E` : `${(-lon).toFixed(0)}°W`;
         return `${Math.round(e.hPa)} hPa @ ${ls} ${lo}`;
@@ -15415,10 +15648,7 @@ function updateIsobarPanel() {
       + `<span style="color:#33aaff">L</span> ${fmtE(topL)}`;
 
     // Isobar segment count
-    const geo = isobarLayer._lines?.geometry;
-    const nSeg = geo ? (geo.getAttribute('position').count / 2) : 0;
-    document.getElementById('wx-iso-count').textContent =
-        `${ISOBAR_LEVELS.length} levels · ${nSeg.toLocaleString()} segs`;
+    if (isobarLayer.count) document.getElementById('wx-iso-count').textContent = `${isobarLayer.count} lines · every 4 hPa`;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -17160,7 +17390,7 @@ function _applyAtmoScale() {
     _stackFan += (fanTo - _stackFan) * (_atmoSeeded ? 1 - Math.exp(-(now - _stackFanMs) / 350) : 1);
     if (Math.abs(fanTo - _stackFan) < 0.002) _stackFan = fanTo;
     _stackFanMs = now;
-    const exag = _exagOverride ?? AtmoScale.stackExaggerationAt(camera.position.length(), _stackFan);
+    const exag = _exagOverride ?? AtmoScale.stackExaggerationAt(camera.position.length(), _stackFan, _limbNew ? AtmoScale.naturalExaggerationAt : AtmoScale.legacyNaturalExaggerationAt);
     // Sub-1% moves are invisible and would churn 10+ matrix updates a frame
     // for nothing; the ramp is smooth, so a deadband costs no visible easing.
     //
@@ -17199,7 +17429,12 @@ function _applyAtmoScale() {
     // volume — they are not on the troposphere ramp.
     const outer = AtmoScale.outerShellRadii(R.volumeTop, {
         aurora: R_AURORA_BASE, strat: R_STRAT_BASE, atm: R_ATM_BASE });
-    auroraMesh.scale.setScalar(outer.aurora / R_AURORA);
+    if (_auroraVolume) {
+        // At its real height; lifted only as far as a fanned-out cloud stack needs.
+        const lift = auroraU.u_lift.value = Math.max(0, R.volumeTop + 0.001 - (1 + AURORA.footKm / 6371));
+        // A little over the top: a mesh's faces lie inside its sphere.
+        auroraMesh.scale.setScalar((1 + lift + AURORA.topKm / 6371) * 1.004 / R_AURORA);
+    } else auroraMesh.scale.setScalar(outer.aurora / R_AURORA);
     stratMesh.scale.setScalar(outer.strat  / R_STRAT);
     atmMesh.scale.setScalar(outer.atm      / R_ATM);
 
@@ -17371,6 +17606,7 @@ function _animateFrame() {
     auroraU.u_sun_dir.value.copy(_sunDirScratch);
     atmU.u_sun_dir.value.copy(_sunDirScratch);
     stratU.u_sun_dir.value.copy(_sunDirScratch);
+    earthSeaNight.tick(simTimeMs, _sunDirScratch, earthMesh.rotation.y);
     // Object-space sun for the ground cloud-shadow offset (EARTH_FRAG
     // computes the offset in the frame normalToUV lives in). Same inverse
     // GMST spin the temp volume uses; one axis-angle per frame.
@@ -17396,6 +17632,11 @@ function _animateFrame() {
     earthU.u_time.value  = t;
     cloudU.u_time.value  = t;
     auroraU.u_time.value = t;
+    if (_auroraVolume) {
+        auroraU.u_to_local.value.setFromMatrix4(earthMesh.matrixWorld).transpose();
+        auroraU.u_gain.value = HDR_ON ? TONE_EXPOSURE / Math.max(renderer.toneMappingExposure, 1e-3) : 1;
+        auroraU.u_px.value = 2 / (camera.projectionMatrix.elements[5] * renderer.domElement.height);
+    }
     // ── Cloud timeline (js/cloud-time.js) — SIMULATION time, not the
     // animation clock: pause freezes the clouds, 60× runs them 60× faster,
     // and a revisited instant renders the same. The mosaic lead / weight
@@ -17458,6 +17699,9 @@ function _animateFrame() {
         }
     }
 
+    _globeFields?.tick(simTimeMs);
+    rainLayers.setTime(simTimeMs);
+
     // ── Wind particle advection (tropospheric weather). Camera + parent
     // are passed so the LOD path can derive sub-camera lat/lon and zoom01.
     windParticles.update(dt, camera, earthMesh);
@@ -17490,14 +17734,17 @@ function _animateFrame() {
         windParticles.zoom01,
         windParticles.focusLat,
         windParticles.focusLon,
-        windParticles.windBuf != null,
+        windParticles.windBuf != null && !windParticles.gpu,      // the tapered trails show direction themselves
     );
 
     // ── Vertical wind-profile columns (js/wind-column.js) ────────────────
     _updateWindColumns();
 
     // ── Solar wind particle stream (interplanetary → magnetopause)
-    solarWindParticles.tick(dt, earthU.u_sun_dir.value);
+    // The solar wind belongs to the Near space layers: with them off its 3,000 dots read as stars.
+    const windOn = _NEAR_SPACE.some((id) => document.getElementById(id)?.checked);
+    solarWindParticles.setVisible(windOn);
+    if (windOn) solarWindParticles.tick(dt, earthU.u_sun_dir.value);
 
     // ── Alert marker pulse (per-type emergency icons with zoom adaptation)
     alertMarkers.tick(t, camera.position.length());
@@ -17656,17 +17903,16 @@ function _animateFrame() {
     // Volumetric clouds march into their half-res target first; the quad in
     // the scene composites the result at renderOrder 3 (see the shell block).
     if (cloudVolumeMesh?.visible && cloudVolumeCompositor) {
-        // What moved the picture besides the camera — the Sun, the planet's
-        // spin, the exaggeration ramp, a jump of the clock — so the frame
+        // What moved the picture besides the camera and the planet's spin, which
+        // the compositor follows itself — the Sun, the exaggeration ramp, a jump of the clock — so the frame
         // accumulation lets go of a view that no longer exists (cloud-volume.js
         // accumAlpha). At 1× the clock adds 3e-5 a frame; an hour's scrub, 6.
         const sd = cloudVolumeU.u_sun_dir.value, k = _cloudAccKey;
         cloudVolumeCompositor.extraMotion =
               (Math.abs(sd.x - k[0]) + Math.abs(sd.y - k[1]) + Math.abs(sd.z - k[2])) * 20
-            + Math.abs(cloudVolumeU.u_earth_rot.value - k[3]) * 10
             + Math.abs(cloudVolumeU.u_exag.value - k[4]) * 0.1
             + Math.abs(cloudVolumeU.u_sim_time.value - k[5]) / 600;
-        k[0] = sd.x; k[1] = sd.y; k[2] = sd.z; k[3] = cloudVolumeU.u_earth_rot.value;
+        k[0] = sd.x; k[1] = sd.y; k[2] = sd.z;
         k[4] = cloudVolumeU.u_exag.value; k[5] = cloudVolumeU.u_sim_time.value;
         cloudVolumeCompositor.render(renderer, camera);
     }
@@ -18701,7 +18947,7 @@ window.__evFrameStats = ({ x = 0, y = 0, w = 0, h = 0, lit = 60, white = 200 } =
              sumAll, sumG };
 };
 // Test hook (inert): the rendered frame on a strided grid — [ndcX, ndcY, max
-// channel] per sample — so a gate can pick each sample's lat/lon analytically
+// channel, green, red, blue] per sample — so a gate can pick each sample's lat/lon analytically
 // (__evPickMany) and ask WHERE light was drawn, not just how much
 // (tests/aurora-power-pages.spec.js, the OVATION placement gate).
 window.__evFrameGrid = (step = 8) => {
@@ -18718,7 +18964,7 @@ window.__evFrameGrid = (step = 8) => {
         for (let x = Math.floor(step / 2); x < W; x += step) {
             const i = (y * W + x) * 4;
             out.push([((x + 0.5) / W) * 2 - 1, ((y + 0.5) / H) * 2 - 1,
-                Math.max(px[i], px[i + 1], px[i + 2]), px[i + 1]]);
+                Math.max(px[i], px[i + 1], px[i + 2]), px[i + 1], px[i], px[i + 2]]);
         }
     }
     return out;
@@ -18978,7 +19224,7 @@ document.addEventListener('earth-detail-inset', (e) => {
     // gaps; those pixels show the base map — EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1).
     _lodSources.imagery = Number.isFinite(z) ? {
         kmPerPx: (288 / 2 ** z / 512) * 111.195,
-        date: e.detail?.date ?? null,
+        date: e.detail?.date ?? null, periods: e.detail?.periods ?? null,
         coverage: Number.isFinite(e.detail?.coverage) ? e.detail.coverage : 1,
     } : null;
 });
@@ -19034,11 +19280,18 @@ function _tickLodReadout(nowMs) {
     const c = _lodSources.clouds;
     if (c?.status === 'live') parts.push(`Clouds ${formatScale(c.kmPerPx)} (${c.used.join(', ')})`);
     else if (c?.status === 'loading' || c?.status === 'waiting') parts.push('Clouds: loading regional detail…');
+    if (window.__evCloudNear() && document.getElementById('lyr-clouds').checked) {
+        // The layer is drawn clear of the terrain (atmo-scale.js SURFACE_CLEARANCE_R), so a
+        // camera under ~20 km is already beneath it.
+        const share = cloudNearShare((dist - R_EARTH) * 6371), under = cloudVolumeU && dist < cloudVolumeU.u_r_base.value;
+        if (share < 0.9) parts.push(under ? 'Clouds left out below you, so the ground shows' : `Clouds drawn at ${Math.round(share * 100)} % this close, so the ground shows`);
+    }
     if (_lodSources.imagery) {
         const im = _lodSources.imagery;
+        if (im.periods) parts.push(`Ground ${formatScale(im.kmPerPx)} (${describePeriods(im.periods)})`);
         const when = im.date && /^\d{4}-/.test(im.date) ? ` (${im.date}` : ' (';
         const cov = im.coverage < 0.995 ? `${im.date ? ', ' : ''}${Math.round(100 * im.coverage)} % imaged, base map elsewhere)` : (im.date ? ')' : '');
-        parts.push(`Imagery ${formatScale(im.kmPerPx)}${when === ' (' && !cov ? '' : when + cov}`);
+        if (!im.periods) parts.push(`Imagery ${formatScale(im.kmPerPx)}${when === ' (' && !cov ? '' : when + cov}`);
     }
     if (_lodSources.fine) {
         const f = _lodSources.fine;
@@ -19875,8 +20128,7 @@ const _layerRegistry = {
     // overlay mesh. _obsOverlays is populated lazily by _createObsOverlay,
     // so fall through to the checkbox's own state when the mesh hasn't
     // been built yet (which would cause a spurious "mismatch" warning).
-    'lyr-obs-precip-rate':     () => _obsOverlays['precip-rate']?.mesh?.visible
-                                   ?? document.getElementById('lyr-obs-precip-rate')?.checked ?? false,
+    'lyr-obs-precip-rate':     () => document.getElementById('lyr-obs-precip-rate')?.checked ?? false,
     'lyr-obs-sst':             () => _obsOverlays['sst']?.mesh?.visible
                                    ?? document.getElementById('lyr-obs-sst')?.checked ?? false,
     // Tsunami warnings deliberately disappear outside the live window even

@@ -155,7 +155,9 @@ near(coxMunkVariance(7), 0.003 + 0.00512 * 7, 1e-12, 'Cox & Munk 1954: σ² = 0.
 // ── 9. The GLSL mirror reads the SAME numbers ──────────────────────────────
 {
     const f = (x) => Number(x).toFixed(6);
+    const derived = ['glintWarm', 'seaAir', 'rippleKm'];      // reach the shader inside EL_GLINT_TINT, EL_SEA_AIR, EL_RIPPLE_F (tests/earth-sea-night.mjs)
     for (const [k, v] of Object.entries(S)) {
+        if (derived.includes(k)) continue;
         const vals = Array.isArray(v) ? v : [v];
         for (const x of vals) ok(EARTH_LIGHT_GLSL.includes(f(x)), `GLSL carries SURFACE_LIGHT.${k} = ${x}`);
     }
@@ -183,7 +185,7 @@ near(coxMunkVariance(7), 0.003 + 0.00512 * 7, 1e-12, 'Cox & Munk 1954: σ² = 0.
         // southward-Bz wash) are display cues, not light: on the physical path
         // they ride the Aurora layer's switch. Ungated, a live active day lit
         // 28-81 % of the night disc with every layer off (2026-12-10).
-        const phys = skin.slice(skin.indexOf('base += EL_LAMP * lamps'), skin.indexOf('#else\n    // ═══ LEGACY'));
+        const phys = skin.slice(skin.indexOf('base += lamps * (dark'), skin.indexOf('#else\n    // ═══ LEGACY'));
         const gate = phys.indexOf('if (u_aurora_on > 0.5) {\n        if (u_xray');
         ok(gate >= 0, 'physical path: the space-weather glows sit under the Aurora switch');
         for (const u of ['u_xray > 0.25', 'u_dst_norm > 0.08', 'u_bz_south > 0.15']) {

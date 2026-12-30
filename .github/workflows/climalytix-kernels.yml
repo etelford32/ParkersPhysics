@@ -19,6 +19,9 @@
 #                            cache key, SI units pinned, every degraded upstream
 #                            is 200 + expired (never a 5xx), bad input 400
 #   ir-brightness.mjs        EarthView's clouds from infrared, on real NASA frames
+#   cloud-tone.mjs           how bright and how solid a cloud is drawn, from how much light it sends back
+#   cloud-motion.mjs         how the clouds move, from two hourly pictures, judged by the third
+#   vis-cloud.mjs            …from visible light, sea temperature and NOAA's composite, judged by NASA's cloud mask
 #                            (with cloud-mosaic-core / cloud-regional), and its left column
 #   dem-tiles.mjs            the ONE elevation-tile store both engines share
 #                            (dedupe, LRU, newest-first queue, holes are holes);
@@ -128,9 +131,26 @@ on:
       - 'tests/fixtures/climalytix-mocks.mjs'
       - 'js/dem-tiles.js'
       - 'js/ir-brightness.js'
-      - 'js/ir-palette-data.js'
+      - 'js/vis-cloud.js'
+      - 'js/cloud-tone.js'
+      - 'js/clear-ground.js'
+      - 'js/cloud-near.js'
+      - 'js/earth-star-field.js'
+      - 'js/earth-stars.js'
+      - 'js/earth-sea-night.js'
+      - 'js/night-lights.js'
+      - 'js/moonlight.js'
+      - 'js/earth-surface-light.js'
+      - 'assets/earth/earthview-maps.json'
+      - 'assets/earth/sea-2k.webp'
+      - 'assets/earth/lights-bm.webp'
+      - 'data/skyview/sky-catalog.json'
+      - 'js/cloud-motion.js'
+      - 'js/gmgsi.js'
       - 'js/cloud-imagery.js'
       - 'js/cloud-mosaic-core.js'
+      - 'js/cloud-time.js'
+      - 'js/ir-palette-data.js'
       - 'js/ev-left-dock.js'
       - 'js/ev-menu*.js'
       - 'js/frame-governor.js'
@@ -185,6 +205,14 @@ on:
       - 'js/atmo-scale.js'
       - 'tests/dem-tiles.mjs'
       - 'tests/ir-brightness.mjs'
+      - 'tests/vis-cloud.mjs'
+      - 'tests/cloud-tone.mjs'
+      - 'tests/earth-stars.mjs'
+      - 'tests/earth-sea-night.mjs'
+      - 'tests/earth-close-up.mjs'
+      - 'tests/cloud-motion.mjs'
+      - 'tests/fixtures/cloud-motion/**'
+      - 'tests/fixtures/vis-clouds/**'
       - 'tests/cloud-mosaic-core.mjs'
       - 'tests/cloud-regional.mjs'
       - 'tests/fixtures/ir-clouds/**'
@@ -223,7 +251,6 @@ on:
       - 'js/weather-derived.js'
       - 'tests/weather-derived.mjs'
       - 'js/cloud-light.js'
-      - 'js/cloud-volume.js'
       - 'js/earth-surface-light.js'
       - 'tests/cloud-light.mjs'
       - 'data/precip/**'
@@ -293,6 +320,12 @@ jobs:
       - name: Observed clouds — infrared colour to kelvin on real frames, the mosaic, the left column
         run: |
           node tests/ir-brightness.mjs
+          node tests/vis-cloud.mjs
+          node tests/cloud-tone.mjs
+          node tests/earth-stars.mjs
+          node tests/earth-sea-night.mjs
+          node tests/earth-close-up.mjs
+          node tests/cloud-motion.mjs
           node tests/cloud-mosaic-core.mjs
           node tests/cloud-regional.mjs
       - name: EarthView's one menu holds every layer switch exactly once

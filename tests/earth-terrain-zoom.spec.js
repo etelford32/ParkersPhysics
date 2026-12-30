@@ -61,7 +61,7 @@ async function measureBlack(page, query) {
 
 test('0.1 unimaged imagery shows the base map, not black (?imagerymask=0 control)', async ({ browser }) => {
     const a = await browser.newPage();
-    const on = await measureBlack(a, '');
+    const on = await measureBlack(a, '?ground=daily');
     await a.close();
     const b = await browser.newPage();
     const off = await measureBlack(b, '?imagerymask=0');
