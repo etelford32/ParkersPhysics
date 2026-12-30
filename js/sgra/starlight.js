@@ -10,6 +10,8 @@
  *             eight against infrared brightness (held between TEMPS), then the size
  *             that makes the star exactly as bright as it is observed to be
  *   assumed   the old red giants: temperature GIANT_K, size the same way
+ *   expected  S301: no spectrum yet. An ordinary star as faint as it is must be of the
+ *             type its discoverers name; its temperature follows from their light and size
  * The infrared brightness itself is always the measured one.
  *
  * WIND. The 30 massive stars' winds are measured (Cuadra et al. 2008) and are what
@@ -56,6 +58,7 @@ export const S2_WIND = Object.freeze({ mdot: K.s2wind.value[0], v: K.s2wind.valu
 
 /** Everything one star of the orbit table gives off. rows: the whole table (for the scaling). */
 export function emission(row, rows) {
+    if (row.expect) { const { L: L0, R: [a, b], M: M0 } = row.expect, T = 5772 * L0 ** 0.25 / Math.sqrt((a + b) / 2), R = sizeFor(row.mK, T); return { how: 'expected', T, R, L: 4 * Math.PI * (R * RSUN) ** 2 * SB * T ** 4 / LSUN, M: M0, infrared: infrared(row.mK), radio: ballFlux(230e9, T, R), wind: null, late: false, unknown: true }; } // too small and cool for a wind that matters here
     const f = scaling(rows), at = ATMOSPHERES[row.name], late = row.sp === 'l', how = at ? 'measured' : late ? 'assumed' : 'scaled';
     const T = at ? at.T[0] : late ? GIANT_K.T : Math.min(TEMPS.hi, Math.max(TEMPS.lo, 10 ** (f.T.a + f.T.b * row.mK))), R = at ? at.R[0] : sizeFor(row.mK, T), L = 4 * Math.PI * (R * RSUN) ** 2 * SB * T ** 4 / LSUN;
     const M = at ? at.M[0] : late ? 1.5 : 10 ** (f.M.a + f.M.b * Math.log10(L)), big = FEEDERS.find((w) => w.orbit === row.name || w.id === TWIN[row.name]); let wind = null;

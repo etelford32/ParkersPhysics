@@ -15,10 +15,10 @@ const mas = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * O.MAS_
 const len = (v) => Math.hypot(v[0], v[1], v[2]);
 
 { // 1. constants
-    assert.equal(STARS.length, 39);
+    assert.equal(STARS.length, 40);
     near(O.RG_AU * O.MAS_PER_AU * 1000, 5.125, 0.02, 'GM/c² on the sky, μas (GRAVITY 2022: 5.125)');
     near(O.C_AU_YR / 365.25, 173.1446, 1e-3, 'c in AU/day');
-    ok('39 bound stars; GM/c² spans 5.13 μas, as GRAVITY publish');
+    ok('40 bound stars; GM/c² spans 5.13 μas, as GRAVITY publish');
 }
 { // 2. Kepler solver: residual at high eccentricity, all phases
     let w = 0;

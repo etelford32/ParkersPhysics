@@ -18,8 +18,9 @@ const nice = (x) => { const p = 10 ** Math.floor(Math.log10(x)), q = x / p; retu
 export const sizeText = (u) => (u >= 1e6 ? `${+(u / 1e6).toPrecision(3)}″` : u >= 1000 ? `${+(u / 1000).toPrecision(3)} mas` : `${+u.toPrecision(3)} μas`);
 export const auText = (au) => (au >= 63241 ? `${(au / 63241).toFixed(2)} light-years` : au >= 100 ? `${Math.round(au).toLocaleString('en-US')} AU` : `${+au.toPrecision(2)} AU`);
 
-export function createOverlay(stars) {
-    let paths = null; const hit = [];
+/** others: second orbits a star may be on instead; from Earth they look the same, so they are drawn only when the view is turned. */
+export function createOverlay(stars, others = []) {
+    let paths = null, paths2 = null; const hit = [];
     return {
         hit,
         draw(cx, W, H, v, t) {
@@ -36,7 +37,8 @@ export function createOverlay(stars) {
                 if (v.orbits) stars.forEach((s, i) => { const on = s.name === v.sel, P = paths[i], pts = []; for (let j = 0; j < P.length; j += 3) pts.push(project(P[j] * 1000, P[j + 1] * 1000, P[j + 2] * UAS_AU, v));
                     // turned, the near side of an orbit is drawn stronger than the far side
                     for (const [lo, hi, al] of v.u ? [[0, 0.85, 0.11], [0.85, 1, 0.19], [1, 1.25, 0.32], [1.25, 99, 0.5]] : [[0, 99, 0.17]]) { cx.beginPath(); for (let j = 1; j < pts.length; j++) { const p = pts[j - 1], q = pts[j]; if (!p || !q || p[3] < lo || p[3] >= hi) continue; cx.moveTo(X(p[0]), Y(p[1])); cx.lineTo(X(q[0]), Y(q[1])); } cx.lineWidth = on ? 1.6 : 1; cx.strokeStyle = on ? `rgba(255,214,140,${v.u ? Math.min(1, 0.35 + 2 * al) : 0.95})` : `rgba(150,170,215,${al})`; cx.stroke(); } });
-                const order = [...at].sort((a, b) => (b.s.name === v.sel) - (a.s.name === v.sel) || a.s.row.mK - b.s.row.mK);
+                if (v.u && v.span < 4e6) { paths2 ||= others.map((s) => orbitPath(s, t, 200)); others.forEach((s, i) => { const P = paths2[i], on = s.name === v.sel; cx.beginPath(); let up = true; for (let j = 0; j < P.length; j += 3) { const p = project(P[j] * 1000, P[j + 1] * 1000, P[j + 2] * UAS_AU, v); if (!p) { up = true; continue; } if (up) cx.moveTo(X(p[0]), Y(p[1])); else cx.lineTo(X(p[0]), Y(p[1])); up = false; } cx.setLineDash([5, 5]); cx.lineWidth = 1; cx.strokeStyle = on ? 'rgba(255,214,140,.75)' : 'rgba(150,170,215,.42)'; if (v.orbits) cx.stroke(); cx.setLineDash([]); const q = skyAt(s, t), p = project(q.dRA * 1000, q.dDec * 1000, q.away * UAS_AU, v); if (p) { const x = X(p[0]), y = Y(p[1]); cx.strokeStyle = '#dfe6f7'; cx.lineWidth = 1.2; cx.beginPath(); cx.arc(x, y, 3.2, 0, 7); cx.stroke(); hit.push({ name: s.name, x, y, r: 3 }); if (label(`${s.name}, or here`, x + 9, y + 4, '#dfe6f7')) { /* named */ } } }); }
+                const order = [...at].sort((a, b) => (b.s.name === v.sel) - (a.s.name === v.sel) || !!b.s.row.alt - !!a.s.row.alt || a.s.row.mK - b.s.row.mK);
                 for (const { s, p } of at) { const x = X(p[0]), y = Y(p[1]), r = Math.max(1.7, 1.7 + (17.5 - s.row.mK) * 0.62) * Math.min(2.2, Math.max(0.6, p[3])); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue; if (!v.lit) { const col = STAR_COLOURS[s.row.sp || '']; const g = cx.createRadialGradient(x, y, 0, x, y, r * 3.2); g.addColorStop(0, col); g.addColorStop(0.3, `${col}88`); g.addColorStop(1, `${col}00`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r * 3.2, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y, r * 0.62, 0, 7); cx.fill(); } hit.push({ name: s.name, x, y, r }); if (s.name === v.sel) { cx.strokeStyle = '#ffd68c'; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(x, y, r + 6, 0, 7); cx.stroke(); } }
                 const cross = [W / 2 - 9, H / 2 - 9, 18, 18]; boxes.push(cross); let n = 0; const far = v.span > 4e6; for (const { s, p } of order) { if ((n > 13 || far) && s.name !== v.sel) { if (far) continue; break; } if (label(s.name, X(p[0]) + 9, Y(p[1]) + 4, s.name === v.sel ? '#ffd68c' : '#dfe6f7', s.name === v.sel)) n++; }
                 cx.globalAlpha = 1;

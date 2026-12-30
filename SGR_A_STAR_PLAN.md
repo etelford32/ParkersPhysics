@@ -1,6 +1,6 @@
 # Sagittarius A*: a page constrained by data
 
-Status: **built, 2026-12-30.** The page opens on our own simulation of the hole (§10); the fitted ring and the stars round it come second (§7–§9). §1 describes the page it replaced; §4 is the prototype, kept as the record.
+Status: **built, 2026-12-30.** The page opens on our own simulation of the hole (§10); the fitted ring and the stars round it come second (§7–§9), with the star that could measure the spin (§12). §1 describes the page it replaced; §4 is the prototype, kept as the record.
 
 Goal (owner, 2026-12-29): make sagittarius.html realistic and real time, with its look constrained by real-world data.
 
@@ -251,3 +251,30 @@ The owner: "so you cant see the s stars and the plasma clouds together at all?" 
 **Two older bugs the brighter clouds brought to light, both in the picture and neither in the simulation.** (1) Turning away from Earth's direction made the gas blink out and come back box by box. The eye stands at 1/u, and just off Earth's direction u is almost 0, so the shader was adding a distance of light-years to a position of AU in 32-bit numbers. Positions are now counted from the plane through the hole; the browser gate looks from three viewpoints within 3° of Earth's (old code: 66 % off, now under 0.2 %). (2) A box showed round the hole on some dates. The inner cubes are kept every 8 years and the outer ones every 24, and where they met the density jumped by 6 % typically and up to 4.4 times. Each set is now read at its own dates and the two are blended across the join; the jump is gone.
 
 **Still apart:** the gas among the stars does not feed the plasma in the lens. The page says so.
+
+## 12. S301, the star that could measure the spin (2026-12-30)
+
+The owner: "how can we learn more about the extreme physics of such a compact object?" The best new way is a star announced in August 2026 (GRAVITY+ Collaboration, arXiv:2607.12664). S301 goes round in 8.7 years, comes within 12 AU of the hole, ten times closer than S2, and moves at 8 % of the speed of light there. That is close enough for the hole's spin to turn its orbit.
+
+**The orbit.** The paper's table does not say which date its numbers describe. Its Figure 2 is vector art, so the 20 measured positions could be read out of it exactly (19 printed dates come back to 0.002 years) and used to find out: they are the orbit before the pass of 2023.
+
+| The published orbit against the 20 points | Chi-square, 39 of the 40 numbers |
+|---|---|
+| As the orbit before the pass, either mirror image | 26.7 / 26.2 (paper: 25.9 / 25.5 on all 40) |
+| As the orbit after the pass | 1,325 / 1,214 |
+| With no relativity | 1,301 / 1,194 |
+
+The 40th number has an error bar of 0.02 mas, finer than the printed orbit. Fitting all 40 again gives 29.0 and the paper's own error bars to within 25 %. The star's velocity as quoted in the paper's text (27 mas a year northward in 2023) does not match its own points, which moved at about 47 between April and July of that year; the points were used.
+
+**The spin.** `orbits.js` gained frame dragging and the flattening of a spinning hole. The referee is exact motion in Kerr spacetime, written separately in the gate.
+
+| One pass, spin 0.94 | Page | Exact | Paper's formula |
+|---|---|---|---|
+| Gravity alone turns the orbit | 2.027° | 2.035° | 2.003° |
+| Spin the same way as the star | −0.111° | −0.111° | −0.108° |
+| Spin the opposite way | +0.115° | +0.114° | +0.108° |
+| Spin sideways: tips the plane | 0.055° | 0.055° | 0.054° |
+
+**What the panel says.** The two predictions are the same until October 2031 and then part by about 0.3 mas. On the paper's observing plan the spin would be known to ± 0.13 by 2035 if it lines up with the star's orbit (paper: better than 0.2), but only after the pass of 2040 if the hole spins the way this page draws it, 65° from it.
+
+**Open.** S301 is not on the Galaxy Map, and the films were made before it. Other mass near the hole is not in the orbits. Polarised light from our own simulation, against the Event Horizon Telescope's polarised picture, is the other route to the spin and is not started.

@@ -20,6 +20,15 @@
  * Node Ω is the position angle (N through E) where the star crosses the sky
  * plane going AWAY from us; i > 90° is clockwise on the sky.
  *
+ * SPIN: `spin` is the hole's spin (0 to 1 of the maximum) times its direction, a
+ * vector in the frame above. It adds frame dragging and the flattening that a
+ * spinning hole of that spin must have. Nobody has measured it, so every orbit
+ * is drawn without it unless asked (js/sgra/s301.js asks). Left out, the
+ * numbers are what they were, bit for bit.
+ * HANDEDNESS: north, east, away is a LEFT-handed set of axes (north × east points
+ * at us), so `cross` here carries the sign that makes it the real one. A spin or
+ * an angular momentum from this file is a true arrow in space.
+ *
  * LIGHT DELAY: a star on the far side is seen later than one on the near side
  * (S2: up to days). skyAt() solves t_seen = t_star + away/c.
  */
@@ -78,36 +87,50 @@ export function keplerState({ a, e, i, node, arg, tPeri, period }, t) {
     return [0, 1, 2].map((k) => P[k] * x + Q[k] * y).concat([0, 1, 2].map((k) => P[k] * vx + Q[k] * vy));
 }
 
-/** 1PN test-particle acceleration in Schwarzschild (harmonic coordinates). pn = 0 is Newton. */
-function accel(s, out, pn) {
+/** The true cross product of two arrows given as [N, E, away] (see HANDEDNESS). */
+export const cross = (a, b) => [a[2] * b[1] - a[1] * b[2], a[0] * b[2] - a[2] * b[0], a[1] * b[0] - a[0] * b[1]];
+/**
+ * What a spinning hole adds to the pull (AU/yr²): frame dragging, 2G/c²r³ [3 (r·J)(r×v)/r² + v×J]
+ * with J = χ GM²/c, and the flattening Q = −χ² G²M³/c⁴ of a hole that is nothing but mass and spin.
+ */
+function addSpin(s, out, S) {
+    const x = s[0], y = s[1], z = s[2], vx = s[3], vy = s[4], vz = s[5], r2 = x * x + y * y + z * z, r = Math.sqrt(r2);
+    const rv0 = z * vy - y * vz, rv1 = x * vz - z * vx, rv2 = y * vx - x * vy, k = 2 * GM * GM / C_AU_YR ** 3 / (r2 * r), rs = x * S[0] + y * S[1] + z * S[2], d = 3 * rs / r2;
+    out[3] += k * (d * rv0 + vz * S[1] - vy * S[2]); out[4] += k * (d * rv1 + vx * S[2] - vz * S[0]); out[5] += k * (d * rv2 + vy * S[0] - vx * S[1]);
+    const q = -1.5 * GM * RG_AU * RG_AU / (r2 * r2 * r), c = S[0] * S[0] + S[1] * S[1] + S[2] * S[2] - 5 * rs * rs / r2;
+    out[3] += q * (c * x + 2 * rs * S[0]); out[4] += q * (c * y + 2 * rs * S[1]); out[5] += q * (c * z + 2 * rs * S[2]);
+}
+/** 1PN test-particle acceleration in Schwarzschild (harmonic coordinates). pn = 0 is Newton. spin: see SPIN. */
+function accel(s, out, pn, spin) {
     const r2 = s[0] * s[0] + s[1] * s[1] + s[2] * s[2], r = Math.sqrt(r2), g = GM / (r2 * r);
     const v2 = s[3] * s[3] + s[4] * s[4] + s[5] * s[5], rv = s[0] * s[3] + s[1] * s[4] + s[2] * s[5];
     const k = pn / C_AU_YR ** 2, A = -g + g * k * (4 * GM / r - v2), B = 4 * g * k * rv;
     out[0] = s[3]; out[1] = s[4]; out[2] = s[5];
     out[3] = A * s[0] + B * s[3]; out[4] = A * s[1] + B * s[4]; out[5] = A * s[2] + B * s[5];
+    if (spin) addSpin(s, out, spin);
 }
 
 /**
  * A trajectory integrated outward from (t0, s0) on demand, both ways, with RK4
  * at a step set by the local free-fall time; read back by quintic Hermite.
  */
-function trajectory(t0, s0, pn = 1) {
-    const mk = () => { const k = new Float64Array(6); accel(s0, k, pn); return { t: [t0], s: [Float64Array.from(s0)], a: [k] }; };
+function trajectory(t0, s0, pn = 1, spin = null, fine = 1) {
+    const mk = () => { const k = new Float64Array(6); accel(s0, k, pn, spin); return { t: [t0], s: [Float64Array.from(s0)], a: [k] }; };
     const side = { 1: mk(), '-1': mk() };
     const k2 = new Float64Array(6), k3 = new Float64Array(6), k4 = new Float64Array(6), y = new Float64Array(6);
     const extend = (d, tTo) => {
         const L = side[d];
         while (d * (tTo - L.t[L.t.length - 1]) > -1e-9) {
             const s = L.s[L.s.length - 1], k1 = L.a[L.a.length - 1];
-            const h = d * 0.012 * Math.sqrt(Math.hypot(s[0], s[1], s[2]) ** 3 / GM);
-            const at = (o, k, f) => { for (let j = 0; j < 6; j++) y[j] = s[j] + f * k[j]; accel(y, o, pn); };
+            const h = d * 0.012 * Math.sqrt(Math.hypot(s[0], s[1], s[2]) ** 3 / GM) / fine;
+            const at = (o, k, f) => { for (let j = 0; j < 6; j++) y[j] = s[j] + f * k[j]; accel(y, o, pn, spin); };
             at(k2, k1, h / 2); at(k3, k2, h / 2); at(k4, k3, h);
             const n = new Float64Array(6); for (let j = 0; j < 6; j++) n[j] = s[j] + h / 6 * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]);
-            const a = new Float64Array(6); accel(n, a, pn);
+            const a = new Float64Array(6); accel(n, a, pn, spin);
             L.t.push(L.t[L.t.length - 1] + h); L.s.push(n); L.a.push(a);
         }
     };
-    return (t) => {
+    const read = (t) => {
         const d = t >= t0 ? 1 : -1, L = side[d]; extend(d, t);
         let lo = 0, hi = L.t.length - 1;
         while (hi - lo > 1) { const m = (lo + hi) >> 1; if (d * (t - L.t[m]) >= 0) lo = m; else hi = m; }
@@ -125,6 +148,9 @@ function trajectory(t0, s0, pn = 1) {
         }
         return out;
     };
+    /** Drop what was stored before t, for runs of thousands of years that only look forward. */
+    read.forget = (t) => { const L = side[1]; let k = 0; while (k < L.t.length - 3 && L.t[k + 1] < t) k++; for (const q of ['t', 's', 'a']) L[q].splice(0, k); };
+    return read;
 }
 
 /** Plain numbers for one table row: a in AU, the period (fitted, or from M and D). */
@@ -139,13 +165,13 @@ export function elementsOf(star) {
 /** Schwarzschild advance of pericentre per orbit, arcminutes: 6πGM / a(1−e²)c². */
 export const precessionArcmin = (el) => 6 * Math.PI * RG_AU / (el.a * (1 - el.e ** 2)) / D * 60;
 
-/** One star ready to be asked for its state. pn = 0 turns relativity off (the control). */
-export function makeStar(row, { pn = 1 } = {}) {
+/** One star ready to be asked for its state. pn = 0 turns relativity off (the control); spin turns the hole's spin on; fine > 1 takes shorter steps; start {t, s} sets out from that state instead of the row's. */
+export function makeStar(row, { pn = 1, spin = null, fine = 1, start = null } = {}) {
     const el = elementsOf(row), integrated = row.tOsc != null;
     const stateAt = integrated
-        ? trajectory(row.tOsc, keplerState(el, row.tOsc), pn)
+        ? trajectory(start ? start.t : row.tOsc, start ? start.s : keplerState(el, row.tOsc), pn, spin, fine)
         : (t) => keplerState(el, t);
-    return { row, name: row.name, el, integrated, stateAt, rPeri: el.a * (1 - el.e), rApo: el.a * (1 + el.e), precession: precessionArcmin(el) };
+    return { row, name: row.name, el, integrated, stateAt, forget: stateAt.forget, rPeri: el.a * (1 - el.e), rApo: el.a * (1 + el.e), precession: precessionArcmin(el) };
 }
 
 export const makeStars = (rows = STARS, o) => rows.map((r) => makeStar(r, o));
@@ -184,7 +210,7 @@ export function nextPericentre(star, t) {
             for (let q = 0; q < 60; q++) { const m = (lo + hi) / 2; if (f(m) < 0) lo = m; else hi = m; }
             c = (lo + hi) / 2;
         }
-        if (c > t) return { t: c, sigma: Math.hypot(star.row.tPeri[1], Math.max(k, 0) * (star.row.periodYr ? star.row.periodYr[1] : 0)), r: star.rPeri };
+        if (c > t) return { t: c, sigma: Math.hypot(star.row.tPeri[1], Math.max(k, 0) * (star.row.periodYr ? star.row.periodYr[1] : star.row.periodErr || 0)), r: star.rPeri };
     }
 }
 

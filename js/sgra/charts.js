@@ -33,3 +33,22 @@ export function lightCurves(host, { t0, t1, radio, nir, flare }) {
     const cur = el('line', { y1: F.y1, y2: F.y0, stroke: 'rgba(220,228,250,.4)', visibility: 'hidden' }); F.s.append(cur); const near = (P, t) => P?.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a), P[0]);
     F.s.addEventListener('pointerleave', () => cur.setAttribute('visibility', 'hidden')); hover(F, (x) => { if (x < F.x0 || x > F.x1) return null; const t = t0 + (t1 - t0) * (x - F.x0) / (F.x1 - F.x0), r = near(radio, t), n = near(nir, t); cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('visibility', 'visible'); return { x, y: 40, t: `${hh(t)} UT: ${r ? `${r[1].toFixed(2)} Jy` : '…'}, ${n ? `${n[1] < 10 ? n[1].toFixed(1) : n[1].toFixed(0)} mJy` : '…'}` }; });
 }
+
+/** How far apart two predictions drift. rows [year, μas]; marks: [[year, words]]; line: {v, name}. */
+export function gapChart(host, { rows, marks, line, top }) {
+    const F = frame(host, 210, [26, 14, 26, 46]), a = rows[0][0], b = rows.at(-1)[0], x = (t) => F.x0 + (F.x1 - F.x0) * (t - a) / (b - a), y = (v) => F.y0 - (F.y0 - F.y1) * Math.min(v, top) / top;
+    F.s.setAttribute('aria-label', 'Distance on the sky between the star with and without spin, year by year'); years(F, x, a, b);
+    for (let v = 0; v <= top; v += top > 400 ? 200 : top > 200 ? 100 : 50) { F.s.append(el('line', { x1: F.x0, x2: F.x1, y1: y(v), y2: y(v), stroke: C.grid })); text(F.s, F.x0 - 7, y(v) + 4, v, { 'text-anchor': 'end' }); } text(F.s, F.x0 - 40, F.y1 - 12, 'μas', { fill: C.ink });
+    passes(F, x, marks); F.s.append(el('line', { x1: F.x0, x2: F.x1, y1: y(line.v), y2: y(line.v), stroke: C.ink, 'stroke-dasharray': '6 4', 'stroke-opacity': 0.7 })); text(F.s, F.x0 + 6, y(line.v) - 5, line.name, { fill: C.ink });
+    F.s.append(el('path', { d: rows.map((q, i) => `${i ? 'L' : 'M'}${x(q[0]).toFixed(1)} ${y(q[1]).toFixed(1)}`).join(''), fill: 'none', stroke: C.model, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    hover(F, (px) => { if (px < F.x0 || px > F.x1) return null; const t = a + (b - a) * (px - F.x0) / (F.x1 - F.x0), q = rows.reduce((m, r) => (Math.abs(r[0] - t) < Math.abs(m[0] - t) ? r : m)); return { x: x(q[0]), y: y(q[1]), t: `${q[0].toFixed(1)}: ${q[1] < 1 ? 'less than 1' : Math.round(q[1])} μas apart` }; });
+}
+/** What would be known of the spin. rows [{year, sigma}], chi the spin set. */
+export function knowChart(host, { rows, chi, marks }) {
+    const F = frame(host, 210, [26, 14, 26, 46]), a = rows[0].year, b = rows.at(-1).year, x = (t) => F.x0 + (F.x1 - F.x0) * (t - a) / (b - a), y = (v) => F.y0 - (F.y0 - F.y1) * Math.min(1, Math.max(0, v));
+    F.s.setAttribute('aria-label', 'Likely range of the spin, year by year'); years(F, x, a, b); for (const v of [0, 0.5, 1]) { F.s.append(el('line', { x1: F.x0, x2: F.x1, y1: y(v), y2: y(v), stroke: C.grid })); text(F.s, F.x0 - 7, y(v) + 4, v, { 'text-anchor': 'end' }); } text(F.s, F.x0 - 40, F.y1 - 12, 'spin', { fill: C.ink });
+    const at = (r, k) => `${x(r.year).toFixed(1)} ${y(chi + k * r.sigma).toFixed(1)}`; F.s.append(el('path', { d: `M${rows.map((r) => at(r, 1)).join('L')}L${[...rows].reverse().map((r) => at(r, -1)).join('L')}Z`, fill: C.model, 'fill-opacity': 0.3 })); F.s.append(el('line', { x1: F.x0, x2: F.x1, y1: y(chi), y2: y(chi), stroke: C.model, 'stroke-width': 2 })); passes(F, x, marks);
+    hover(F, (px) => { if (px < F.x0 || px > F.x1) return null; const t = a + (b - a) * (px - F.x0) / (F.x1 - F.x0), q = rows.reduce((m, r) => (Math.abs(r.year - t) < Math.abs(m.year - t) ? r : m)); return { x: x(q.year), y: y(chi), t: q.sigma > 1 ? `${q.year.toFixed(1)}: still anything from 0 to 1` : `${q.year.toFixed(1)}: ${chi.toFixed(2)} ± ${q.sigma.toFixed(2)}` }; });
+}
+function years(F, x, a, b) { for (let t = Math.ceil(a / 5) * 5; t <= b; t += 5) text(F.s, x(t), F.H - 8, t, { 'text-anchor': t === b ? 'end' : 'middle' }); }
+function passes(F, x, marks) { for (const [t, name] of marks) { F.s.append(el('line', { x1: x(t), x2: x(t), y1: F.y1, y2: F.y0, stroke: C.ink, 'stroke-opacity': 0.35 })); text(F.s, x(t) + 4, F.y1 + 9, name, { fill: C.dim }); } }

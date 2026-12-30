@@ -3,7 +3,7 @@ name: sgra-kernels
 # The PURE kernels and baked data behind sagittarius.html, gated in node (~30 s,
 # no browser, no npm install). The bakes themselves need the papers and the EHT
 # files, so their --check runs by hand (CLAUDE.md, Sagittarius A* row).
-# Browser gates (tests/sagittarius.spec.js, tests/sgra-hole.spec.js): manual here, run it locally with
+# Browser gates (tests/sagittarius.spec.js, tests/sgra-hole.spec.js, tests/sgra-s301.spec.js): manual here, run it locally with
 # `node scripts/ci-local.mjs --browser`.
 
 on:
@@ -25,6 +25,8 @@ on:
       - 'tests/sgra-*.mjs'
       - 'tests/sagittarius.spec.js'
       - 'tests/sgra-hole.spec.js'
+      - 'tests/sgra-s301.spec.js'
+      - 'tests/helpers/sgra-page-axis.mjs'
       - '.github/workflows/sgra-kernels.yml'
   workflow_dispatch:
 
@@ -47,6 +49,8 @@ jobs:
           node-version: '22'
       - name: Star orbits (and the Galaxy Map's WASM against them)
         run: node tests/sgra-orbits.mjs
+      - name: S301, and what the hole's spin does to its orbit
+        run: node tests/sgra-s301.mjs
       - name: Gas model (relativity, radiation, the published measurements)
         run: node tests/sgra-flow.mjs
       - name: Variability and the screen's map
@@ -77,6 +81,6 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: sagittarius.html browser gate
-        run: npx playwright test --project=chromium --trace off --reporter=list tests/sagittarius.spec.js tests/sgra-hole.spec.js
+        run: npx playwright test --project=chromium --trace off --reporter=list tests/sagittarius.spec.js tests/sgra-hole.spec.js tests/sgra-s301.spec.js
         env:
           CI: 'true'

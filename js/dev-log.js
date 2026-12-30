@@ -154,6 +154,7 @@ export const DEV_LOG = [
           'Nothing about how the gas moves was adjusted. The code was checked against known answers first, among them the power a spinning black hole should give off.',
           'Zoom out without a break from the hole to the small stars circling it and the giant stars whose winds feed it, all at true scale, with every star where it is today.',
           'See the stars and the plasma together: among the stars, a round lens enlarges the hole’s own plasma thousands of times and says by how much. Turn the stars and the plasma turns with them.',
+          'Meet S301, the star announced in August that passes ten times closer than S2. Set a spin for the hole and watch it turn and tip the star’s orbit, against the same orbit with no spin. Charts show when the two would part on the sky, and when the spin could be known.',
           'Every star gives off light in the colour of its temperature, and the winds of 30 giant stars fill the scene with hot gas. Its X-rays near the hole match what the Chandra telescope measured; further out they are too faint, and the page says so.',
           'A table shows where the picture matches the Event Horizon Telescope, ALMA and GRAVITY results and where it misses.',
           'Stars had all started at closest approach whenever you opened the page, and the black hole was drawn about 2,400 times too large. Both are fixed. On the Galaxy Map, the stars near the centre had east and north swapped; they now follow the same published orbits.',
