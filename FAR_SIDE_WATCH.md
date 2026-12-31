@@ -164,6 +164,15 @@ with a working handler.
 SolO and STEREO are not a URL fix away: a disc picture is not a Carrington phase
 map, and the numeric path (resample → detect) must never be given one.
 
+**NSO may not answer Vercel.** On 2026-12-31 all 7 requests to `gong.nso.edu` and
+`farside.nso.edu` from our edge route (production and a preview, iad1) timed out,
+while the other three hosts answered it at once and NSO answered a build machine
+in under a second. The cron runs on the Node runtime, which was not testable
+before a release: its first heartbeat decides. If that reads `upstream_unreachable
+farside.nso.edu: … timeout`, the fetch has to happen somewhere else (a mirror in
+`FARSIDE_GONG_URL`, a GitHub Actions fetch, or NSO allowing us:
+nispdata@nso.edu); nothing in the handler can fix it.
+
 GONG facts, each measured on NSO's own files:
 
 - **No "latest" file.** `upstreamCandidates` lists the last eight 12 h slots and
