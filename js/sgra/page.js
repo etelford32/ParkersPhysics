@@ -28,6 +28,7 @@ import { amplitudeChart, lightCurves } from './charts.js';
 import { liveClock, jdAt, setRate, setPaused, seekJd, isLive, jdToMs, msToJd } from '../neo-watch/sim-clock.js';
 import { skyFrame, horizontalOf, horizonEvents, sunAltitudeDeg } from '../skyview/sky-engine.js';
 import { loadUserLocation } from '../user-location.js';
+import { showPicture } from './top-picture.js';
 
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const SGRA_RA = 266.41684, SGRA_DEC = -29.00781; // J2000
@@ -149,7 +150,7 @@ function starCard() { const s = stars.find((x) => x.name === S.sel), t = yearOfM
 function starLight(s, year) { const o = small.find((x) => x.s === s), e = o.e, h = holdOff(o, year); return `It shines as brightly as ${(+e.L.toPrecision(2)).toLocaleString('en-US')} Suns${e.how === 'measured' ? '' : ` (${e.how})`}, ${e.L > 1.5 * L.HOLE_SUNS ? `${(+(e.L / L.HOLE_SUNS).toPrecision(2)).toLocaleString('en-US')} times the light of the hole’s own gas` : e.L > 0.67 * L.HOLE_SUNS ? 'about as much as the hole’s own gas' : 'less than the hole’s own gas'}.${h ? ` Its wind should hold the hot gas off about ${auText(h.au)} in front of it just now.` : ''}`; }
 function starTable() {
     const t = yearOfMs(nowMs()); $('sg-stars').innerHTML = stars.map((s) => ({ s, p: skyAt(s, t), n: nextPericentre(s, t), e: s.row.alt ? skyError(s.row, t) : skySigmaMas(s, t, 80) })).sort((a, b) => a.p.r - b.p.r).map(({ s, p, n, e }) => `<tr data-star="${s.name}" aria-selected="${s.name === S.sel}" tabindex="0"><td><b>${s.name}</b></td><td class="num">${Math.round(p.r).toLocaleString('en-US')}</td><td class="num">${Math.hypot(p.dRA, p.dDec).toFixed(0)} ± ${e < 1 ? '1' : e.toFixed(0)}</td><td class="num">${Math.round(p.speed).toLocaleString('en-US')}</td><td class="num">${n.t.toFixed(1)}${n.sigma >= 0.05 ? ` ± ${n.sigma < 10 ? n.sigma.toFixed(1) : n.sigma.toFixed(0)}` : ''}</td><td class="num">${Math.round(n.r).toLocaleString('en-US')}</td></tr>`).join('');
-    document.querySelectorAll('#sg-stars tr').forEach((r) => { const go = () => { select(r.dataset.star); if (S.span < 5e4) flyTo(VIEWS.near); $('sg-stage').scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }); }; r.addEventListener('click', go); r.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); });
+    document.querySelectorAll('#sg-stars tr').forEach((r) => { const go = () => { select(r.dataset.star); if (S.span < 5e4) flyTo(VIEWS.near); showPicture('stars', { up: true }); }; r.addEventListener('click', go); r.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); });
     const soon = stars.filter((s) => s.rPeri < 1500).map((s) => ({ s, n: nextPericentre(s, t) })).sort((a, b) => a.n.t - b.n.t)[0]; $('sg-t-next').textContent = soon.s.name; $('sg-t-next-s').textContent = `next star to swing close: ${monthYear(soon.n.t)}${soon.n.sigma > 0.04 ? `, give or take ${Math.max(1, Math.round(soon.n.sigma * 12))} months` : ''}, at ${auText(soon.n.r)}`;
 }
 let skyKey = ''; function skyPanel(ms) {
@@ -206,8 +207,9 @@ function cosmos(ms, t, near) {
 }
 
 // ── loop ─────────────────────────────────────────────────────────────
-let seen = true, last = 0, slow = 0, frameN = 0; new IntersectionObserver(([e]) => { seen = e.isIntersecting; dirty = true; }).observe($('sg-stage'));
-new ResizeObserver(() => { stage.resize(); dirty = true; }).observe($('sg-stage'));
+const shown = () => $('sg-stage').clientWidth > 0; // the other picture may have the top of the page
+let seen = shown(), last = 0, slow = 0, frameN = 0; new IntersectionObserver((l) => { const on = l.at(-1).isIntersecting; if (on && !seen && S.fly) S.fly.t0 = performance.now(); seen = on; dirty = true; }).observe($('sg-stage')); // a flight waits until it can be watched
+new ResizeObserver(() => { if (shown()) { stage.resize(); dirty = true; } }).observe($('sg-stage'));
 /** The lens looks from where the stars are looked at. */
 const lensView = () => ({ axes: C.cameraIn(S.q, S.inc, SPIN_PA), u: C.nearness(S.q, S.span) * RG_MUAS, spin: S.spin, rate: Math.abs(rate()), frozen: S.frozen });
 function drawView(ms, t) {
@@ -239,7 +241,7 @@ function loop(now) {
     lens.tick(now, lensView()); const every = close && gasFollows() ? (r > 30 ? 0 : 120) : r > 1e5 ? 0 : 500; if (!dirty && now - last < every) return; last = now; dirty = false; const t0 = performance.now(); S.view = drawView(ms, t); frameN++; keepPace(now); if (stage.soft) slow = now + (performance.now() - t0) * 1.5;
     if (now - (S.read || 0) > 200) { S.read = now; readouts(ms, t); skyPanel(ms); }
 }
-function slowTick() { if (!document.hidden) { curves(); starCard(); } }
+function slowTick() { if (document.hidden) return; curves(); starCard(); if (!seen) { const ms = nowMs(); readouts(ms, ms / 1000); skyPanel(ms); } }
 
 paintControls(); paintClock(); rescore(); starTable(); lightTable(); ehtPanel(); retrace(); setInterval(slowTick, 1000); slowTick();
 if (!stage.gl) $('sg-trace').textContent = 'This browser has no WebGL2, so the hole itself is not drawn. The stars and tables still work.';

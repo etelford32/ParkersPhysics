@@ -32,8 +32,8 @@
 html { height:auto; overflow-y:auto; }
 body { width:100%; min-height:100vh; overflow-x:clip; background:#04050c; color:#cfd6ea; font-family:'Segoe UI', system-ui, sans-serif; }
 [hidden] { display:none !important; }
-.sg-app { max-width:1560px; margin:0 auto; padding:10px 14px 40px; display:grid; gap:14px; grid-template-columns:repeat(12, minmax(0, 1fr)); }
-.sg-app > * { grid-column:1 / -1; min-width:0; }
+.sg-page { max-width:1560px; margin:0 auto; padding:14px 14px 40px; display:grid; gap:14px; grid-template-columns:repeat(12, minmax(0, 1fr)); }
+.sg-page > * { grid-column:1 / -1; min-width:0; }
 .sg-head { display:flex; gap:6px 18px; align-items:baseline; flex-wrap:wrap; }
 .sg-head h1 { font-size:1.35rem; font-weight:800; color:#fff; letter-spacing:0; }
 .sg-head p { font-size:.88rem; color:#aab3cb; }
@@ -44,11 +44,12 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#04050c; color:
 .sg-fine { font-size:.76rem; color:#8a93ad; line-height:1.55; margin-top:8px; }
 .sg-panel a { color:#ffb884; }
 .sg-6 { grid-column:span 6; } .sg-8 { grid-column:span 8; } .sg-4 { grid-column:span 4; } .sg-7 { grid-column:span 7; } .sg-5 { grid-column:span 5; }
-@media (max-width:1000px) { .sg-app { gap:10px; padding:8px 8px 30px; } .sg-app > * { grid-column:1 / -1; } }
-/* the picture and its controls fit one screen */
-.sg-top { display:grid; grid-template-columns:minmax(0, 1fr) 290px; border:1px solid rgba(255,170,110,.18); border-radius:12px; overflow:hidden; background:#05060c; height:clamp(480px, calc(100vh - 118px), 900px); }
-.sg-left { display:flex; flex-direction:column; min-width:0; min-height:0; }
-#sg-stage { position:relative; flex:1 1 auto; min-height:0; }
+@media (max-width:1000px) { .sg-page { gap:10px; padding:10px 8px 30px; } .sg-page > * { grid-column:1 / -1; } }
+/* one picture at a time, first on the page and right under the menu; it and its controls fit one screen */
+.sg-first { --pic:clamp(320px, calc(100vh - 262px), 900px); border-bottom:1px solid rgba(255,170,110,.18); }
+.sg-top { position:relative; padding-right:290px; background:#05060c; }
+.pic-row { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:flex-start; padding:7px 12px; min-height:46px; background:#0d1226; border-top:1px solid rgba(255,255,255,.07); } .pic-row .sg-seg { flex:none; } .pic-row > :last-child { flex:1 1 280px; font-size:.95rem; line-height:1.4; padding-top:4px; color:#fff; }
+#sg-stage { position:relative; height:var(--pic); }
 #sg-stage canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
 #sg-over { touch-action:none; outline-offset:-3px; }
 .sg-chip { position:absolute; left:12px; top:10px; max-width:calc(100% - 24px); font-size:.8rem; color:#cbd3e8; background:rgba(5,6,14,.78); border-radius:7px; padding:5px 10px; pointer-events:none; } .sg-chip b { color:#ffd68c; font-weight:600; }
@@ -65,7 +66,7 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#04050c; color:
 .sg-app button:hover { background:rgba(255,255,255,.12); }
 .sg-app button[aria-pressed=true] { background:#ffb884; border-color:#ffb884; color:#241003; font-weight:600; }
 .sg-app :is(button, input, a, tr, canvas):focus-visible { outline:2px solid #ffd68c; outline-offset:2px; }
-.sg-rail { border-left:1px solid rgba(255,255,255,.08); padding:12px 14px; overflow-y:auto; background:#0a0e1e; display:flex; flex-direction:column; gap:13px; }
+.sg-rail { position:absolute; inset:0 0 0 auto; width:290px; border-left:1px solid rgba(255,255,255,.08); padding:12px 14px; overflow-y:auto; background:#0a0e1e; display:flex; flex-direction:column; gap:13px; }
 .sg-app h2 { font-family:inherit; text-transform:none; }
 .sg-rail h2 { font-size:.86rem; color:#fff; font-weight:650; margin-bottom:6px; letter-spacing:0; }
 .sg-rail label { display:flex; gap:8px; align-items:center; font-size:.82rem; color:#c5cde1; min-height:26px; }
@@ -86,24 +87,23 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
 .sg-key { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:.78rem; color:#c5cde1; margin:4px 0 6px; } .sg-key i { display:inline-block; width:18px; height:0; border-top:3px solid; margin-right:6px; vertical-align:middle; } .sg-key i.dot { width:8px; height:8px; border:0; border-radius:50%; background:#338ced; }
 #sg-sites { list-style:none; margin-top:10px; } #sg-sites li { display:flex; gap:8px; align-items:center; padding:3px 0; } #sg-sites i { width:9px; height:9px; border-radius:50%; border:1.5px solid #8a93ad; } #sg-sites li[data-up=true] i { background:#ffb884; border-color:#ffb884; } #sg-sites .num { margin-left:auto; color:#99a3bd; font-size:.8rem; }
 .sg-panel ul.sg-list { padding-left:18px; } .sg-list li + li { margin-top:6px; }
-/* the black hole itself: two pictures of one moment, controls, questions: one screen */
-.bh-top { border:1px solid rgba(255,170,110,.18); border-radius:12px; overflow:hidden; background:#05060c; }
+/* the black hole itself: two pictures of one moment, controls, questions */
+.bh-top { background:#05060c; }
 .bh-views { display:grid; grid-template-columns:1.12fr 1fr; gap:1px; background:rgba(255,255,255,.1); }
-.bh-view { position:relative; background:#05060c; height:clamp(300px, calc(100vh - 372px), 640px); margin:0; }
+.bh-view { position:relative; background:#05060c; height:var(--pic); margin:0; }
 .bh-view canvas { position:absolute; inset:0; width:100%; height:100%; display:block; } #bh-seen-over { touch-action:pan-y; cursor:grab; } #bh-seen-over:active { cursor:grabbing; } .bh-view canvas[tabindex] { outline-offset:-3px; }
 .bh-view figcaption { position:absolute; left:12px; top:10px; font-size:.82rem; color:#fff; background:rgba(5,6,14,.78); border-radius:7px; padding:5px 10px; pointer-events:none; } .bh-view figcaption i { font-style:normal; color:#aab3cb; }
 #bh-load { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:.88rem; color:#cbd3e8; text-align:center; max-width:80%; }
-#bh-now { padding:9px 14px; font-size:.95rem; color:#fff; background:#0d1226; border-top:1px solid rgba(255,255,255,.07); min-height:40px; }
-.bh-ask { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:8px; padding:10px 12px; background:#0a0e1e; border-top:1px solid rgba(255,255,255,.07); } .sg-app .bh-ask button { text-align:left; min-height:38px; font-weight:600; } .bh-ask a { display:flex; align-items:center; justify-content:center; font-size:.8rem; font-weight:600; min-height:38px; border-radius:7px; padding:5px 10px; background:#ffb884; color:#241003; text-decoration:none; } .bh-ask a:hover { background:#ffc99f; } #around, #bh-top, #s301 { scroll-margin-top:62px; }
+.bh-ask { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; padding:10px 12px; background:#0a0e1e; border-top:1px solid rgba(255,255,255,.07); } .sg-app .bh-ask button { text-align:left; min-height:38px; font-weight:600; } #around, #bh-top { scroll-margin-top:50px; } #s301 { scroll-margin-top:62px; }
 .sg-app .bh-ask button[aria-expanded=true] { border-color:#ffb884; background:rgba(255,184,132,.16); color:#fff; }
 .bh-answer { padding:0 14px 12px; background:#0a0e1e; font-size:.9rem; line-height:1.6; color:#cfd6ea; } .bh-answer b { color:#fff; }
 .bh-swatch { display:inline-block; width:14px; height:10px; border-radius:2px; margin-right:6px; vertical-align:baseline; }
 .ol-grid { display:grid; grid-template-columns:minmax(0, 1.15fr) minmax(0, 1fr); gap:16px; align-items:start; } .ol-map { width:100%; aspect-ratio:1.15; border-radius:8px; display:block; background:#05060c; touch-action:pan-y; cursor:crosshair; } .ol-plot { width:100%; height:170px; display:block; }
 .ol-grid .sg-seg { margin:4px 0 10px; } .ol-row { display:grid; grid-template-columns:120px 1fr 150px; gap:10px; align-items:center; font-size:.84rem; color:#c5cde1; min-height:32px; } .ol-row output { color:#fff; font-variant-numeric:tabular-nums; }
 .ol-read { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px 16px; margin:10px 0; font-size:.8rem; color:#99a3bd; } .ol-read b { display:block; font-size:1.02rem; color:#fff; font-variant-numeric:tabular-nums; min-height:1.3em; } .ol-say { font-size:.92rem; color:#fff; line-height:1.55; min-height:4.6em; }
-@media (max-width:900px) { .bh-views, .ol-grid { grid-template-columns:minmax(0, 1fr); } .bh-view { height:min(56vh, 96vw); } .bh-ask { grid-template-columns:repeat(2, minmax(0, 1fr)); } .bh-ask a { grid-column:1 / -1; } .ol-row { grid-template-columns:96px 1fr; } .ol-row output { grid-column:2; } }
+@media (max-width:900px) { .bh-top:not([hidden]) { display:flex; flex-direction:column; } .bh-top > * { order:3; } .bh-views { display:contents; } #bh-seen { order:1; } #bh-cut { order:3; } .bh-top > .pic-row { order:2; } .ol-grid { grid-template-columns:minmax(0, 1fr); } .bh-view { height:min(56vh, 96vw); } .bh-ask { grid-template-columns:repeat(2, minmax(0, 1fr)); } .ol-row { grid-template-columns:96px 1fr; } .ol-row output { grid-column:2; } }
 @media (max-width:820px) {
-  .sg-top { grid-template-columns:minmax(0, 1fr); height:auto; } #sg-stage { height:min(62vh, 110vw); flex:none; } .sg-rail { border-left:0; border-top:1px solid rgba(255,255,255,.08); overflow:visible; }
+  .sg-top { padding-right:0; } #sg-stage { height:min(62vh, 110vw); } .sg-rail { position:static; width:auto; border-left:0; border-top:1px solid rgba(255,255,255,.08); overflow:visible; }
   .sg-app button { min-height:36px; } .sg-app input[type=range] { height:32px; } .sg-rail label { min-height:34px; }
 }
 </style>
@@ -137,17 +137,13 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
 <!-- perf-hints:end --><script type="module">import { initNav } from "./js/nav.js?v=20260424"; initNav("sagittarius");</script>
 
 <main class="sg-app">
-  <header class="sg-head">
-    <h1>Sagittarius A*: inside the pull of a black hole</h1>
-    <p>The black hole at the centre of our galaxy: 4.3 million Suns. Watch how gas falls in, what its spin does, and where flares come from.</p>
-  </header>
-
+  <div class="sg-first">
   <section class="bh-top" id="bh-top" aria-label="The black hole, simulated">
     <div class="bh-views">
-      <figure class="bh-view" id="bh-seen"><canvas id="bh-seen-gl" aria-hidden="true"></canvas><canvas id="bh-seen-over" tabindex="0" role="img" aria-label="The simulated gas as it would look, with light bent round the black hole. Drag or use the arrow keys to turn it, plus and minus to zoom, space to pause."></canvas><figcaption>What it would look like <i>· simulated, drag to turn</i></figcaption><div id="bh-load" role="status">Loading the simulation…</div></figure>
+      <figure class="bh-view" id="bh-seen"><canvas id="bh-seen-gl" aria-hidden="true"></canvas><canvas id="bh-seen-over" tabindex="0" role="img" aria-label="The simulated gas as it would look, with light bent round the black hole. Drag or use the arrow keys to turn it, plus and minus to zoom, space to pause."></canvas><figcaption><b>Sagittarius A*</b> as it would look <i>· simulated, drag to turn</i></figcaption><div id="bh-load" role="status">Loading the simulation…</div></figure>
       <figure class="bh-view" id="bh-cut"><canvas id="bh-cut-gl" aria-hidden="true"></canvas><canvas id="bh-cut-over" tabindex="0" role="img" aria-label="The same moment cut open: how dense the gas is, and the magnetic field. Plus and minus to zoom."></canvas><figcaption id="bh-cut-cap">Cut open, seen from the side</figcaption></figure>
     </div>
-    <div id="bh-now" role="status"></div>
+    <div class="pic-row"><span class="sg-seg" role="group" aria-label="Picture"><button data-pic="hole" aria-pressed="true">The black hole</button><button data-pic="stars" aria-pressed="false">Among the stars</button></span><div id="bh-now" role="status"></div></div>
     <div class="sg-bar">
       <button id="bh-play">Pause</button><input type="range" id="bh-scrub" min="0" max="1000" step="1" value="0" aria-label="Moment in the simulation"><output id="bh-time"></output>
       <span class="sg-seg" role="group" aria-label="Speed"><button data-bh-rate="1">True speed</button><button data-bh-rate="60">1 min per second</button><button data-bh-rate="180">3 min per second</button><button data-bh-rate="600">10 min per second</button></span>
@@ -155,12 +151,53 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
       <label style="display:flex;gap:6px;align-items:center;color:#c5cde1"><input type="checkbox" id="bh-guides" checked>Labels</label>
     </div>
     <div class="sg-bar"><span style="color:#aab3cb">What if</span><span class="sg-seg" role="group" aria-label="Which black hole"><button data-bh-run="fast">It spins fast</button><button data-bh-run="still">It does not spin</button><button data-bh-run="nofield">There is no magnetic field</button></span><span id="bh-facts" style="color:#aab3cb;flex:1 1 320px"></span></div>
-    <div class="bh-ask" role="group" aria-label="Questions"><button data-bh-show="where" aria-expanded="false">Where is the black hole?</button><button data-bh-show="fall" aria-expanded="false">Why does gas fall in?</button><button data-bh-show="spin" aria-expanded="false">What does the spin do?</button><button data-bh-show="flare" aria-expanded="false">Where do flares come from?</button><a href="#around">See it among the stars ↓</a></div>
+    <div class="bh-ask" role="group" aria-label="Questions"><button data-bh-show="where" aria-expanded="false">Where is the black hole?</button><button data-bh-show="fall" aria-expanded="false">Why does gas fall in?</button><button data-bh-show="spin" aria-expanded="false">What does the spin do?</button><button data-bh-show="flare" aria-expanded="false">Where do flares come from?</button></div>
     <p class="bh-answer" data-bh-answer="where" hidden><b>It is the dark patch.</b> The hole gives off no light, so you only see it against the glowing gas behind and around it. The dark patch is wider than the hole itself, because light that passes too close is caught as well. The bright ring round it is light from gas behind the hole, bent toward you.</p>
     <p class="bh-answer" data-bh-answer="fall" hidden><b>Magnetism makes it fall.</b> Without a magnetic field, the ring of gas simply keeps circling, like a planet. That is the run you see now. Switch back to “It spins fast”: a weak field threads the same ring, gets stretched by the faster inner gas, and acts as a brake. Gas that is slowed drops inward.</p>
     <p class="bh-answer" data-bh-answer="spin" hidden><b>It winds up the magnetic field and sends power out.</b> This run has no spin: gas falls in, and no power comes out of the hole itself. Switch to “It spins fast”: the hole drags space round with it, twists the field lines that thread it, and sends power out along its axis. That energy comes out of the spin itself. Nobody has clearly seen such a jet from Sagittarius A*, so its spin or its field may be weaker than here. <a href="#s301">One star could measure the spin.</a></p>
     <p class="bh-answer" data-bh-answer="flare" hidden><b>Perhaps from a magnetic traffic jam.</b> Falling gas piles magnetic field onto the hole until no more fits. Then the field breaks out through the gas and clears the long dark gaps you see here, which are swept round. Nobody told the simulation to do this, and it happens without spin too. During real flares, astronomers saw bright spots circle Sagittarius A* about once an hour, and breakouts like this are a leading explanation. It is not settled: the gaps here go round more slowly than that, and this run works out radio light, not the infrared flash.</p>
   </section>
+
+  <section class="sg-top" id="around" aria-label="The stars and gas round the black hole" hidden>
+    <div>
+      <div id="sg-stage">
+        <canvas id="sg-gl" aria-hidden="true"></canvas>
+        <canvas id="sg-over" tabindex="0" role="img" aria-label="Sagittarius A* and the stars round it, in three dimensions. Drag or use the arrow keys to turn, plus and minus to zoom."></canvas>
+        <div class="sg-chip" id="sg-chip"></div><div id="sg-trace" role="status"></div><div id="sg-hint">Drag to turn it</div>
+        <div id="sg-lens" hidden><canvas aria-hidden="true"></canvas><p><b>Simulated plasma<i> at the hole</i></b><span data-l="times"></span><span data-l="pace">Loading…</span><a href="#bh-top" data-pic="hole">See it large</a></p></div>
+      </div>
+      <div class="pic-row"><span class="sg-seg" role="group" aria-label="Picture"><button data-pic="hole" aria-pressed="false">The black hole</button><button data-pic="stars" aria-pressed="true">Among the stars</button></span><p>At true scale, the plasma at the hole is far smaller than one dot among the stars, so a lens enlarges it.</p></div>
+      <div class="sg-bar">
+        <span class="sg-seg" role="group" aria-label="Zoom to"><button data-view="feeders">Stars that feed it</button><button data-view="stars">The stars</button><button data-view="near">Closest stars</button><button data-view="orbit">Planet-orbit sized</button><button data-view="ring">The ring</button></span>
+        <input type="range" id="sg-zoom" min="0" max="1000" step="1" aria-label="Zoom"><output id="sg-span"></output>
+        <span class="sg-seg" role="group" aria-label="Look from"><button data-look="earth">From Earth</button><button data-look="angle">At an angle</button><button data-look="side">From the side</button><button id="sg-circle" aria-pressed="false">Circle round</button></span>
+      </div>
+      <div class="sg-bar">
+        <span class="num" id="sg-state" style="color:#ffd68c"></span><span class="num" id="sg-date"></span>
+        <span class="sg-seg" role="group" aria-label="Time"><button id="sg-now">Now</button><button id="sg-pause">Pause</button><button data-rate="60">1 min per second</button><button data-rate="600">10 min per second</button><button data-rate="2629800">1 month per second</button><button data-rate="31557600">1 year per second</button><button data-rate="-31557600">Back 1 year per second</button></span>
+        <input type="range" id="sg-year" min="1992" max="2060" step="0.01" aria-label="Year"><output id="sg-year-v"></output>
+      </div>
+    </div>
+    <aside class="sg-rail" aria-label="What to draw">
+      <div><h2>See it in</h2><span class="sg-seg"><button data-freq="mm">Radio 1.3 mm</button><button data-freq="sub">0.87 mm</button><button data-freq="mm3">3.5 mm</button><button data-freq="nir">Infrared flares</button></span><p class="sg-fine" id="sg-freq-note"></p></div>
+      <div><h2>Sharpness</h2><span class="sg-seg"><button data-tel="0">What is there</button><button data-tel="1">What telescopes see</button></span><p class="sg-fine">Telescopes see it blurred, by their own limits and by gas on the way here, and only from Earth’s side.</p></div>
+      <div><h2>Spin of the hole</h2><span class="sg-seg"><button data-spin="0">0</button><button data-spin="0.5">0.5</button><button data-spin="0.94">0.94</button></span><p class="sg-fine">Not measured. All three fit the data about equally well; 1 is the maximum.</p></div>
+      <div><h2>Tilt toward Earth: <span id="sg-inc-v"></span></h2><input type="range" id="sg-inc" min="90" max="178" step="1" value="154.9" aria-label="Tilt of the spin axis, degrees"><button id="sg-inc-reset">Use the measured tilt</button><p class="sg-fine">What if the hole faced us differently? 180° looks straight at the disc from below, 90° is edge-on. This changes the table below; turning the picture does not.</p></div>
+      <div><h2>Show</h2><label><input type="checkbox" id="sg-gas" checked>Gas moving</label><label><input type="checkbox" id="sg-edge">Edge of the shadow</label><label><input type="checkbox" id="sg-grid">Grid on the disc’s plane</label><label><input type="checkbox" id="sg-sky3" checked>Stars behind it</label><label><input type="checkbox" id="sg-guides" checked>Orbits of planets, for size</label><label><input type="checkbox" id="sg-orbits" checked>Star orbits</label><label><input type="checkbox" id="sg-wind" checked>Gas from the stars’ winds</label><label><input type="checkbox" id="sg-shells" checked>Winds of the small stars</label><label><input type="checkbox" id="sg-lens-on" checked>Lens on the hole</label></div>
+      <div><button id="sg-flare">Replay the last simulated flare</button></div>
+      <p class="sg-fine">Drag to turn everything in 3D. Click the picture, then scroll to zoom. Arrow keys and plus and minus work too.</p>
+      <p class="sg-fine"><b>The lens.</b> It shows the simulation in “The black hole”, from the side you are looking from, in 1.3 mm radio light. Everything outside it is at true scale. It keeps its own time: S2 takes 16 years to go round and this plasma minutes to hours, so no single speed would show both moving. The gas among the stars is a separate simulation and does not feed the plasma in the lens.</p>
+      <p class="sg-fine"><b>Colours among the stars.</b> Each star has the colour of its temperature: blue-white is over 10,000 K, orange is a cooler giant. The gas is drawn as X-rays, red for the softest and blue for the hardest, and brighter as you zoom in. Each patch is drawn brighter or fainter by how it compares with the gas around it, or the clouds would be lost in the glow near the hole. Dust, which hides all of this from the eye, is left out.</p>
+      <p class="sg-fine">Away from Earth’s direction the brightness is set again for each tilt, because the side turning toward you would be blinding. The brighter stars behind are the tracked ones, where they stand today. The faint ones are placed at random, and radio waves would show none of them.</p>
+    </aside>
+  </section>
+  </div>
+
+  <div class="sg-page">
+  <header class="sg-head">
+    <h1>Sagittarius A*: inside the pull of a black hole</h1>
+    <p>The black hole at the centre of our galaxy: 4.3 million Suns. Watch how gas falls in, what its spin does, and where flares come from.</p>
+  </header>
 
   <section class="sg-panel">
     <h2>The whole run at a glance</h2>
@@ -189,41 +226,6 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
         <button data-ol="go" style="margin-top:8px">Let go</button>
       </div>
     </div>
-  </section>
-
-  <header class="sg-head" id="around" style="margin-top:10px"><h2 style="font-size:1.15rem;color:#fff">Zoom out: the stars and gas round it</h2><p>The same black hole from Earth, at true scale, with the stars that circle it and the gas their winds blow. The plasma right at the hole is far smaller than one dot here, so a lens enlarges it.</p></header>
-
-  <section class="sg-top" aria-label="The view">
-    <div class="sg-left">
-      <div id="sg-stage">
-        <canvas id="sg-gl" aria-hidden="true"></canvas>
-        <canvas id="sg-over" tabindex="0" role="img" aria-label="Sagittarius A* and the stars round it, in three dimensions. Drag or use the arrow keys to turn, plus and minus to zoom."></canvas>
-        <div class="sg-chip" id="sg-chip"></div><div id="sg-trace" role="status"></div><div id="sg-hint">Drag to turn it</div>
-        <div id="sg-lens" hidden><canvas aria-hidden="true"></canvas><p><b>Simulated plasma<i> at the hole</i></b><span data-l="times"></span><span data-l="pace">Loading…</span><a href="#bh-top">See it large</a></p></div>
-      </div>
-      <div class="sg-bar">
-        <span class="sg-seg" role="group" aria-label="Zoom to"><button data-view="feeders">Stars that feed it</button><button data-view="stars">The stars</button><button data-view="near">Closest stars</button><button data-view="orbit">Planet-orbit sized</button><button data-view="ring">The black hole</button></span>
-        <input type="range" id="sg-zoom" min="0" max="1000" step="1" aria-label="Zoom"><output id="sg-span"></output>
-        <span class="sg-seg" role="group" aria-label="Look from"><button data-look="earth">From Earth</button><button data-look="angle">At an angle</button><button data-look="side">From the side</button><button id="sg-circle" aria-pressed="false">Circle round</button></span>
-      </div>
-      <div class="sg-bar">
-        <span class="num" id="sg-state" style="color:#ffd68c"></span><span class="num" id="sg-date"></span>
-        <span class="sg-seg" role="group" aria-label="Time"><button id="sg-now">Now</button><button id="sg-pause">Pause</button><button data-rate="60">1 min per second</button><button data-rate="600">10 min per second</button><button data-rate="2629800">1 month per second</button><button data-rate="31557600">1 year per second</button><button data-rate="-31557600">Back 1 year per second</button></span>
-        <input type="range" id="sg-year" min="1992" max="2060" step="0.01" aria-label="Year"><output id="sg-year-v"></output>
-      </div>
-    </div>
-    <aside class="sg-rail" aria-label="What to draw">
-      <div><h2>See it in</h2><span class="sg-seg"><button data-freq="mm">Radio 1.3 mm</button><button data-freq="sub">0.87 mm</button><button data-freq="mm3">3.5 mm</button><button data-freq="nir">Infrared flares</button></span><p class="sg-fine" id="sg-freq-note"></p></div>
-      <div><h2>Sharpness</h2><span class="sg-seg"><button data-tel="0">What is there</button><button data-tel="1">What telescopes see</button></span><p class="sg-fine">Telescopes see it blurred, by their own limits and by gas on the way here, and only from Earth’s side.</p></div>
-      <div><h2>Spin of the hole</h2><span class="sg-seg"><button data-spin="0">0</button><button data-spin="0.5">0.5</button><button data-spin="0.94">0.94</button></span><p class="sg-fine">Not measured. All three fit the data about equally well; 1 is the maximum.</p></div>
-      <div><h2>Tilt toward Earth: <span id="sg-inc-v"></span></h2><input type="range" id="sg-inc" min="90" max="178" step="1" value="154.9" aria-label="Tilt of the spin axis, degrees"><button id="sg-inc-reset">Use the measured tilt</button><p class="sg-fine">What if the hole faced us differently? 180° looks straight at the disc from below, 90° is edge-on. This changes the table below; turning the picture does not.</p></div>
-      <div><h2>Show</h2><label><input type="checkbox" id="sg-gas" checked>Gas moving</label><label><input type="checkbox" id="sg-edge">Edge of the shadow</label><label><input type="checkbox" id="sg-grid">Grid on the disc’s plane</label><label><input type="checkbox" id="sg-sky3" checked>Stars behind it</label><label><input type="checkbox" id="sg-guides" checked>Orbits of planets, for size</label><label><input type="checkbox" id="sg-orbits" checked>Star orbits</label><label><input type="checkbox" id="sg-wind" checked>Gas from the stars’ winds</label><label><input type="checkbox" id="sg-shells" checked>Winds of the small stars</label><label><input type="checkbox" id="sg-lens-on" checked>Lens on the hole</label></div>
-      <div><button id="sg-flare">Replay the last simulated flare</button></div>
-      <p class="sg-fine">Drag to turn everything in 3D. Click the picture, then scroll to zoom. Arrow keys and plus and minus work too.</p>
-      <p class="sg-fine"><b>The lens.</b> It shows the simulation from the top of this page, from the side you are looking from, in 1.3 mm radio light. Everything outside it is at true scale. It keeps its own time: S2 takes 16 years to go round and this plasma minutes to hours, so no single speed would show both moving. The gas among the stars is a separate simulation and does not feed the plasma in the lens.</p>
-      <p class="sg-fine"><b>Colours among the stars.</b> Each star has the colour of its temperature: blue-white is over 10,000 K, orange is a cooler giant. The gas is drawn as X-rays, red for the softest and blue for the hardest, and brighter as you zoom in. Each patch is drawn brighter or fainter by how it compares with the gas around it, or the clouds would be lost in the glow near the hole. Dust, which hides all of this from the eye, is left out.</p>
-      <p class="sg-fine">Away from Earth’s direction the brightness is set again for each tilt, because the side turning toward you would be blinding. The brighter stars behind are the tracked ones, where they stand today. The faint ones are placed at random, and radio waves would show none of them.</p>
-    </aside>
   </section>
 
   <section class="sg-tiles" aria-label="Right now">
@@ -343,14 +345,11 @@ td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#c5cd
     <p class="sg-body">The gas among the stars is a separate 3D fluid simulation on six nested grids, the smallest cells 80 AU across. Your graphics card adds up its X-ray glow along each line of sight, in three X-ray colours. A star is drawn in the colour of its temperature, larger if it is brighter in the infrared, on a compressed scale: the brightest is about 3,000 times the faintest. The faint shells ahead of some small stars show where their winds should hold the hot gas off. No telescope has seen one.</p>
     <p class="sg-body"><b>Sources.</b> Method of the black-hole simulation: <a href="https://arxiv.org/abs/astro-ph/0301509">Gammie et al. 2003</a>. Holes choked by magnetic field, and flares from their bursts: <a href="https://arxiv.org/abs/1108.0412">Tchekhovskoy et al. 2011</a>, <a href="https://arxiv.org/abs/2006.03657">Dexter et al. 2020</a>, <a href="https://arxiv.org/abs/2109.15115">Ripperda et al. 2022</a>. How hot the electrons are: <a href="https://arxiv.org/abs/1510.07243">Mościbrodzka et al. 2016</a>. Mass, distance and the closest stars: <a href="https://arxiv.org/abs/2409.12261">GRAVITY 2024</a>. S301: <a href="https://arxiv.org/abs/2607.12664">GRAVITY+ 2026</a>. Other stars: <a href="https://arxiv.org/abs/1611.09144">Gillessen et al. 2017</a>. Ring and spectrum: Event Horizon Telescope papers <a href="https://arxiv.org/abs/2311.08680">I</a>, <a href="https://arxiv.org/abs/2311.08679">II</a> and <a href="https://arxiv.org/abs/2311.09478">V</a>. Radio flicker: <a href="https://arxiv.org/abs/2207.06829">Wielgus et al. 2022</a>. Infrared: <a href="https://arxiv.org/abs/2004.07185">GRAVITY 2020</a>. Flare orbits: <a href="https://arxiv.org/abs/2307.11821">GRAVITY 2023</a>. Radio glow formula: <a href="https://arxiv.org/abs/1602.03184">Dexter 2016</a>. Star temperatures: <a href="https://arxiv.org/abs/1708.06353">Habibi et al. 2017</a>. Winds of the giant stars: <a href="https://arxiv.org/abs/0705.0769">Cuadra et al. 2008</a>, with positions from <a href="https://arxiv.org/abs/astro-ph/0601268">Paumard et al. 2006</a> and the method of <a href="https://arxiv.org/abs/1805.00474">Ressler et al. 2018</a>. X-rays: <a href="https://arxiv.org/abs/astro-ph/0102151">Baganoff et al. 2003</a>. Visibility data: Event Horizon Telescope Collaboration, <a href="https://doi.org/10.25739/m140-ct59">doi:10.25739/m140-ct59</a>, public domain.</p>
   </section>
+  </div>
 </main>
 
 <script type="module" src="js/sgra/hole-page.js"></script>
-<script type="module">
-// The star scene starts when it is near the screen, or at once when a link asks for it.
-const go = () => import('./js/sgra/page.js'), at = document.getElementById('around');
-if (/[?&](view|detail|t|rate|look|stars)=/.test(location.search) || location.hash === '#around') go(); else new IntersectionObserver((e, o) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); go(); } }, { rootMargin: '500px' }).observe(at);
-</script>
+<script type="module" src="js/sgra/top-picture.js"></script>
 <script type="module">
 // So does the panel on S301.
 const box = document.getElementById('s301'); new IntersectionObserver((e, o) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); import('./js/sgra/s301-panel.js').then((m) => m.mountS301(box)); } }, { rootMargin: '400px' }).observe(box);

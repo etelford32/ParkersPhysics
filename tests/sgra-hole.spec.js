@@ -51,7 +51,26 @@ test('throw something in: the words, the clocks and the picture agree with the e
 });
 
 test('a run that does not load says so, the experiments still work, and the star scene waits its turn', async ({ page }) => {
-    await page.route('**/data/sgra/hole/index.json', (r) => r.fulfill({ status: 503, body: '' })); await page.goto('/sagittarius.html'); await expect(page.locator('#bh-load')).toContainText('did not load', { timeout: 60_000 }); expect(await page.evaluate(() => typeof window.__sgra)).toBe('undefined'); await page.locator('#ol-panel').scrollIntoViewIfNeeded(); await expect(page.locator('[data-ol="say"]')).toContainText('crosses the edge'); await page.locator('#around').scrollIntoViewIfNeeded(); await page.waitForFunction(() => window.__sgra, null, { timeout: 60_000 });
+    await page.route('**/data/sgra/hole/index.json', (r) => r.fulfill({ status: 503, body: '' })); await page.goto('/sagittarius.html'); await expect(page.locator('#bh-load')).toContainText('did not load', { timeout: 60_000 }); expect(await page.evaluate(() => typeof window.__sgra)).toBe('undefined'); await page.locator('#ol-panel').scrollIntoViewIfNeeded(); await expect(page.locator('[data-ol="say"]')).toContainText('crosses the edge'); // the tables about the stars load as they come near, and leave the top of the page alone
+    await page.locator('.sg-tiles').scrollIntoViewIfNeeded(); await page.waitForFunction(() => window.__sgra, null, { timeout: 60_000 }); await expect(page.locator('#sg-stars tr')).toHaveCount(40); await expect(page.locator('#sg-t-radio')).toContainText('Jy'); await expect(page.locator('#sg-sky')).not.toBeEmpty(); await expect(page.locator('#around')).toBeHidden(); await expect(page.locator('#bh-top')).toBeVisible();
+    // picking a star there brings its picture to the top
+    await page.evaluate(() => document.querySelector('#sg-stars tr[data-star="S2"]').click()); await expect(page.locator('#around')).toBeVisible(); await expect(page.locator('#bh-top')).toBeHidden(); await expect.poll(() => page.evaluate(() => Math.round(document.getElementById('sg-stage').getBoundingClientRect().top)), { timeout: 30_000 }).toBe(50); await expect.poll(() => page.evaluate(() => window.__sgra.stage.size[0])).toBeGreaterThan(400);
+});
+
+test('the picture is the first thing on the page, and the stars take the same place', async ({ browser }) => {
+    for (const [w, h, touch] of [[1440, 900], [1280, 720], [390, 844, true]]) {
+        const c = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: !!touch, isMobile: !!touch }), page = await c.newPage(), errors = await boot(page);
+        const see = (id) => page.evaluate((id) => { const b = (e) => e.getBoundingClientRect(), v = b(document.getElementById(id)), row = document.getElementById(id).closest('section').querySelector('.pic-row'), r = b(row), wide = document.documentElement.clientWidth, on = document.elementFromPoint(wide / 2 - 40, b(document.querySelector('nav')).bottom + v.height / 2); return { gap: v.top - b(document.querySelector('nav')).bottom, left: v.left, h: v.height, row: r.top - v.bottom, swap: r.bottom, over: b(document.querySelector('.sg-page')).top, canvas: on?.tagName, wide: document.documentElement.scrollWidth - wide }; }, id);
+        const top = (v) => Math.abs(v.gap) < 1.5 && v.left === 0;
+        const a = await see('bh-seen'); expect(top(a), `${w}: ${JSON.stringify(a)}`).toBe(true); expect(a.canvas).toBe('CANVAS'); expect(Math.abs(a.row)).toBeLessThan(1.5); expect(a.swap).toBeLessThan(h); expect(a.h).toBeGreaterThan(touch ? 340 : h * 0.6); expect(a.wide).toBe(0);
+        // the control: with the title back above it this fails
+        expect(top(await page.evaluate(() => { const f = document.querySelector('.sg-first'), t = document.querySelector('.sg-head'), home = t.nextSibling, dad = t.parentNode; f.before(t); const v = document.getElementById('bh-seen').getBoundingClientRect(), g = { gap: v.top - document.querySelector('nav').getBoundingClientRect().bottom, left: v.left }; dad.insertBefore(t, home); return g; }))).toBe(false);
+        const btn = async (p) => { const b = await page.locator(`${p} [data-pic="stars"]`).boundingBox(); return [b.x, b.y]; }, b0 = await btn('#bh-top'); await page.locator('#bh-top [data-pic="stars"]').click(); await page.waitForFunction(() => window.__sgra?.stage.size[0] > 300, null, { timeout: 60_000 });
+        const s = await see('sg-stage'); expect(top(s), `${w}: ${JSON.stringify(s)}`).toBe(true); expect(s.canvas).toBe('CANVAS'); expect(s.wide).toBe(0); if (!touch) { const b1 = await btn('#around'); expect(Math.hypot(b1[0] - b0[0], b1[1] - b0[1])).toBeLessThan(3); expect(s.h).toBeCloseTo(a.h, 0); }
+        // the picture that is put away stands still, and comes back where it was
+        await page.waitForTimeout(400); const t0 = await page.evaluate(() => window.__hole.H.t); await page.waitForTimeout(900); expect(await page.evaluate(() => window.__hole.H.t)).toBe(t0); expect(await page.evaluate(() => document.activeElement.dataset.pic)).toBe('stars');
+        await page.locator('#around .pic-row [data-pic="hole"]').click(); expect(top(await see('bh-seen'))).toBe(true); await expect.poll(() => page.evaluate(() => window.__hole.H.t), { timeout: 20_000 }).not.toBe(t0); expect(errors).toEqual([]); await c.close();
+    }
 });
 
 test('phone: both pictures, the controls and the experiments fit the width', async ({ browser }) => {

@@ -6,6 +6,7 @@
 import { frameAt, motion, flowAt, denseAt, curveAt, radiusOf, level } from './hole-data.js';
 import { loadIndex, openRun as open, feed as feedRun, onFrames } from './hole-runs.js';
 import { createSeen, createCut } from './hole-view.js';
+import { showPicture } from './top-picture.js';
 import { createFrameGovernor } from '../frame-governor.js';
 import { makeTracer, isco, horizon, orbitMinutes, TG_S, RG_CM } from './flow.js';
 import { C as INK } from './charts.js';
@@ -14,7 +15,7 @@ import { mountOrbitLab } from './orbit-panel.js';
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), still = matchMedia('(prefers-reduced-motion: reduce)').matches, D = Math.PI / 180;
 export const AU_PER_RG = RG_CM / 1.495978707e13;
 const H = { name: 'fast', t: 0, rate: 180, playing: !still, top: false, guides: true, inc: 52, az: 0, span: 24, cut: 30, fly: null, dirty: true, wait: false };
-let INDEX = null, seen = null, cut = null, gov = null, last = 0, drew = 0, visible = true;
+let INDEX = null, seen = null, cut = null, gov = null, last = 0, drew = 0, visible = $('bh-top').clientWidth > 0;
 /** Sharpness of the bent-light picture, stepped by the shared frame governor. */
 const SHARP = [0.4, 0.55, 0.7, 0.85, 1];
 
@@ -103,7 +104,7 @@ function curves() {
         for (const b of r.bursts) if (b.low - b.peak < 0.6 * T) s.append(el('rect', { x: x(b.peak), width: Math.max(2, x(b.low) - x(b.peak)), y: top, height: bot - top, fill: 'rgba(140,205,255,.13)' })); s.append(el('text', { x: P[0], y: top - 6, fill: INK.ink, 'font-size': 12 }, name)); s.append(el('path', { d: v.map((q, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)} ${y(q).toFixed(1)}`).join(''), fill: 'none', stroke: col, 'stroke-width': 1.8, 'stroke-linejoin': 'round' })); });
     for (let m = 0; m * 60 / TG_S <= T * r.every; m += 60) s.append(el('text', { x: x(m * 60 / TG_S / r.every), y: Ht - 6, fill: INK.dim, 'font-size': 11, 'text-anchor': 'middle' }, `${m / 60} h`));
     const head = el('line', { y1: 12, y2: Ht - 20, stroke: '#fff', 'stroke-width': 1.5 }); s.append(head); heads = [head, x]; const tip = document.createElement('div'); tip.className = 'sg-tip'; tip.hidden = true;
-    const kOf = (e) => Math.max(0, Math.min(T, (e.clientX - s.getBoundingClientRect().left - P[0]) / (P[1] - P[0]) * T)); s.style.cursor = 'pointer'; s.addEventListener('pointerdown', (e) => { seek(kOf(e) * r.every); });
+    const kOf = (e) => Math.max(0, Math.min(T, (e.clientX - s.getBoundingClientRect().left - P[0]) / (P[1] - P[0]) * T)); s.style.cursor = 'pointer'; s.addEventListener('pointerdown', (e) => { showPicture('hole'); seek(kOf(e) * r.every); });
     s.addEventListener('pointermove', (e) => { const k = Math.round(kOf(e)); tip.hidden = false; tip.textContent = `${clockText(k * r.every * TG_S)}: ${fmt(rows[0][1][k])} billionths, field ${fmt(rows[1][1][k])} gauss, ${fmt(rows[2][1][k])} Jy`; tip.style.left = `${Math.min(W - tip.offsetWidth - 4, Math.max(4, x(k) + 8))}px`; tip.style.top = '20px'; }); s.addEventListener('pointerleave', () => { tip.hidden = true; }); host.append(s, tip);
 }
 
