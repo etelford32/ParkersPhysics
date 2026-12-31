@@ -1,0 +1,5 @@
+"C. Long" Latitude Phase-Min Phase-Strength Prob. Effective-Area Magnetic-Flux Magnetic-Max Date-of-return Front-Side-Number
+77.76 5.16 -0.12115 -0.1561 66 95 402 212 20270101 
+262.8 39.05 -0.1064 -0.14384 57 19 321 162 20270114 
+267.12 -32.01 -0.10097 -0.13859 54 29 292 146 20270113 
+336.24 -19.27 -0.10431 -0.14271 56 27 315 156 20270108 

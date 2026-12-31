@@ -87,10 +87,8 @@ body {
     width:100%; height:clamp(210px, 26vh, 300px); display:block; border-radius:8px;
     background:#0a0720; border:1px solid rgba(255,255,255,.08);
 }
-#fsw-img {
-    position:absolute; right:8px; bottom:8px; width:120px; opacity:.55;
-    border:1px solid rgba(255,255,255,.2); border-radius:6px; pointer-events:none;
-}
+/* NSO's picture of the same map. In the legend row, never over the map: there it hid the regions near 330-360 deg. */
+#fsw-img { width:96px; margin-left:auto; border:1px solid rgba(255,255,255,.2); border-radius:6px; }
 .fsw-axis { display:flex; justify-content:space-between; font-size:.6rem; color:#778;
     font-family: ui-monospace, monospace; margin-top:4px; }
 #fsw-topdown {
@@ -357,7 +355,6 @@ body {
       <h2>Far-side phase-shift map — Carrington longitude</h2>
       <div class="fsw-mapwrap">
         <canvas id="fsw-flat"></canvas>
-        <img id="fsw-img" alt="Upstream far-side image (when available)">
       </div>
       <div class="fsw-axis"><span>0°</span><span>90°</span><span>180°</span><span>270°</span><span>360°</span></div>
       <div class="fsw-legend">
@@ -365,6 +362,7 @@ body {
         <span><i class="fsw-sw" style="background:#6cf"></i> E-limb (emerges)</span>
         <span><i class="fsw-sw" style="background:#9af"></i> sub-Earth</span>
         <span><i class="fsw-sw" style="background:#777"></i> W-limb</span>
+        <img id="fsw-img" alt="The far side of the Sun as NSO/GONG draws it (when available)">
       </div>
     </section>
   </div>

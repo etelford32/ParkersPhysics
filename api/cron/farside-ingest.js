@@ -12,7 +12,7 @@
  *     best-effort, and a failure there is logged but never fails the run.
  *
  * Pipeline:
- *   fetch upstream → (FITS? readFITS → resample to 360×180 → z-normalize →
+ *   fetch the newest map (walk the 12 h slots back) → gunzip → (FITS? readFITS → resample to 360×180 → z-normalize →
  *   detectSignatures : image-only) → archive raw bytes to R2 (provenance,
  *   optional) → upsert row (grid inline as base64 Float32 + detections jsonb).
  *
@@ -37,9 +37,10 @@
 
 import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import { fetchWithTimeout } from '../_lib/responses.js';
 import { putObject, R2_CONFIGURED } from '../_lib/r2-client.js';
-import { resolveUpstream, SOURCES } from '../_lib/farside-sources.js';
+import { upstreamCandidates, fetchNewest, SOURCES } from '../_lib/farside-sources.js';
 import { readFITS, resample, zNormalize } from '../_lib/fits.js';
 import { GRID } from '../../js/farside/farside-config.js';
 import { detectSignatures, isStrong } from '../../js/farside/farside-detect.js';
@@ -53,6 +54,7 @@ const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 
 const TWELVE_H = 12 * 3600 * 1000;
+const FETCH_BUDGET_MS = 25_000;   // one source's whole walk; leaves the 60 s run room for its writes
 
 /** One header, from a web Request (Headers) or a Node request (plain object, lower-case keys). */
 function headerOf(req, name) {
@@ -122,13 +124,25 @@ function slotStartISO(ms = Date.now()) {
     return new Date(Math.floor(ms / TWELVE_H) * TWELVE_H).toISOString();
 }
 
-function looksLikeFITS(buf, url) {
-    if (/\.fits?($|\?)/i.test(url)) return true;
+/** By content, never by URL: a web page can be served at any name. */
+function looksLikeFITS(buf) {
     const head = new Uint8Array(buf.slice(0, 6));
     return String.fromCharCode(...head) === 'SIMPLE';
 }
 
+const isGzip = (buf) => { const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength)); return b[0] === 0x1f && b[1] === 0x8b; };
+
+/** NSO serves `.fits.gz` as a plain file, so fetch() does not unpack it. */
+function unpack(buf) {
+    if (!isGzip(buf)) return buf;
+    const out = gunzipSync(Buffer.from(buf), { maxOutputLength: 64 * 1024 * 1024 });
+    return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
+}
+
 function parseDateObs(header) {
+    // GONG's updated pipeline has no DATE-OBS; its map time is TIME0 = '2026 12 31 00:00' (UT).
+    const t0 = /^(\d{4}) (\d\d) (\d\d) (\d\d:\d\d)$/.exec(String(header.TIME0 ?? '').trim());
+    if (t0) return new Date(`${t0[1]}-${t0[2]}-${t0[3]}T${t0[4]}:00Z`).toISOString();
     const d = header['DATE-OBS'] || header['DATE_OBS'] || header.DATEOBS;
     if (!d) return null;
     const t = Date.parse(d.endsWith('Z') || /[+\-]\d\d:?\d\d$/.test(d) ? d : d + 'Z');
@@ -159,26 +173,29 @@ async function upsertRow(row) {
 
 /** Ingest one source. Returns a summary; throws on hard failure. */
 async function ingestSource(source) {
-    const upstream = resolveUpstream(source);
-    if (!upstream) throw new Error(`unknown_source_${source}`);
+    const urls = upstreamCandidates(source);
+    if (!urls.length) throw new Error(`unknown_source_${source}`);
 
     // A failure reason names the host: it is all an operator sees in the heartbeat.
-    const host = new URL(upstream).host;
-    let up, buf;
+    const host = new URL(urls[0]).host;
+    const deadline = Date.now() + FETCH_BUDGET_MS;
+    let up, upstream, packed;
     try {
-        up = await fetchWithTimeout(upstream, {
-            timeoutMs: 12_000,
+        ({ url: upstream, res: up } = await fetchNewest(urls, (url) => fetchWithTimeout(url, {
+            timeoutMs: Math.max(1, Math.min(12_000, deadline - Date.now())),
             headers: { Accept: 'application/fits,image/png,image/jpeg,*/*' },
-        });
-        if (up.ok) buf = await up.arrayBuffer();
+        })));
+        if (up.ok) packed = await up.arrayBuffer();
     } catch (e) {
         throw new Error(`upstream_unreachable ${host}: ${describeError(e)}`);
     }
-    if (!up.ok) throw new Error(`upstream_${up.status} ${host}`);
+    if (!up.ok) throw new Error(`upstream_${up.status} ${host}${urls.length > 1 ? `: no map in the last ${urls.length} slots` : ''}`);
     const contentType = up.headers.get('content-type') || '';
+    const buf = unpack(packed);
+    const isFITS = looksLikeFITS(buf);
     // An archive that moved often answers 200 with a web page (DONKI did, for
     // eleven days). That is a failure, never an "image-only" map.
-    if (/text\/html/i.test(contentType)) throw new Error(`upstream_not_a_map ${host}: ${contentType}`);
+    if (!isFITS && !/^image\//i.test(contentType)) throw new Error(`upstream_not_a_map ${host}: ${contentType || 'no content type'}`);
 
     const row = {
         source,
@@ -186,19 +203,22 @@ async function ingestSource(source) {
         synthetic: false,
         grid_nlon: GRID.nLon, grid_nlat: GRID.nLat, lat_min: GRID.latMin,
         detections: [], n_detections: 0, n_strong: 0,
-        meta: { bytes: buf.byteLength, content_type: contentType || null },
+        meta: { bytes: packed.byteLength, content_type: contentType || null },
     };
 
-    if (looksLikeFITS(buf, upstream)) {
+    if (isFITS) {
         const { header, nx, ny, data } = readFITS(buf);
         const grid = resample(data, nx, ny, GRID.nLon, GRID.nLat);
-        const { data: z, mean, std } = zNormalize(grid);
+        const { data: z, mean, std, measured } = zNormalize(grid);
+        // NSO posts an empty map when the network saw too little of the Sun.
+        if (!measured) throw new Error(`blank_map ${host}: ${upstream.split('/').pop()}`);
 
         const observedISO = parseDateObs(header) || slotStartISO();
         // Prefer header Carrington coords; else compute from the observation time.
+        // GONG's are OBS_* (Earth side). Its REF_* are the FAR side, 180° away.
         const eph = carringtonL0(new Date(observedISO));
-        const L0 = Number.isFinite(header.CRLN_OBS) ? header.CRLN_OBS : eph.L0;
-        const B0 = Number.isFinite(header.CRLT_OBS) ? header.CRLT_OBS : eph.B0;
+        const L0 = [header.CRLN_OBS, header.OBS_L0, eph.L0].find(Number.isFinite);
+        const B0 = [header.CRLT_OBS, header.OBS_B0, eph.B0].find(Number.isFinite);
 
         const mapObj = { source, grid: { ...GRID }, data: z, L0, B0, timestamp: observedISO };
         const dets = detectSignatures(mapObj);
@@ -212,7 +232,8 @@ async function ingestSource(source) {
         row.grid_b64 = f32ToBase64(z);
         row.grid_sha256 = createHash('sha256').update(Buffer.from(z.buffer)).digest('hex');
         row.meta = { ...row.meta, src_nx: nx, src_ny: ny, bg_mean: mean, bg_std: std,
-                     date_obs: header['DATE-OBS'] || null };
+                     date_obs: header['DATE-OBS'] || header.TIME0 || null, measured,
+                     duty_cycle: header.DUTY ?? null, pipeline_version: header.VERSION ?? null };
     } else {
         // Image-only upstream (no numeric grid yet). Record metadata + provenance.
         row.observed_at = slotStartISO();
@@ -226,13 +247,13 @@ async function ingestSource(source) {
     if (R2_CONFIGURED) {
         try {
             const d = new Date(row.observed_at);
-            const ext = looksLikeFITS(buf, upstream) ? 'fits'
+            const ext = isFITS ? (isGzip(packed) ? 'fits.gz' : 'fits')
                       : contentType.includes('jpeg') ? 'jpg' : 'png';
             const key = `farside/${source}/${d.getUTCFullYear()}/`
                       + `${String(d.getUTCMonth() + 1).padStart(2, '0')}/`
                       + `${String(d.getUTCDate()).padStart(2, '0')}T`
                       + `${String(d.getUTCHours()).padStart(2, '0')}.${ext}`;
-            await putObject(key, Buffer.from(buf), { contentType: contentType || undefined });
+            await putObject(key, Buffer.from(packed), { contentType: contentType || undefined });
             row.raw_r2_key = key;
         } catch (e) {
             row.meta = { ...row.meta, r2_error: String(e?.message ?? e).slice(0, 120) };

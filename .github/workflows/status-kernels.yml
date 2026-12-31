@@ -37,6 +37,8 @@ on:
       - 'tests/pipeline-registry.mjs'
       - 'tests/pipeline-watchdog.mjs'
       - 'tests/farside-ingest.mjs'
+      - 'tests/fixtures/farside/**'
+      - 'api/solar/farside.js'
       - '.github/workflows/status-kernels.yml'
   workflow_dispatch:
 

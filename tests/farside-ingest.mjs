@@ -17,6 +17,11 @@
  * read (the production TypeError, word for word) and the returned Response
  * (never answers).
  *
+ * §6–7 run on a REAL map: tests/fixtures/farside/ is NSO's own file of
+ * 2026-12-31 00:00 UT and the candidate list NSO published for it (never
+ * hand-edit; courtesy NSO/NISP GONG). The list is the independent check that
+ * our rows, longitudes, normalisation and detector are right.
+ *
  * No network and no Supabase: globalThis.fetch is a stub that records every
  * call and throws on a URL it does not know. The only socket is loopback.
  */
@@ -26,6 +31,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 let checks = 0;
 const ok = (name) => { checks++; console.log(`  ✓ ${name}`); };
@@ -37,7 +43,12 @@ for (const k of Object.keys(process.env)) if (/^(R2_|FARSIDE_|SUPABASE_|NEXT_PUB
 Object.assign(process.env, { SUPABASE_URL: SB, SUPABASE_SERVICE_KEY: 'service-key-for-this-test', CRON_SECRET: SECRET });
 
 const { default: handler } = await import('../api/cron/farside-ingest.js');
-const { DEFAULT_UPSTREAM } = await import('../api/_lib/farside-sources.js');
+const { SOURCES, MAX_SLOTS, upstreamCandidates, fetchNewest } = await import('../api/_lib/farside-sources.js');
+const { readFITS, zNormalize } = await import('../api/_lib/fits.js');
+const { detectSignatures, isStrong } = await import('../js/farside/farside-detect.js');
+const { wrap180 } = await import('../js/farside/carrington.js');
+const { default: proxy } = await import('../api/solar/farside.js');
+const fixture = (name) => readFileSync(new URL(`./fixtures/farside/${name}`, import.meta.url));
 
 // ── A synthetic 360×180 float FITS map with one deep signature ─────────────
 function fitsMap({ dateObs = '2026-12-30T12:00:00', lon = 200, lat = 15 } = {}) {
@@ -64,8 +75,9 @@ globalThis.fetch = async (url, init = {}) => {
         assert.ok(['farside_maps', 'record_pipeline_success', 'record_pipeline_failure', 'trim_farside_maps'].includes(what), `unexpected Supabase call: ${what}`);
         return supabase[what]?.() ?? new Response(what === 'trim_farside_maps' ? '3' : null, { status: what === 'trim_farside_maps' ? 200 : 201 });
     }
-    for (const [source, def] of Object.entries(DEFAULT_UPSTREAM)) {
-        if (u === def) return upstream[source]?.() ?? new Response('not found', { status: 404 });
+    for (const source of SOURCES) for (const picture of [false, true]) {
+        const slot = upstreamCandidates(source, Date.now(), { picture }).indexOf(u);
+        if (slot >= 0) return upstream[source]?.({ slot, picture }) ?? new Response('not found', { status: 404 });
     }
     throw new Error(`the test must not reach the network: ${u}`);
 };
@@ -146,11 +158,12 @@ for (const [name, call] of Object.entries(CALLERS)) {
 
 // ── 3. A failing run leaves a READABLE reason in the heartbeat ──────────────
 const refused = () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }); };
-const gongHost = new URL(DEFAULT_UPSTREAM.gong).host;
+const gongHost = 'farside.nso.edu';
 for (const [what, up, sb, reason] of [
-    ['a 404',               {},                 {}, `upstream_404 ${gongHost}`],
+    ['no map for 4 days',   {},                 {}, `upstream_404 ${gongHost}: no map in the last 8 slots`],
     ['an unknown host',     { gong: refused },  {}, `upstream_unreachable ${gongHost}: fetch failed (ENOTFOUND)`],
     ['a web page with 200', { gong: () => new Response('<html>moved</html>', { headers: { 'content-type': 'text/html' } }) }, {}, `upstream_not_a_map ${gongHost}: text/html`],
+    ['a page named .fits',  { gong: () => new Response('<html>moved</html>') }, {}, `upstream_not_a_map ${gongHost}: text/plain;charset=UTF-8`],
     ['a cut-off FITS file', { gong: () => new Response(fitsMap().subarray(0, 5000)) }, {}, 'fits_truncated_data'],
     ['a refused write',     { gong: FITS() },   { farside_maps: () => new Response('no such table', { status: 404 }) }, 'upsert 404: no such table'],
 ]) {
@@ -160,7 +173,7 @@ for (const [what, up, sb, reason] of [
     assert.deepEqual(sent('record_pipeline_failure'), [{ p_name: 'farside_ingest', p_reason: reason }], what);
     assert.equal(sent('record_pipeline_success').length, 0, what);
 }
-ok('404, unknown host, HTML page, truncated FITS, refused write: 502 and one failure heartbeat that says which');
+ok('no map, unknown host, HTML page, truncated FITS, refused write: 502 and one failure heartbeat that says which');
 
 // ── 4. A slow optional source cannot cost the run its heartbeat ─────────────
 {
@@ -207,6 +220,82 @@ ok('404, unknown host, HTML page, truncated FITS, refused write: 502 and one fai
         assert.equal(b.hung, true, '…but a returned Response answers nobody: the function hangs to its 60 s limit');
         ok('controls: the old header read throws the production error; the old returned Response never answers');
     } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+// ── 6. Finding the newest map ───────────────────────────────────────────────
+{
+    const at = (iso, opt) => upstreamCandidates('gong', Date.parse(iso), opt);
+    const list = at('2027-01-01T01:30:00Z');
+    assert.equal(list.length, MAX_SLOTS);
+    assert.equal(list[0], 'https://farside.nso.edu/oQR/f6u/202701/mrf6u270101/mrf6u270101t0000_fsrs.fits.gz');
+    assert.equal(list[2], 'https://farside.nso.edu/oQR/f6u/202612/mrf6u261231/mrf6u261231t0000_fsrs.fits.gz', 'across the year: this is the name of the real fixture');
+    assert.match(at('2027-01-01T13:30:00Z')[0], /mrf6u270101t1200_fsrs\.fits\.gz$/);
+    assert.equal(at('2026-12-31T01:30:00Z', { picture: true })[0], 'https://farside.nso.edu/oQR/f6r/202612/mrf6r261231/mrf6r261231t0000.jpg');
+    process.env.FARSIDE_GONG_URL = 'https://mirror.invalid/latest.fits';
+    assert.deepEqual(at('2026-12-31T01:30:00Z'), ['https://mirror.invalid/latest.fits'], 'a plain override is the only candidate');
+    delete process.env.FARSIDE_GONG_URL;
+    assert.deepEqual(upstreamCandidates('nope'), []);
+
+    const walk = async (statuses) => { let n = 0; const r = await fetchNewest(list, async () => new Response('', { status: statuses[n++] ?? 404 })); return [n, r.res.status]; };
+    assert.deepEqual(await walk([404, 404, 200]), [3, 200], '404 is "not published yet": try the slot before');
+    assert.deepEqual(await walk([404, 503, 200]), [2, 503], 'an outage ends the walk');
+    assert.deepEqual(await walk([]), [MAX_SLOTS, 404]);
+    ok('the walk: 12 h slots, newest first, past 404s only, across a new year, override wins');
+}
+
+// ── 7. A real NSO map, end to end ───────────────────────────────────────────
+const NSO = fixture('mrf6x261231t0000.txt').toString().split('\n').filter((l) => /^\d/.test(l)).map((l) => l.trim().split(/\s+/).map(Number));
+const near = (d, [lon, lat]) => Math.abs(d.lat - lat) < 10 && Math.abs(wrap180(d.lon - lon)) * Math.cos(lat * Math.PI / 180) < 12;
+{
+    fresh({ gong: ({ slot, picture }) => (slot < 2 || picture ? null : new Response(fixture('mrf6u261231t0000_fsrs.fits.gz'), { headers: { 'content-type': 'application/x-gzip' } })) });
+    const r = await viaNode(handler, { 'x-vercel-cron': '1' });
+    assert.equal(r.status, 200, JSON.stringify(r));
+    const [row] = sent('farside_maps');
+    assert.equal(row.observed_at, '2026-12-31T00:00:00.000Z', 'from TIME0: this product has no DATE-OBS');
+    assert.equal(row.carrington_l0, 174.707, 'OBS_L0, the Earth side (REF_L0 is the far side, 180° away)');
+    assert.equal(row.image_url, upstreamCandidates('gong')[2], 'the row says which file it came from');
+    assert.equal(row.meta.duty_cycle, 0.99);
+    assert.ok(row.meta.measured > 0.45 && row.meta.measured < 0.55, 'half the map is the far side');
+
+    assert.equal(NSO.length, 4);
+    for (const c of NSO) assert.ok(row.detections.some((d) => near(d, c)), `NSO's candidate at ${c[0]}°, ${c[1]}° is found`);
+    const strong = row.detections.filter(isStrong);
+    assert.equal(row.n_strong, 1);
+    assert.ok(near(strong[0], NSO[0]) && NSO[0][4] === Math.max(...NSO.map((c) => c[4])), 'the one strong region is the one NSO gives the highest odds');
+    for (const d of row.detections) assert.ok(Math.abs(wrap180(d.lon - 174.707)) > 80, 'nothing is detected on the Earth side, which this map does not measure');
+    // Controls: a map read upside down or mirrored would miss NSO's list.
+    for (const [what, flip] of [['rows flipped', (c) => [c[0], -c[1]]], ['longitude mirrored', (c) => [360 - c[0], c[1]]]]) {
+        assert.ok(NSO.filter((c) => row.detections.some((d) => near(d, flip(c)))).length < NSO.length, `control, ${what}`);
+    }
+    ok("a real map: right time and frame, all 4 of NSO's candidates found, 1 strong and it is NSO's likeliest");
+}
+{
+    const raw = gunzipSync(fixture('mrf6u261231t0000_fsrs.fits.gz'));
+    const { data } = readFITS(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+    const grid = { nLon: 360, nLat: 180, latMin: -90 };
+    let m = 0, v = 0;                                  // the old rule: σ over every pixel, the unmeasured half included
+    for (const x of data) m += x / data.length;
+    for (const x of data) v += (x - m) ** 2 / data.length;
+    const old = detectSignatures({ grid, data: Float32Array.from(data, (x) => (x - m) / Math.sqrt(v)) }).filter(isStrong);
+    assert.equal(old.length, 10, 'control: counting the unmeasured half in σ calls ten regions strong');
+    assert.ok(old.filter((d) => !NSO.some((c) => near(d, c))).length >= 5, 'most of them nowhere near an NSO candidate');
+    assert.deepEqual([...zNormalize(Float32Array.of(1, 3)).data], [-1, 1], 'with no unmeasured pixel the normalisation is what it was');
+
+    const blank = Buffer.from(raw); blank.fill(0, 5760);
+    fresh({ gong: () => new Response(gzipSync(blank)) });
+    assert.equal((await viaNode(handler, { 'x-vercel-cron': '1' })).status, 502);
+    assert.match(sent('record_pipeline_failure')[0].p_reason, /^blank_map farside\.nso\.edu: mrf6u\d{6}t\d{4}_fsrs/);
+    ok('σ over measured pixels only (the old rule: 10 "strong", most of them noise); a blank map is a failure, not a quiet Sun');
+}
+
+// ── 8. The page's thumbnail comes from the same source list ─────────────────
+{
+    const image = async (up) => { fresh({ gong: up }); const r = await proxy(new Request('http://localhost/api/solar/farside?source=gong')); return [r.status, r.headers.get('content-type')]; };
+    assert.deepEqual(await image(({ picture, slot }) => (picture && slot === 2 ? new Response('jpg', { headers: { 'content-type': 'image/jpeg' } }) : null)), [200, 'image/jpeg']);
+    assert.deepEqual(await image(() => new Response('gz', { headers: { 'content-type': 'application/x-gzip' } })), [502, 'application/json'], 'a FITS file is never served as a picture');
+    const meta = await (await proxy(new Request('http://localhost/api/solar/farside?source=gong&format=meta'))).json();
+    assert.equal(meta.upstream, upstreamCandidates('gong')[0]);
+    ok('/api/solar/farside walks the same slots for the picture and refuses anything that is not one');
 }
 
 console.log(`farside-ingest: ${checks} checks passed`);

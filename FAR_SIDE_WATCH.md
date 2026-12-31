@@ -149,6 +149,35 @@ field→bitmap implementation.
 3. **STEREO-A SECCHI/EUVI** — direct imaging, *geometry-gated*.
 4. **HMI/JSOC** seismic — alternate pipeline, cross-check GONG.
 
+### What answers (checked 2026-12-31)
+
+All four URLs the job shipped with answer 404, so it would have failed even
+with a working handler.
+
+| Source | Host | State |
+|---|---|---|
+| GONG | `farside.nso.edu` | **live**, now the default: `mrf6uYYMMDDtHHMM_fsrs.fits.gz`, 360×180 calibrated phase shift in Carrington lon × lat. `gong.nso.edu/data/farside/` stopped in June 2012, and NSO ends its older "legacy" pipeline on 2027-01-01 |
+| SolO | `www.sidc.be` | host up, file and folder 404 |
+| STEREO | `stereo-ssc.nascom.nasa.gov` | host up, no such file; the beacon folder holds JPEG discs last written 20–22 Dec 2026 |
+| HMI | `jsoc.stanford.edu` | 404 from production; plain HTTP only, not reachable from the build machine |
+
+SolO and STEREO are not a URL fix away: a disc picture is not a Carrington phase
+map, and the numeric path (resample → detect) must never be given one.
+
+GONG facts, each measured on NSO's own files:
+
+- **No "latest" file.** `upstreamCandidates` lists the last eight 12 h slots and
+  `fetchNewest` walks them past 404s only. No map for 4 days is a failure.
+- **NSO posts at 14:30 UT (the 00:00 map) and 02:30 UT (the 12:00 map)** — one
+  hour AFTER this cron's 13:30 / 01:30, so each run stores a ~25 h old map.
+- **The Earth side is exact zeros and must stay out of σ** (`zNormalize`). Over
+  11 maps (15–31 Dec 2026), counting them called 103 regions "strong", 46 of
+  them near a candidate in NSO's own list (`f6x`); over measured pixels, 26 and
+  25. NSO's 47 candidates were all detected either way.
+- `OBS_L0` is the Earth side, `REF_L0` the far side; the time is `TIME0`.
+- The FITS header carries `DISC = 'This is a composite overlapping image meant
+  for testing, not production'` although NSO publishes this pipeline as current.
+
 ### Edge proxy + env overrides
 
 `api/solar/farside.js` streams the upstream image (keeps rate limits + CORS off
@@ -159,6 +188,9 @@ without a code change:
 ```
 FARSIDE_GONG_URL, FARSIDE_SOLO_URL, FARSIDE_STEREO_URL, FARSIDE_HMI_URL
 ```
+
+An override may be a plain URL or carry the `{YYYYMM}` `{YYMMDD}` `{HHMM}` slot
+fields.
 
 ## Phase 1 ingestion (cron → Supabase)
 
@@ -176,9 +208,17 @@ history. Both return **501** until the cron has populated rows, so the browser
 cleanly falls back to its labelled synthetic field — `format=json` is no longer a
 permanent 501.
 
+**Called two ways:** Vercel's Node runtime calls the default export as
+`(req, res)` and ignores a returned `Response`; `dev-server.mjs` passes one web
+`Request`. Written for the second only, the job threw on every production run
+until 2026-12-31. `node tests/farside-ingest.mjs` drives both.
+
 **Heartbeat + watchdog:** the cron calls `record_pipeline_success/failure` with
-`pipeline_name = 'farside_ingest'`. `pipeline-watchdog` is dynamic (alerts on any
-heartbeat row with `consecutive_fail ≥ 3`), so this is covered with no extra wiring.
+`pipeline_name = 'farside_ingest'`, as soon as GONG is settled. "Covered with no
+extra wiring" was wrong: a job that dies before its first heartbeat has no row,
+and the watchdog only read failure streaks. It is now listed in
+`js/pipeline-registry.js` `HEARTBEAT_PIPELINES`, and the watchdog also alerts on
+a listed pipeline with no success past its `critMin` (26 h here).
 
 **Apply the migration:** run `supabase-farside-maps-migration.sql` in the Supabase
 SQL Editor (repo convention — these `.sql` files are applied manually). Creates
@@ -241,10 +281,11 @@ node tests/farside-clock.mjs      # scrub window, playback, emergence ticks,
 node tests/farside-detect.mjs     # seam safety + rotational equivariance
 node tests/farside-sim.mjs        # regions pinned / observer moves; crossing
                                   #   instant invariant under re-projection
+node tests/farside-ingest.mjs     # the cron both ways, on stubs + one real NSO map
 npx playwright test tests/far-side-watch.spec.js
 ```
 
-All three node gates are pure — no DOM, no network, no ambient time. The
+The first three node gates are pure — no DOM, no network, no ambient time. The
 browser gate needs no stubbing: with `farside_maps` unpopulated the page runs
 on the labelled synthetic field, and the spec asserts the simulation contract
 (clock does not free-run, a tick runs its region out to CMD = −90, playback
