@@ -278,3 +278,9 @@ The 40th number has an error bar of 0.02 mas, finer than the printed orbit. Fitt
 **What the panel says.** The two predictions are the same until October 2031 and then part by about 0.3 mas. On the paper's observing plan the spin would be known to ± 0.13 by 2035 if it lines up with the star's orbit (paper: better than 0.2), but only after the pass of 2040 if the hole spins the way this page draws it, 65° from it.
 
 **Open.** S301 is not on the Galaxy Map, and the films were made before it. Other mass near the hole is not in the orbits. Polarised light from our own simulation, against the Event Horizon Telescope's polarised picture, is the other route to the spin and is not started.
+
+## 13. The picture first (2026-12-31)
+
+Owner: "i want the canvas at the top of the page". The picture now starts right under the menu, edge to edge, with the title below it. It is about a fifth taller on a 1440 × 900 screen (638 against 528 pixels) and a third taller on 1280 × 720 (458 against 348).
+
+The page had two main pictures, and the second, the stars round the hole, stood more than 2,000 pixels further down. Both now share the top: two buttons under the picture swap them in place (`js/sgra/top-picture.js`). The one that is put away stops drawing. The tables that belong to the stars still load by themselves when they come near the screen, and picking a star in the table brings its picture to the top.
