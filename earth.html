@@ -423,7 +423,7 @@ html.theme-light:not(.evm-dark) #info-panel .iv { color: #12395c; }
 html.theme-light:not(.evm-dark) #info-panel .iv.warn  { color: #8f4c00; }
 html.theme-light:not(.evm-dark) #info-panel .iv.alert { color: #b8152d; }
 html.theme-light:not(.evm-dark) #info-panel .ik { color: #3d5872; }
-html.theme-light:not(.evm-dark) #info-panel .iv[style*="color"]:not(#ip-bz) { filter: brightness(.5) saturate(1.6); }
+html.theme-light:not(.evm-dark) #info-panel .iv[style*="color"]:not(#ip-bz) { filter: brightness(.43) saturate(1.6); }
 /* Ionospheric rows (js/magnetosphere-engine.js renderIonoHTML, shared,
    literal inline colours — matched by value here, bars keep their hue). */
 /* Storm Watch feed-health disclosure text (injected sheet, dark-tuned). */
@@ -2609,35 +2609,29 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 #time-controls.tc-min .tc-display { margin: 0; padding: 0; border: 0; min-width: 0; align-items: flex-start; }
 #time-controls.tc-min .tc-time { font-size: 13px; }
 /* Over black sky by day too: the folded clock keeps the dark palette. */
-html #time-controls.tc-min { background: none; border-color: rgba(120,190,230,.24); box-shadow: none; }
+html #time-controls.tc-min { background: var(--ev-shade); backdrop-filter: none; -webkit-backdrop-filter: none; border-color: rgba(120,190,230,.24); box-shadow: none; }
 html #time-controls.tc-min .tc-time { color: #5fe9f0; }
 html #time-controls.tc-min .tc-offset[data-tc-mode="live"] { color: #b4c6d8; }
 html #time-controls.tc-min #tc-toggle { background: rgba(0,200,200,.10); border-color: rgba(0,200,200,.25); color: #b9eef4; }
 
 /* ─── CLEAR CELLS THAT STAY READABLE ─────────────────────────────────────
-   The cells over the globe have no plate (owner layout). Instead they turn
-   DOWN what is behind them: multiplied by --ev-dim, black sky stays exactly
-   black, so over space there is nothing to see, and only bright cloud is
+   Over space the cells must look like nothing (owner layout), and over bright
+   cloud they must stay readable. Clear BLACK does both: it multiplies what is
+   behind it by --ev-dim, so black sky stays exactly black and only cloud is
    darkened. Every colour used on them is ≥ 4.5 : 1 against pure white seen
    through it (tests/earth-readable.spec.js measures it on a white planet).
-   The element that carries the filter must not sit inside one with opacity < 1:
-   that cuts it off from the globe and it silently does nothing. */
-:root { --ev-dim: .2; }
-#time-controls.tc-min, #evm-pill, #scroll-hint {
-    backdrop-filter: blur(7px) brightness(var(--ev-dim)) saturate(1.3);
-    -webkit-backdrop-filter: blur(7px) brightness(var(--ev-dim)) saturate(1.3);
-}
+   It must stay an ordinary background. Until 2026-12-31 it was
+   `backdrop-filter: brightness()`, which Firefox can accept, report as
+   supported, and never draw: white text on white cloud, no shade at all. */
+:root { --ev-dim: .2; --ev-shade: rgba(0,0,0,calc(1 - var(--ev-dim))); }
 /* The camera instrument has no edge at all: its shade fades out. */
 #ev-gimbal::before {
     content:''; position:absolute; inset:-26px -34px -14px -14px; z-index:-1; pointer-events:none;
-    backdrop-filter: brightness(var(--ev-dim)); -webkit-backdrop-filter: brightness(var(--ev-dim));
+    background: var(--ev-shade);
     -webkit-mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 34px), transparent), linear-gradient(transparent, #000 26px, #000 calc(100% - 14px), transparent);
     -webkit-mask-composite: source-in;
     mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 34px), transparent), linear-gradient(transparent, #000 26px, #000 calc(100% - 14px), transparent);
     mask-composite: intersect;
-}
-@supports not ((backdrop-filter: brightness(.5)) or (-webkit-backdrop-filter: brightness(.5))) {
-    #time-controls.tc-min, #evm-pill, #scroll-hint, #layer-panel, #ev-gimbal::before { background: rgba(4,9,18,.8) !important; }
 }
 #tc-toggle { min-width: 24px; padding: 5px 6px; margin-left: 4px; }
 
@@ -2749,7 +2743,7 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
 /* The verdict in one line under a phone's clock; it opens the menu. */
 #evm-pill { display:none; }
 @media (max-width:768px) {
-    body.ev-verdict-solo #evm-pill { position:absolute; left:10px; top:calc(var(--ev-timebar-h, 44px) + 20px); z-index:58; display:inline-flex; align-items:center; gap:8px; max-width:calc(100vw - 20px); min-height:40px; padding:0 14px; border:1px solid rgba(120,190,230,.35); border-radius:20px; background:none; color:#e6f0fa; font:700 13px/1 inherit; font-family:inherit; cursor:pointer; }
+    body.ev-verdict-solo #evm-pill { position:absolute; left:10px; top:calc(var(--ev-timebar-h, 44px) + 20px); z-index:58; display:inline-flex; align-items:center; gap:8px; max-width:calc(100vw - 20px); min-height:40px; padding:0 14px; border:1px solid rgba(120,190,230,.35); border-radius:20px; background:var(--ev-shade); color:#e6f0fa; font:700 13px/1 inherit; font-family:inherit; cursor:pointer; }
     #evm-pill .evm-status { color:#c3d5e4; }
     #evm-pill .evm-status[data-level="warn"] { color:#ffce7a; }
     #evm-pill .evm-status[data-level="danger"] { color:#ff9a8a; }
@@ -2776,6 +2770,8 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
         left: 10px; right: auto; bottom: auto; top: var(--dock-top, 38px);
         max-height: var(--dock-max, none);
     }
+    /* Dragged away it gets the height left under it, so its last row stays in reach. */
+    #layer-panel:not(.ev-docked) { max-height: var(--drag-max, calc(100dvh - 102px)); }
     /* The menu is 316 px wide when open; the open timeline starts beside it. */
     #layer-panel:not(.panel-minimized) { width: 316px !important; padding: 8px 8px 8px 13px; }
     #layer-panel.ev-docked.panel-minimized { width: max-content; min-width: 240px; max-width: 316px; }
@@ -2789,11 +2785,10 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
         --c-accent: #4ddbff; --c-accent-rgb: 77,219,255; --c-storm: #ffb37a;
         --c-text-primary: #e6f0fa; --c-text-secondary: #c6d6e6; --c-text-muted: #a9bccf; --c-text-faint: #a9bccf;
         --c-border-soft: rgba(255,255,255,.16); --c-border-faint: rgba(255,255,255,.10);
-        background: none; box-shadow: none; color: #d6e4f0;
+        background: var(--ev-shade); box-shadow: none; color: #d6e4f0;
         border-color: rgba(120,190,230,.22);
         text-shadow: 0 1px 2px rgba(0,0,0,.8);
-        backdrop-filter: blur(9px) brightness(var(--ev-dim)) saturate(1.3);
-        -webkit-backdrop-filter: blur(9px) brightness(var(--ev-dim)) saturate(1.3);
+        backdrop-filter: none; -webkit-backdrop-filter: none;
     }
     #layer-panel.panel-minimized { padding: 6px 10px; }
     #layer-panel.panel-minimized > .panel-header { padding: 2px 0; margin: 0; border: 0; }
@@ -3099,15 +3094,19 @@ html #layer-panel .evm-chips .lyr.is-active > label, #layer-panel #evm-natural[a
     transition: background .2s, border-color .2s;
 }
 .sim-link:hover { background: rgba(var(--c-accent-rgb), .18); border-color: rgba(var(--c-accent-rgb), .45); color: var(--c-accent); }
-#scroll-hint {
-    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
-    z-index: 20; display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 14px;
-    pointer-events: none; user-select: none; transition: opacity .4s;
+/* The wheel over the globe zooms it, so the rest of the page needs a button. */
+#scroll-hint, #globe-back {
+    left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+    min-height: 36px; padding: 0 16px; border: 1px solid rgba(120,190,230,.45); border-radius: 18px;
+    background: var(--ev-shade); color: #e6f0fa; font: 600 13px/1 inherit; font-family: inherit; white-space: nowrap; cursor: pointer;
 }
-#scroll-hint span { font-size: .62rem; font-family: monospace; letter-spacing: .08em;
-    color: #b9d2e6; white-space: nowrap; }
-@keyframes bounce-arrow { 0%,100%{transform:translateY(0)} 50%{transform:translateY(5px)} }
-#scroll-hint svg { animation: bounce-arrow 1.6s ease-in-out infinite; }
+#scroll-hint { position: absolute; bottom: 12px; z-index: 52; }
+#globe-back { position: fixed; bottom: 16px; z-index: 400; background: rgba(4,12,24,.92); }
+#globe-back[hidden] { display: none; }
+:is(#scroll-hint, #globe-back):hover { background: #12324c; }
+:is(#scroll-hint, #globe-back):focus-visible { outline: 2px solid #4ddbff; outline-offset: 2px; }
+:is(#scroll-hint, #globe-back) svg { fill: none; stroke: #9fd8f4; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 768px) { #scroll-hint { display: none; } }
 </style>
 <script type="application/ld+json">
 {
@@ -3228,12 +3227,9 @@ import './js/telemetry.js';
             </dl>
         </div>
     </div>
-    <div id="scroll-hint">
-        <span>scroll for more</span>
-        <svg width="18" height="10" viewBox="0 0 18 10" fill="none">
-            <polyline points="2,2 9,8 16,2" stroke="#9fc4de" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-    </div>
+    <button type="button" id="scroll-hint" title="Scroll down to the rest of the page (over the globe the wheel zooms)">More below
+        <svg width="18" height="10" viewBox="0 0 18 10" aria-hidden="true"><polyline points="2,2 9,8 16,2"/></svg>
+    </button>
     <div id="canvas-wrap" data-preview-stage="1"><canvas id="c"></canvas></div>
 
     <!-- Loading screen -->
@@ -4500,6 +4496,8 @@ import './js/telemetry.js';
         <div class="sw-item"><span class="sw-lbl">X-Ray</span><span class="sw-val" id="sw-xray">—</span></div>
     </div>
 </div>
+
+<button type="button" id="globe-back" hidden><svg width="18" height="10" viewBox="0 0 18 10" aria-hidden="true"><polyline points="2,8 9,2 16,8"/></svg>Back to the globe</button>
 
 <!-- Saved-locations summary — sits below the simulation viewport in the
      upper-left so a returning visitor sees their pinned places at a glance.
@@ -7074,6 +7072,20 @@ document.addEventListener('click', e => {
     btn.setAttribute('aria-label', `${minimized ? 'Expand' : 'Minimise'} ${panel.querySelector('h3')?.textContent?.trim() || 'panel'}`);
     try { localStorage.setItem('earth-panel-min-' + id, minimized ? '1' : '0'); } catch {}
 });
+
+// Down to the rest of the page, and back. The wheel over the globe zooms it, so
+// on a stage that fills the screen these are the only sure way past it.
+{
+    const app = document.getElementById('app'), back = document.getElementById('globe-back');
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    document.getElementById('scroll-hint').addEventListener('click', () => {
+        scrollTo({ top: Math.round(app.getBoundingClientRect().bottom + scrollY), behavior });
+    });
+    back.addEventListener('click', () => scrollTo({ top: 0, behavior }));
+    const show = () => { back.hidden = app.getBoundingClientRect().bottom > innerHeight * 0.4; };
+    addEventListener('scroll', show, { passive: true });
+    show();
+}
 
 // LAYOUT 4 (2026-12-30): one menu at the left, everything folded, the clock as a
 // pill. Positions and folds remembered under an older layout would put panels back
@@ -19916,14 +19928,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 
-// Fade scroll hint once user scrolls past canvas
-(function() {
-    const hint = document.getElementById('scroll-hint');
-    if (!hint) return;
-    window.addEventListener('scroll', () => {
-        hint.style.opacity = window.scrollY > 40 ? '0' : '1';
-    }, { passive: true });
-})();
 
 // ── ?debug=1 telemetry overlay ──────────────────────────────────────────
 // No-op unless the URL carries the flag. Registry maps each layer

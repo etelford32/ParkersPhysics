@@ -51,7 +51,7 @@
     html[data-preview] .preview-stage .cv-btn,
     html[data-preview] .preview-stage button,
     html[data-preview] .preview-stage [class*="legend"],
-    html[data-preview] .preview-stage #scroll-hint,
+    html[data-preview] .preview-stage #scroll-hint, html[data-preview] #globe-back,
     html[data-preview] .preview-stage .panel,
     html[data-preview] .preview-stage [data-minimize],
     html[data-preview] .preview-stage .panel-header,

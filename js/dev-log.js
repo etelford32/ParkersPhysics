@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-firefox-menu', date: '2026-12-31', pr: 1146,
+      title: 'EarthView: the menu works in Firefox, and a button leads down the page', kind: 'fix',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'In Firefox the menu and the camera controls could lose their dark backing over a bright planet, which left white text on white cloud. They are readable again in every browser.',
+      highlights: [
+          'Scrolling over the globe zooms it, so “More below” is now a button that takes you to the rest of the page, with “Back to the globe” to return.',
+          'Fixed: a click that slipped by a pixel knocked the menu out of its place and pushed its last rows off the screen.',
+          'We now test the menu in Firefox as well as Chrome.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'sagittarius-measured', date: '2026-12-30', pr: 1144,
       title: 'Sagittarius A*: watch gas fall into a black hole', kind: 'improvement',
       section: 'deep-space', icon: 'black-hole-core',

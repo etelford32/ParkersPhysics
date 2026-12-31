@@ -7,6 +7,10 @@
  * canvas is painted white and every run of text on the stage is scored against the
  * real pixels behind it (tests/helpers/contrast.mjs).
  *
+ * The shade must be an ordinary background: Firefox can accept a backdrop-filter,
+ * report it as supported and draw nothing (the owner met it, 2026-12-31). So every
+ * backdrop-filter is switched off here, and the spec also runs as `firefox-earth`.
+ *
  * CONTROL: with the turning-down switched off the same text must FAIL — the page
  * looked fine over black sky for as long as nobody zoomed into cloud.
  */
@@ -39,6 +43,7 @@ async function open(page, vp, theme) {
     await page.waitForFunction(() => window.__evMenu && document.querySelector('#ev-verdict-card'), null, { timeout: 90_000 });
     await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
     await page.addStyleTag({ content: '#c { filter: brightness(0) invert(1); }' });      // a white planet and a white sky
+    await page.addStyleTag({ content: '*, *::before, *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }' });
     // A bad day: the severity colours the panels print, not only the quiet ones.
     await plantSpaceWeather(page, { dst: -300, bz: -25, xray: 0.9, kp: 8 });
 }

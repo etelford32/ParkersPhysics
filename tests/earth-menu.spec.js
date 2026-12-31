@@ -4,7 +4,7 @@
  * the menu really changes the globe's layers, one colour is on at a time
  * however it was switched on, the menu follows layers changed elsewhere, one
  * box finds places and layers, and all of it works on a phone.
- * Chrome only — no live network needed.
+ * No live network needed. Runs in Chromium and, as `firefox-earth`, in Firefox.
  */
 import { test, expect } from '@playwright/test';
 import { rememberOpen, setLayer } from './helpers/earth-panels.mjs';
@@ -159,4 +159,45 @@ test('phone: the verdict line under the clock opens the whole menu, and nothing 
         return [...body.querySelectorAll('button, .lyr, select, summary')].filter((e) => e.offsetParent).filter((e) => { const r = e.getBoundingClientRect(); return r.left < w.left - 1 || r.right > w.right + 1; }).map((e) => e.textContent.trim().slice(0, 30));
     });
     expect(cut).toEqual([]);
+});
+
+test('a real hand: a click that slips a pixel folds the menu and leaves it in its column', async ({ page }) => {
+    test.slow();
+    await boot(page, { open: null });
+    const at = () => page.evaluate(() => {
+        const p = document.getElementById('layer-panel'), r = p.getBoundingClientRect();
+        return { docked: p.classList.contains('ev-docked'), open: !p.classList.contains('panel-minimized'), left: Math.round(r.left),
+                 over: Math.round(r.bottom - document.getElementById('app').getBoundingClientRect().bottom) };
+    });
+    const slip = async (px) => {
+        const b = await page.locator('#layer-panel > .panel-header h3').boundingBox(), x = b.x + 40, y = b.y + b.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + px, y + px, { steps: 2 });
+        await page.mouse.up();
+    };
+    const home = await at();
+    expect(home.docked).toBe(true);
+    await slip(1);
+    await expect.poll(async () => { const a = await at(); return a.open && a.docked && a.left === home.left && a.over < 0; }, { timeout: 20_000 }).toBe(true);
+    // Control: a real drag does take it out, it is not a click, and all of it stays on the stage.
+    await slip(90);
+    await expect.poll(async () => { const a = await at(); return a.open && !a.docked && a.left === home.left + 90 && a.over < 0; }, { timeout: 20_000 }).toBe(true);
+});
+
+test('past the globe: the wheel zooms it, so a button leads down the page and one leads back', async ({ page }) => {
+    test.slow();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await boot(page, { open: null });
+    const y = () => page.evaluate(() => Math.round(scrollY));
+    await page.mouse.move(800, 420);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(400);
+    expect(await y(), 'the wheel belongs to the globe').toBe(0);
+    await expect(page.locator('#globe-back')).toBeHidden();
+    await page.locator('#scroll-hint').click();
+    await expect.poll(() => page.evaluate(() => Math.abs(document.getElementById('app').getBoundingClientRect().bottom)), { timeout: 20_000 }).toBeLessThan(3);
+    await page.locator('#globe-back').click();
+    await expect.poll(y, { timeout: 20_000 }).toBe(0);
+    await expect(page.locator('#globe-back')).toBeHidden();
 });

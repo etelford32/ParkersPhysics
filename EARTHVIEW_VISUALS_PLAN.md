@@ -343,6 +343,8 @@ Terrain and ground imagery are in `EARTHVIEW_TERRAIN_ZOOM_PLAN.md`.
   bad space-weather day (`tests/earth-readable.spec.js`). Before: 28 of about 530 labels were under 4.5 : 1, the worst 1.7,
   and with the turning-down off more than half fail. Now none. The test also found the feed warning in white on orange (2.4),
   and the privacy notice's "Reject" and "Accept" white on white in EarthView's light theme.
+  **Corrected 2026-12-31:** the turning-down was a `backdrop-filter`, which Firefox never drew, and only Chromium was tested.
+  It is a clear black background now, and the same test runs in Firefox.
 - **One menu (7.2).** Storm Watch, Space Weather and Weather Analysis are its tabs Storms, Space and Data. A tab gets a dot
   while a hurricane-strength storm is out there or Kp is 5 or more.
 - **Phones (7.3).** Under the site bar the screen is the planet. The strip above it went (the Space tab has the numbers), the

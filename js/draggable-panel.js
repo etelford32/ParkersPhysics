@@ -202,13 +202,13 @@ export function makePanelDraggable(panel, { id, persist = true, handle, raiseOnG
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         movedPx = Math.max(movedPx, Math.abs(dx) + Math.abs(dy));
+        // Under the threshold it is a click, and a hand moves a pixel or two while it
+        // clicks: moving the panel here took EarthView's menu out of its column.
+        if (movedPx <= CLICK_THRESHOLD_PX) return;
         const next = clampToViewport(panel, startLeft + dx, startTop + dy);
         applyAbsolutePosition(panel, next.left, next.top);
-        // Once we've actually moved we suppress the impending click so
-        // the header's minimise handler doesn't fire on drop.
-        if (movedPx > CLICK_THRESHOLD_PX) {
-            e.preventDefault();
-        }
+        // The click that follows is swallowed in onPointerUp.
+        e.preventDefault();
     }
 
     function onPointerUp(e) {
