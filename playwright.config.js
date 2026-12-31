@@ -43,6 +43,14 @@ export default defineConfig({
                  launchOptions: { firefoxUserPrefs: {
               'webgl.force-enabled': true, 'webgl.disabled': false, 'webgl.enable-webgl2': true,
           } } } },
+        // EarthView's menu over the globe: its shade was a backdrop-filter, which
+        // Firefox reported as supported and never drew (2026-12-31, found by the
+        // owner in Firefox; Chromium was green). Same WebGL preferences, same Xvfb.
+        { name: 'firefox-earth', testMatch: /earth-(menu|readable)\.spec\.js/,
+          use: { browserName: 'firefox', headless: process.env.PW_FIREFOX_XVFB !== '1',
+                 launchOptions: { firefoxUserPrefs: {
+              'webgl.force-enabled': true, 'webgl.disabled': false, 'webgl.enable-webgl2': true,
+          } } } },
         { name: 'webkit-visual',  use: { browserName: 'webkit'  }, testMatch: /launch-planner-render-health\.spec\.js/ },
         // The nav is engine-sensitive too: hover/touch event order, :hover
         // matching and transition timing all differ between engines, and the

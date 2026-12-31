@@ -49,6 +49,8 @@ export function mountLeftDock({ app, items }) {
         const all = items.map((it) => ({ it, el: document.getElementById(it.id) })).filter((x) => x.el);
         const docked = all.filter(({ el }) => !phone.matches && !el.style.left && getComputedStyle(el).display !== 'none');
         for (const { el } of all) el.classList.toggle('ev-docked', docked.some((d) => d.el === el));
+        // A panel dragged away ends where the stage ends: the rest scrolls inside it.
+        for (const { el } of all) if (el.style.left) el.style.setProperty('--drag-max', `${Math.max(DOCK.minOpen, app.clientHeight - el.offsetTop - DOCK.bottom)}px`);
         const rows = docked.map(({ it, el }) => {
             const open = it.isOpen(el);
             return { h: (it.face?.(el) ?? el).offsetHeight, open };
@@ -69,6 +71,7 @@ export function mountLeftDock({ app, items }) {
     const ro = new ResizeObserver(refresh);
     ro.observe(app);
     const seen = new WeakSet();
+    const movedTo = new WeakMap();
     const adopt = () => {
         for (const it of items) {
             const el = document.getElementById(it.id);
@@ -77,7 +80,7 @@ export function mountLeftDock({ app, items }) {
             ro.observe(el);
             // Folding is a class; dragging and resetting are inline styles.
             new MutationObserver((ms) => {
-                if (ms.some((m) => m.attributeName === 'class' || el.classList.contains('ev-docked') === !!el.style.left)) refresh();
+                if (ms.some((m) => m.attributeName === 'class' || el.classList.contains('ev-docked') === !!el.style.left || el.style.top !== movedTo.get(el))) { movedTo.set(el, el.style.top); refresh(); }
             }).observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
         }
         refresh();

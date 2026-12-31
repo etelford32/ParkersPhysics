@@ -235,16 +235,26 @@ now stands INSIDE `#layer-panel`.
   the toolbar's five buttons ARE the tabs (`#evm-tabs` is hidden there): the same
   button closes the sheet, another turns the page.
 - **CLEAR CELLS STAY READABLE BY TURNING DOWN WHAT IS BEHIND THEM (2026-12-30).**
-  The menu, the folded clock, the phone pill and the camera instrument have no
-  plate: `backdrop-filter: brightness(var(--ev-dim))` (0.2) multiplies the globe
+  The menu, the folded clock, the phone pill, "More below" and the camera instrument
+  stand on `--ev-shade`, clear BLACK at 1 − `--ev-dim` (0.2): it multiplies the globe
   behind them, so black sky stays exactly black and only bright cloud is darkened.
+  **It must be an ordinary `background`, never a `backdrop-filter`** (what it was until
+  2026-12-31): Firefox accepted the filter, reported it as supported and drew nothing,
+  so the live menu was white text on white cloud while every Chromium gate was green.
   Every colour used on them must be ≥ 4.5 : 1 on PURE WHITE seen through that:
   use `--c-text-muted` / `-secondary` / `-primary`, never a literal dark grey (28
-  were), and never a deep red (`#ff8a70`, `KP_TEXT_COLORS`). The filter dies
-  silently inside an element with opacity < 1 (that is why only the ball dims, not
-  `#ev-gimbal`). `tests/earth-readable.spec.js` paints the globe white, scores
-  every run of text against its real pixels (`tests/helpers/contrast.mjs`) in both
-  themes and on a phone, on a planted bad space-weather day; `--ev-dim: 1` is the control.
+  were), and never a deep red (`#ff8a70`, `KP_TEXT_COLORS`).
+  `tests/earth-readable.spec.js` paints the globe white, switches every backdrop-filter
+  off and scores every run of text against its real pixels (`tests/helpers/contrast.mjs`)
+  in both themes and on a phone, on a planted bad space-weather day; `--ev-dim: 1` is the
+  control. **Run it and `tests/earth-menu.spec.js` in Firefox too** (`--project
+  firefox-earth`, `PW_FIREFOX_XVFB=1` under `xvfb-run`): the owner uses Firefox.
+- **THE WHEEL OVER THE GLOBE ZOOMS IT, AND THE GLOBE FILLS THE SCREEN**, so `#scroll-hint`
+  ("More below") and `#globe-back` are BUTTONS and the only sure way down the page and
+  back; never make them a picture again. A click that slips ≤ 4 px is a click
+  (`draggable-panel.js` moves nothing before that): one pixel used to take the menu out
+  of its column and push its last rows off the stage. A panel really dragged gets the
+  height left under it (`--drag-max`).
 - **PHONES: PLANET FIRST.** No space-weather strip (its numbers are the Space tab),
   the stage is the screen under the site bar less 22 px of page to scroll by, a
   sheet takes at most 62 % and the canvas is moved up by CSS (`#canvas-wrap`

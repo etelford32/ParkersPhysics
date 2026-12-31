@@ -54,14 +54,16 @@ const HIDE = '*, *::before, *::after, *::placeholder { color: transparent !impor
 
 /** listText, once two readings in a row agree on where everything is (panels slide, the camera instrument steps aside). */
 export async function listStill(page, root, tries = 30) {
-    let was = '';
+    let was = '', moved = [];
     for (let k = 0; k < tries; k++) {
         const runs = await listText(page, root), at = JSON.stringify(runs.map((r) => [r.id, r.box.map(Math.round)]));
         if (runs.length && at === was) return runs;
+        const before = new Set(was ? JSON.parse(was).map(String) : []);
+        moved = JSON.parse(at).filter((r) => !before.has(String(r)));
         was = at;
         await page.waitForTimeout(700);
     }
-    throw new Error('the page never came to rest');
+    throw new Error(`the page never came to rest: ${JSON.stringify(moved.slice(0, 6))}`);
 }
 
 /** Screenshot with every letter switched off (layout untouched). */
