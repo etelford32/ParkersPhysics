@@ -1,0 +1,3 @@
+# Built for the machine that runs it. Rust never fuses multiply-adds by itself, so the answer does not depend on the processor.
+[build]
+rustflags = ["-C", "target-cpu=native"]

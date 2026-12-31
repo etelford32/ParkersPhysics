@@ -103,6 +103,8 @@ rust-shielding/target/
 rust-star-collider/target/
 rust-ring-current/target/
 rust-flux-rope/target/
+rust-sgra-winds/target/
+rust-grmhd/target/
 .dsmc-local/
 
 # Upstream source caches for data bakers (scripts/build-skyview-catalog.mjs --fetch)

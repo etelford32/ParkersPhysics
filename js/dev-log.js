@@ -143,6 +143,24 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'sagittarius-measured', date: '2026-12-30', pr: 1144,
+      title: 'Sagittarius A*: watch gas fall into a black hole', kind: 'improvement',
+      section: 'deep-space', icon: 'black-hole-core',
+      summary: 'The page now opens on the black hole itself, in a 3D simulation of our own. Magnetised gas falls in, magnetic field piles up on the hole and bursts out again, and the spin drives power out along the axis. Throw things in yourself, then zoom out to the stars round it.',
+      highlights: [
+          'Two pictures of the same moment: how it would look, with every ray of light bent by the hole, and cut open, so you can see where the gas and the magnetic field are.',
+          'Compare three holes: one that spins fast, one that does not spin, and one with no magnetic field, where the gas just keeps circling. The field bursts out of both magnetic ones, but only the spinning hole sends power out. Four questions walk you through it.',
+          'Throw something in: drop it, push it, put it in orbit or shine light past. Ride along and it crosses the edge in minutes. Watch from far away and it never seems to.',
+          'Nothing about how the gas moves was adjusted. The code was checked against known answers first, among them the power a spinning black hole should give off.',
+          'Zoom out without a break from the hole to the small stars circling it and the giant stars whose winds feed it, all at true scale, with every star where it is today.',
+          'See the stars and the plasma together: among the stars, a round lens enlarges the hole’s own plasma thousands of times and says by how much. Turn the stars and the plasma turns with them.',
+          'Meet S301, the star announced in August that passes ten times closer than S2. Set a spin for the hole and watch it turn and tip the star’s orbit, against the same orbit with no spin. Charts show when the two would part on the sky, and when the spin could be known.',
+          'Every star gives off light in the colour of its temperature, and the winds of 30 giant stars fill the scene with hot gas. Its X-rays near the hole match what the Chandra telescope measured; further out they are too faint, and the page says so.',
+          'A table shows where the picture matches the Event Horizon Telescope, ALMA and GRAVITY results and where it misses.',
+          'Stars had all started at closest approach whenever you opened the page, and the black hole was drawn about 2,400 times too large. Both are fixed. On the Galaxy Map, the stars near the centre had east and north swapped; they now follow the same published orbits.',
+          'Nobody watches the hole all the time, so the gas and the flares are simulations, and are labelled as such.',
+      ],
+      links: [{ href: 'sagittarius.html' }, { href: 'galactic-map.html?focus=s2', label: 'S2 on the Galaxy Map' }] },
     { id: 'earthview-frame', date: '2026-12-30', pr: 1143,
       title: 'EarthView: one menu, readable over any cloud, planet first on phones', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',

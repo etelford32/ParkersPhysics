@@ -1713,7 +1713,7 @@ import './js/telemetry.js';
                     <div class="legend-item"><div class="legend-dot" style="background:#ff9a55"></div>Mini-spiral (Sgr A West) gas streamers</div>
                     <div class="legend-item"><div class="legend-dot" style="background:#fff1c2"></div>IRS 16 / IRS 13 young clusters</div>
                     <div class="legend-item"><div class="legend-dot" style="background:#ffa050"></div>EHT photon ring + Doppler crescent</div>
-                    <div class="legend-item"><div class="legend-dot" style="background:#aaccff"></div>S-stars S2/S1/S12/S14/S29/S38/S55/S62</div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#aaccff"></div>S-stars S2/S1/S12/S14/S21/S29/S38/S55</div>
                 </div>
             </details>
 
@@ -1766,7 +1766,7 @@ import {
 import { PARTICLE_HORIZON_GLY } from './js/cosmology.js';
 import { EXOTIC_PAINTERS, EXOTIC_SPRITE_OF } from './js/galaxy-exotic-sprites.js';
 import { decodeGalaxies, gunzip } from './js/cosmic-web.js';
-import { equatorialToGalactic } from './js/skyview/galactic-frame.js';
+import { equatorialToGalactic, galacticToEquatorial } from './js/skyview/galactic-frame.js';
 import { sampleArm, ridgePoint, ARM_CHAINS, ARM_SEGMENTS, MASERS, RULES as ARM_RULES } from './js/galaxy-arms.js';
 
 // ── S-star WASM orbital propagator (Rust → WebAssembly) ─────────────────────
@@ -1781,10 +1781,11 @@ let sstarWasm = null;  // set after async init below
 
 // Map S-star catalog ids → WASM star_id indices.  Order must match the Rust
 // CATALOG[] in rust-sstar/src/lib.rs (S2=0, S1=1, S12=2, S14=3, S29=4,
-// S38=5, S55=6, S62=7).
+// S38=5, S55=6, S21=7). S62 was here on a 9.9-year orbit that GRAVITY did not
+// find (arXiv:2011.03058): the star they saw at that place was S29.
 const SSTAR_WASM_IDS = {
     s2: 0, s1: 1, s12: 2, s14: 3,
-    s29: 4, s38: 5, s55: 6, s62: 7,
+    s29: 4, s38: 5, s55: 6, s21: 7,
 };
 
 function dateToJD(d) {
@@ -1974,17 +1975,17 @@ const CATALOG = [
         l: 0, b: 0, dist: 26673,
         temp: 0, spectral: 'SMBH',
         color: 0x110800, glowColor: 0xff7700, size: 5.0,
-        desc: 'Supermassive black hole at the center of the Milky Way. Mass ~4.15 million M☉. Directly imaged by the Event Horizon Telescope in May 2022, revealing the characteristic crescent of emission and shadow predicted by general relativity. Surrounded by the S-star cluster whose orbits provide the most direct gravitational proof of its mass. Unlike M87, Sgr A* is a quiescent LLAGN with no bright relativistic jet — only faint, contested ~15–30 ly candidate outflows seen at radio (Brunthaler+ 2018, Royster+ 2019) and X-ray (Li+ 2013) wavelengths.',
+        desc: 'Supermassive black hole at the center of the Milky Way. Mass 4.3 million M☉. Directly imaged by the Event Horizon Telescope in May 2022, revealing the ring of emission and the shadow predicted by general relativity. Surrounded by the S-star cluster whose orbits provide the most direct gravitational proof of its mass. Unlike M87, Sgr A* is a quiescent LLAGN with no bright relativistic jet — only faint, contested ~15–30 ly candidate outflows seen at radio (Brunthaler+ 2018, Royster+ 2019) and X-ray (Li+ 2013) wavelengths.',
         props: [
             ['Type', 'Supermassive Black Hole (Kerr)'],
-            ['Mass', '4.154 × 10⁶ M☉'],
-            ['Schwarzschild radius', '~0.08 AU (12.1 million km)'],
-            ['Event horizon diameter', '~24.6 million km (~0.16 AU)'],
+            ['Mass', '4.30 million M☉ (GRAVITY 2024)'],
+            ['Schwarzschild radius', '0.085 AU (12.7 million km)'],
+            ['Event horizon diameter', 'up to 25.4 million km (0.17 AU), less if it spins'],
             ['Shadow diameter', '~52 μas (EHT 2022 image)'],
-            ['Spin parameter', 'a* ~ 0.5–0.9 (partially constrained)'],
-            ['Distance from Sun', '26,673 ly (8.178 kpc)'],
+            ['Spin parameter', 'not measured'],
+            ['Distance from Sun', '26,990 ly (GRAVITY 2024; the map is drawn with 26,673)'],
             ['Associated cluster', 'S-star cluster (~30 known orbits)'],
-            ['First EHT image', 'May 12, 2022 (240 μJy at 228 GHz)'],
+            ['First EHT image', 'May 12, 2022 (observed April 2017, about 2.4 Jy at 230 GHz)'],
             ['Accretion rate', '~10⁻⁸–10⁻⁷ M☉/yr (quiescent LLAGN)'],
             ['Jets', '15–30 ly candidate outflow (faint, contested)'],
         ],
@@ -1996,121 +1997,137 @@ const CATALOG = [
     {
         id: 's2', name: 'S2 (S0-2)', abbr: 'S2', type: 'B0-2.5 V [S-star]',
         l: 0, b: 0, dist: 26673,
-        isSstar: true, gcOffset: [0.0110, 0.0082, 0.0090],   // ~0.016 ly from GC
+        isSstar: true, gcOffset: [0.02029, 0.01591, 0.01670],   // ly, at 2027.0 (js/sgra/orbits.js)
         temp: 28000, spectral: 'B',
         color: 0x88aaff, size: 0.18,
-        desc: 'The most famous S-star. Completes one full orbit of Sgr A* every 16.05 years, reaching a periapsis speed of ~7,650 km/s (2.55% c). Its orbit gave the first high-precision mass measurement of Sgr A*.',
+        desc: "The best-measured star near Sgr A*. It swings round the black hole every 16.05 years; at closest approach, in May 2018, it moved at about 7,750 km/s (2.6% of light speed). Its light showed the gravitational redshift, and its orbit turns by 12 arcminutes each time round, as general relativity predicts.",
         props: [
-            ['Spectral type', 'B0–2.5 V'],
+            ['Spectral class', 'B0–2.5 V'],
             ['Orbital period', '16.05 yr'],
-            ['Semi-major axis', '~970 AU (0.016 ly)'],
-            ['Eccentricity', '0.884'],
-            ['Periapsis distance', '~120 AU from Sgr A*'],
-            ['Peak orbital speed', '~7,650 km/s (2.55% c)'],
-            ['Mass', '~15 M☉'],
+            ['Semi-major axis', '1,035 AU'],
+            ['Eccentricity', '0.8844'],
+            ['Closest approach', '120 AU from Sgr A*'],
+            ['Next closest approach', '2034.4'],
+            ['Orbit from', 'GRAVITY Collaboration 2024'],
         ],
     },
     {
-        id: 's1', name: 'S1', abbr: 'S1', type: 'B2-3 V [S-star]',
+        id: 's1', name: 'S1', abbr: 'S1', type: 'Early type [S-star]',
         l: 0, b: 0, dist: 26673,
-        isSstar: true, gcOffset: [-0.0155, 0.0118, 0.0182],  // ~0.025 ly from GC
+        isSstar: true, gcOffset: [0.05855, -0.04709, 0.00259],   // ly, at 2027.0 (js/sgra/orbits.js)
         temp: 23000, spectral: 'B',
         color: 0x99aaff, size: 0.15,
-        desc: 'One of the original S-stars identified in the 1990s. B-type main sequence star orbiting Sgr A* with a longer period than S2. Its orbit helped constrain the enclosed mass of the galactic center.',
+        desc: "One of the first stars whose path around Sgr A* was seen to curve. Its orbit takes about 166 years.",
         props: [
-            ['Spectral type', 'B2–3 V'],
-            ['Orbital period', '~94 yr (estimated)'],
-            ['Semi-major axis', '~0.025 ly from GC'],
-            ['Eccentricity', '~0.56'],
-            ['Mass', '~10–15 M☉'],
+            ['Spectral class', 'Early type'],
+            ['Orbital period', '166.0 yr'],
+            ['Semi-major axis', '4,924 AU'],
+            ['Eccentricity', '0.556'],
+            ['Closest approach', '2186 AU from Sgr A*'],
+            ['Next closest approach', '2167.8'],
+            ['Orbit from', 'Gillessen et al. 2017'],
         ],
     },
     {
-        id: 's12', name: 'S12', abbr: 'S12', type: 'K/M III [S-star]',
+        id: 's12', name: 'S12', abbr: 'S12', type: 'Early type [S-star]',
         l: 0, b: 0, dist: 26673,
-        isSstar: true, gcOffset: [0.0145, 0.0040, -0.0161],  // ~0.022 ly from GC
-        temp: 4200, spectral: 'K',
-        color: 0xff8844, size: 0.15,
-        desc: 'Evolved giant star orbiting Sgr A*, notable for being a cool K/M-type among the mostly hot B-type S-stars. Its presence suggests a complex star-formation history in the galactic center.',
-        props: [
-            ['Spectral type', 'K/M III (giant)'],
-            ['Semi-major axis', '~0.022 ly from GC'],
-            ['Orbital period', '~55 yr (estimated)'],
-            ['Mass', '~3–6 M☉'],
-        ],
-    },
-    {
-        id: 's14', name: 'S14', abbr: 'S14', type: 'B9 V [S-star]',
-        l: 0, b: 0, dist: 26673,
-        isSstar: true, gcOffset: [-0.0038, 0.0019, 0.0055],  // ~0.0069 ly from GC
-        temp: 10000, spectral: 'A',
-        color: 0xbbddff, size: 0.14,
-        desc: 'Very tightly orbiting S-star with one of the smallest known semi-major axes in the cluster. Provides tight constraints on the mass distribution within the innermost parsec.',
-        props: [
-            ['Spectral type', 'B9 V'],
-            ['Semi-major axis', '~0.007 ly from GC'],
-            ['Orbital period', '~38 yr (estimated)'],
-            ['Mass', '~5–8 M☉'],
-        ],
-    },
-    {
-        id: 's38', name: 'S38', abbr: 'S38', type: 'B0 V [S-star]',
-        l: 0, b: 0, dist: 26673,
-        isSstar: true, gcOffset: [0.0062, 0.0024, -0.0071],  // ~0.0096 ly from GC
-        temp: 30000, spectral: 'B',
-        color: 0x88aaff, size: 0.14,
-        desc: 'Hot B-type S-star with a highly eccentric orbit around Sgr A*. Discovered in the 2000s as part of the growing census of GC orbiting stars observed by the Keck and VLT telescopes.',
-        props: [
-            ['Spectral type', 'B0 V'],
-            ['Semi-major axis', '~0.010 ly from GC'],
-            ['Eccentricity', '~0.82'],
-            ['Orbital period', '~19 yr (estimated)'],
-        ],
-    },
-    {
-        id: 's29', name: 'S29', abbr: 'S29', type: 'B-type [S-star]',
-        l: 0, b: 0, dist: 26673,
-        isSstar: true, gcOffset: [0.0184, 0.0026, 0.0091],   // ~0.021 ly from GC
-        temp: 22000, spectral: 'B',
-        color: 0xaabbff, size: 0.13,
-        desc: 'B-type main-sequence star tracked by GRAVITY since 2019. Its orbit and rapid periapsis passage in 2021 contributed to the most precise post-Newtonian test of Sgr A*\'s mass to date.',
-        props: [
-            ['Spectral type', 'B-type MS'],
-            ['Semi-major axis', '~0.0218 ly (~1380 AU)'],
-            ['Orbital period', '~90 yr'],
-            ['Eccentricity', '~0.97'],
-            ['Notable', '2021 periapsis at 13 AU — closest in the cluster'],
-        ],
-    },
-    {
-        id: 's55', name: 'S55 (S0-102)', abbr: 'S55', type: 'B [S-star]',
-        l: 0, b: 0, dist: 26673,
-        isSstar: true, gcOffset: [0.0066, -0.0029, 0.0048],  // ~0.0086 ly
+        isSstar: true, gcOffset: [-0.02645, 0.01984, 0.06575],   // ly, at 2027.0 (js/sgra/orbits.js)
         temp: 20000, spectral: 'B',
-        color: 0xb0c8ff, size: 0.12,
-        desc: 'Originally catalogued as S0-102 by the UCLA Galactic Center Group. With a 12.8-year period it briefly held the title of shortest orbit until S62 and S4711 were found. Used together with S2 to test relativity at the GC.',
+        color: 0x99bbff, size: 0.15,
+        desc: "A hot, early-type star on a long, narrow orbit. It passed closest to Sgr A* in 1995.",
         props: [
-            ['Spectral type', 'B-type MS'],
-            ['Semi-major axis', '~870 AU'],
-            ['Orbital period', '12.8 yr'],
-            ['Eccentricity', '~0.74'],
-            ['Discoverer', 'UCLA Keck Galactic Center Group (2012)'],
+            ['Spectral class', 'Early type'],
+            ['Orbital period', '58.9 yr'],
+            ['Semi-major axis', '2,472 AU'],
+            ['Eccentricity', '0.888'],
+            ['Closest approach', '276 AU from Sgr A*'],
+            ['Next closest approach', '2054.5'],
+            ['Orbit from', 'Gillessen et al. 2017'],
         ],
     },
     {
-        id: 's62', name: 'S62', abbr: 'S62', type: 'B [S-star]',
+        id: 's14', name: 'S14', abbr: 'S14', type: 'Early type [S-star]',
         l: 0, b: 0, dist: 26673,
-        isSstar: true, gcOffset: [0.0033, 0.0013, -0.0022],  // ~0.0042 ly
-        temp: 21000, spectral: 'B',
-        color: 0x99bbff, size: 0.11,
-        desc: 'Among the closest and fastest-orbiting S-stars known. Periapsis brings it within ~16 AU of Sgr A*, where it reaches ~10% of light speed and undergoes measurable Schwarzschild precession.',
+        isSstar: true, gcOffset: [-0.03153, -0.02293, 0.06290],   // ly, at 2027.0 (js/sgra/orbits.js)
+        temp: 15000, spectral: 'B',
+        color: 0xbbddff, size: 0.14,
+        desc: "A hot star on one of the most stretched orbits known here. In 2000 it passed about 57 AU from Sgr A*, inside the distance S2 reaches.",
         props: [
-            ['Spectral type', 'B-type MS'],
-            ['Semi-major axis', '~480 AU'],
-            ['Orbital period', '9.9 yr (Peißker+ 2020)'],
-            ['Eccentricity', '~0.976'],
-            ['Periapsis speed', '~26,000 km/s (~8.7% c)'],
-            ['Notable', 'Measurable GR precession; closest S-star to date'],
+            ['Spectral class', 'Early type'],
+            ['Orbital period', '55.3 yr'],
+            ['Semi-major axis', '2,369 AU'],
+            ['Eccentricity', '0.976'],
+            ['Closest approach', '57 AU from Sgr A*'],
+            ['Next closest approach', '2055.4'],
+            ['Orbit from', 'Gillessen et al. 2017'],
+        ],
+    },
+    {
+        id: 's38', name: 'S38', abbr: 'S38', type: 'Late type (cool) [S-star]',
+        l: 0, b: 0, dist: 26673,
+        isSstar: true, gcOffset: [0.00173, 0.02491, -0.00820],   // ly, at 2027.0 (js/sgra/orbits.js)
+        temp: 4200, spectral: 'K',
+        color: 0xff9955, size: 0.14,
+        desc: "A cool star on a 19.5-year orbit seen almost face-on. It passed closest to Sgr A* in 2022.",
+        props: [
+            ['Spectral class', 'Late type (cool)'],
+            ['Orbital period', '19.53 yr'],
+            ['Semi-major axis', '1,179 AU'],
+            ['Eccentricity', '0.8181'],
+            ['Closest approach', '215 AU from Sgr A*'],
+            ['Next closest approach', '2042.2'],
+            ['Orbit from', 'GRAVITY Collaboration 2024'],
+        ],
+    },
+    {
+        id: 's29', name: 'S29', abbr: 'S29', type: 'Early type [S-star]',
+        l: 0, b: 0, dist: 26673,
+        isSstar: true, gcOffset: [-0.00237, 0.02056, 0.03392],   // ly, at 2027.0 (js/sgra/orbits.js)
+        temp: 20000, spectral: 'B',
+        color: 0xaabbff, size: 0.13,
+        desc: "It plunged to 101 AU from Sgr A* in May 2021, closer than S2 comes, at about 8,600 km/s (2.9% of light speed). GRAVITY watched the passage.",
+        props: [
+            ['Spectral class', 'Early type'],
+            ['Orbital period', '88.52 yr'],
+            ['Semi-major axis', '3,230 AU'],
+            ['Eccentricity', '0.9688'],
+            ['Closest approach', '101 AU from Sgr A*'],
+            ['Next closest approach', '2109.9'],
+            ['Orbit from', 'GRAVITY Collaboration 2024'],
+        ],
+    },
+    {
+        id: 's55', name: 'S55 (S0-102)', abbr: 'S55', type: 'Not published [S-star]',
+        l: 0, b: 0, dist: 26673,
+        isSstar: true, gcOffset: [-0.00496, -0.01344, -0.01839],   // ly, at 2027.0 (js/sgra/orbits.js)
+        temp: 15000, spectral: 'B',
+        color: 0xb0c8ff, size: 0.12,
+        desc: "Also called S0-102. It has the shortest well-measured orbit, 12.2 years. The next closest approach is in late 2033.",
+        props: [
+            ['Spectral class', 'Not published'],
+            ['Orbital period', '12.22 yr'],
+            ['Semi-major axis', '863 AU'],
+            ['Eccentricity', '0.7298'],
+            ['Closest approach', '233 AU from Sgr A*'],
+            ['Next closest approach', '2033.9'],
+            ['Orbit from', 'GRAVITY Collaboration 2024'],
+        ],
+    },
+    {
+        id: 's21', name: 'S21', abbr: 'S21', type: 'Late type (cool) [S-star]',
+        l: 0, b: 0, dist: 26673,
+        isSstar: true, gcOffset: [-0.00534, -0.00108, 0.00529],   // ly, at 2027.0 (js/sgra/orbits.js)
+        temp: 4200, spectral: 'K',
+        color: 0xff8844, size: 0.12,
+        desc: "A cool star on a 37-year orbit, now falling toward Sgr A*. Its closest approach is expected in 2027, give or take two months.",
+        props: [
+            ['Spectral class', 'Late type (cool)'],
+            ['Orbital period', '37.0 yr'],
+            ['Semi-major axis', '1,812 AU'],
+            ['Eccentricity', '0.764'],
+            ['Closest approach', '428 AU from Sgr A*'],
+            ['Next closest approach', '2027.4'],
+            ['Orbit from', 'Gillessen et al. 2017'],
         ],
     },
 
@@ -8345,15 +8362,23 @@ scene.add(sstarOrbitGroup);
 
 const SSTAR_COLORS = {
     s2:  0xffd700, s1:  0x00ced1, s12: 0xff6347, s14: 0xda70d6,
-    s29: 0xa6e3ff, s38: 0x88ff88, s55: 0xffaaff, s62: 0xffff66,
+    s29: 0xa6e3ff, s38: 0x88ff88, s55: 0xffaaff, s21: 0xffff66,
 };
+
+/** Position angle (E of N) of galactic north at Sgr A*, radians. */
+const GAL_NORTH_PA = (() => {
+    const a = galacticToEquatorial(359.9442, -0.0462), b = galacticToEquatorial(359.9442, -0.0362);
+    return Math.atan2((b.raDeg - a.raDeg) * Math.cos(a.decDeg * Math.PI / 180), b.decDeg - a.decDeg);
+})();
 
 /** Convert WASM AU output [x_east, y_north, z_los] → Three.js scene coords (ly) */
 function wasmAUToScene(x_au, y_au, z_au) {
-    // WASM frame: x=East, y=North, z=away from observer
-    // Scene frame: x=toward Sun, y=galactic north, z=tangential
-    // At the GC origin both frames centre on Sgr A*, so we just scale AU→ly
-    return new THREE.Vector3(x_au * AU_TO_LY, y_au * AU_TO_LY, z_au * AU_TO_LY);
+    // WASM frame: x=East, y=North, z=away from observer (equatorial sky at Sgr A*)
+    // Scene frame: x=toward Sun, y=galactic north, z=toward l=+90
+    // So 'away' is -x, and the sky plane turns by the position angle of
+    // galactic north. (Until 2026-12 the axes were copied across unturned.)
+    const c = Math.cos(GAL_NORTH_PA), s = Math.sin(GAL_NORTH_PA);
+    return new THREE.Vector3(-z_au, y_au * c + x_au * s, x_au * c - y_au * s).multiplyScalar(AU_TO_LY);
 }
 
 /** Build full orbital ellipses for each S-star using WASM propagate_orbit_path */
@@ -8423,7 +8448,7 @@ function buildStaticSstarOrbits() {
     const staticDefs = [
         ['s29', 0.0218, 0.97,  0xddccff, 0.42],
         ['s55', 0.0137, 0.74,  0x99ccff, 1.85],
-        ['s62', 0.0076, 0.976, 0xffaaff, 3.10],
+        ['s21', 0.0287, 0.764, 0xffaaff, 3.10],
         ['s38', 0.0103, 0.82,  0xaaccff, 2.60],
     ];
     staticDefs.forEach(([id, a, e, color, seed]) => {
@@ -11397,7 +11422,7 @@ function animate() {
     // Real S-star orbits span 0.005–0.09 ly. The exaggerated 8–220 ly Sgr A*
     // visuals would otherwise blot them out completely at GC zoom. We shrink
     // the inner BH stack along a smooth ramp so:
-    //   camD ≤ 0.5 ly  → scale ≈ 5e-5   → EH ≈ 3×10⁻⁴ ly ≈ 19 AU (≈ S62 periapsis)
+    //   camD ≤ 0.5 ly  → scale ≈ 5e-5   → EH ≈ 3×10⁻⁴ ly ≈ 19 AU
     //   camD ≈ 2 ly    → scale ≈ 3e-4   → EH ≈ 1.8×10⁻³ ly ≈ 115 AU
     //   camD ≈ 10 ly   → scale ≈ 0.005  → EH ≈ 0.03 ly (bigger than S2 orbit, OK)
     //   camD ≈ 50 ly   → scale ≈ 0.04   → EH ≈ 0.24 ly

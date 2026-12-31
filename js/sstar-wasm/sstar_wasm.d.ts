@@ -33,7 +33,7 @@ export function next_periapsis_jd(star_id: number, after_jd: number): number;
  * Propagate ALL S-stars to a Julian Date in one call.
  *
  * Returns flat array `[x₀,y₀,z₀,vx₀,vy₀,vz₀,r₀,vr₀, x₁,y₁,...]`
- * with 8 values per star × 4 stars = 32 f64s total.
+ * with 8 values per star × NUM_STARS stars = 8·NUM_STARS f64s total.
  * Efficient for animation loops (single WASM call per frame).
  */
 export function propagate_all(jd: number): Float64Array;

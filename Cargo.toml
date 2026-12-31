@@ -22,7 +22,9 @@ resolver = "2"
 #   rust-ring-current/ Ring-current transport core (build-wasm.sh)
 #   rust-flux-rope/ Flux Rope Simulator CME forecasting engine (build-wasm.sh)
 #   rust-star-collider/ Star Collider Lab SPH merger engine (build-wasm.sh)
-exclude  = ["rust", "rust-sstar", "rust-forecast", "rust-sgp4", "rust-sunfield", "rust-sirius", "rust-abell85", "rust-gravity", "rust-shielding", "rust-ring-current", "rust-flux-rope", "rust-star-collider"]
+#   rust-grmhd/    magnetised gas falling into a spinning hole (offline bake, scripts/build-sgra-hole.mjs)
+#   rust-sgra-winds/ stellar winds feeding Sgr A* (offline bake, scripts/build-sgra-wind-gas.mjs)
+exclude  = ["rust", "rust-sstar", "rust-forecast", "rust-sgp4", "rust-sunfield", "rust-sirius", "rust-abell85", "rust-gravity", "rust-shielding", "rust-ring-current", "rust-flux-rope", "rust-star-collider", "rust-sgra-winds", "rust-grmhd"]
 
 [profile.release]
 opt-level        = 3

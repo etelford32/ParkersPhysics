@@ -337,7 +337,7 @@ const PAGES = [
     { file: 'solar-system.html',          label: 'Solar System',             tag: 'sim',  deps: ['js/nav.js','js/scale-nav.js','js/horizons.js','js/jupiter-shader.js','js/planet-moons.js','js/jovian-system.js','js/gravity-lab/physics.js','js/swpc-feed.js'] },
     { file: 'cosmic-web.html',       label: 'Cosmic Web',               tag: 'sim',  deps: ['js/nav.js','js/cosmic-web.js','js/cosmic-web-stage.js','js/cosmic-web-page.js','js/cosmology.js','data/cosmic-web/index.json','data/cosmic-web/sheet.bin.gz'] },
     { file: 'galactic-map.html',     label: 'Galaxy Map',               tag: 'sim',  deps: ['js/nav.js','js/scale-nav.js','js/live-status-bar.js','js/sstar-wasm/sstar_wasm.js'] },
-    { file: 'sagittarius.html',      label: 'Sagittarius A*',           tag: 'sim',  deps: ['js/nav.js','js/sgr-a-star.js','js/analytics.js','js/user-state.js','js/greeting.js'] },
+    { file: 'sagittarius.html',      label: 'Sagittarius A*',           tag: 'sim',  deps: ['js/nav.js','js/sgra/page.js','js/analytics.js','js/user-state.js','js/greeting.js'] },
     { file: 'sirius.html',           label: 'Sirius Binary',            tag: 'sim',  deps: ['js/nav.js'] },
     { file: 'betelgeuse.html',       label: 'Betelgeuse',               tag: 'sim',  deps: ['js/nav.js'] },
     { file: 'vega.html',             label: 'Vega',                     tag: 'sim',  deps: ['js/nav.js'] },
@@ -395,7 +395,7 @@ const JS_MODULES = [
     'js/model-validation.js','js/daily-summary.js',
     'js/card-previews.js','js/hero-space-weather.js','js/onboarding-tour.js',
     'js/admin-analytics.js','js/admin-invites.js',
-    'js/sgr-a-star.js','js/extended-feeds.js',
+    'js/sgra/page.js','js/extended-feeds.js',
     'js/sstar-wasm/sstar_wasm.js','js/sstar-wasm/sstar_wasm_bg.wasm',
     'js/nav-styles.css',
 ];
