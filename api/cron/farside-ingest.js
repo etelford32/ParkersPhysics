@@ -23,7 +23,16 @@
  * ── Env  ── SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL), SUPABASE_SERVICE_KEY
  *            (or SUPABASE_SECRET_KEY), CRON_SECRET (optional),
  *            FARSIDE_*_URL upstream overrides, R2_* (optional, see r2-client.js).
- * ── Response ── 200 { ok, results:[…], trimmed, dur_ms } | 401 | 503 | 502
+ * ── Response ── 200 { ok, results:[…], trimmed, dur_ms } | 401 | 503 | 502 | 500
+ *
+ * ── Called two ways ── Vercel's Node runtime calls the default export as
+ * `(req, res)`: headers are a plain object and a returned Response is IGNORED.
+ * dev-server.mjs calls it with ONE web Request and wants the Response back.
+ * The first version was written for the web shape only, so in production it
+ * threw on `req.headers.get` on every run (seen from 2026-09-28 to
+ * 2026-12-31), before it could write a heartbeat. Keep `headerOf` and `entry`
+ * (bottom of the file); tests/farside-ingest.mjs drives both shapes and keeps
+ * each half of the old code as its negative control.
  */
 
 import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
@@ -45,10 +54,17 @@ const CRON_SECRET  = process.env.CRON_SECRET || '';
 
 const TWELVE_H = 12 * 3600 * 1000;
 
+/** One header, from a web Request (Headers) or a Node request (plain object, lower-case keys). */
+function headerOf(req, name) {
+    const h = req?.headers;
+    if (!h) return null;
+    return (typeof h.get === 'function' ? h.get(name) : h[name]) ?? null;
+}
+
 function isAuthorized(req) {
-    const hdr = req.headers.get('authorization') ?? '';
+    const hdr = headerOf(req, 'authorization') ?? '';
     if (CRON_SECRET && hdr === `Bearer ${CRON_SECRET}`) return true;
-    if (req.headers.get('x-vercel-cron')) return true;
+    if (headerOf(req, 'x-vercel-cron')) return true;
     return false;
 }
 
@@ -89,6 +105,19 @@ async function callTrim() {
 }
 
 // ── helpers ───────────────────────────────────────────────────────
+/** undici says only "fetch failed"; the useful part (ENOTFOUND, a TLS error…) is in `cause`. */
+function describeError(e) {
+    const msg = String(e?.message ?? e);
+    const why = e?.cause?.code ?? e?.cause?.message;
+    return why && !msg.includes(why) ? `${msg} (${why})` : msg;
+}
+
+function json(body, status) {
+    return new Response(JSON.stringify(body), {
+        status, headers: { 'Content-Type': 'application/json' },
+    });
+}
+
 function slotStartISO(ms = Date.now()) {
     return new Date(Math.floor(ms / TWELVE_H) * TWELVE_H).toISOString();
 }
@@ -133,12 +162,23 @@ async function ingestSource(source) {
     const upstream = resolveUpstream(source);
     if (!upstream) throw new Error(`unknown_source_${source}`);
 
-    const up = await fetchWithTimeout(upstream, {
-        timeoutMs: 12_000,
-        headers: { Accept: 'application/fits,image/png,image/jpeg,*/*' },
-    });
-    if (!up.ok) throw new Error(`upstream_${up.status}`);
-    const buf = await up.arrayBuffer();
+    // A failure reason names the host: it is all an operator sees in the heartbeat.
+    const host = new URL(upstream).host;
+    let up, buf;
+    try {
+        up = await fetchWithTimeout(upstream, {
+            timeoutMs: 12_000,
+            headers: { Accept: 'application/fits,image/png,image/jpeg,*/*' },
+        });
+        if (up.ok) buf = await up.arrayBuffer();
+    } catch (e) {
+        throw new Error(`upstream_unreachable ${host}: ${describeError(e)}`);
+    }
+    if (!up.ok) throw new Error(`upstream_${up.status} ${host}`);
+    const contentType = up.headers.get('content-type') || '';
+    // An archive that moved often answers 200 with a web page (DONKI did, for
+    // eleven days). That is a failure, never an "image-only" map.
+    if (/text\/html/i.test(contentType)) throw new Error(`upstream_not_a_map ${host}: ${contentType}`);
 
     const row = {
         source,
@@ -146,7 +186,7 @@ async function ingestSource(source) {
         synthetic: false,
         grid_nlon: GRID.nLon, grid_nlat: GRID.nLat, lat_min: GRID.latMin,
         detections: [], n_detections: 0, n_strong: 0,
-        meta: { bytes: buf.byteLength, content_type: up.headers.get('content-type') || null },
+        meta: { bytes: buf.byteLength, content_type: contentType || null },
     };
 
     if (looksLikeFITS(buf, upstream)) {
@@ -187,12 +227,12 @@ async function ingestSource(source) {
         try {
             const d = new Date(row.observed_at);
             const ext = looksLikeFITS(buf, upstream) ? 'fits'
-                      : (up.headers.get('content-type') || '').includes('jpeg') ? 'jpg' : 'png';
+                      : contentType.includes('jpeg') ? 'jpg' : 'png';
             const key = `farside/${source}/${d.getUTCFullYear()}/`
                       + `${String(d.getUTCMonth() + 1).padStart(2, '0')}/`
                       + `${String(d.getUTCDate()).padStart(2, '0')}T`
                       + `${String(d.getUTCHours()).padStart(2, '0')}.${ext}`;
-            await putObject(key, Buffer.from(buf), { contentType: up.headers.get('content-type') || undefined });
+            await putObject(key, Buffer.from(buf), { contentType: contentType || undefined });
             row.raw_r2_key = key;
         } catch (e) {
             row.meta = { ...row.meta, r2_error: String(e?.message ?? e).slice(0, 120) };
@@ -204,50 +244,54 @@ async function ingestSource(source) {
              n_strong: row.n_strong, has_grid: !!row.grid_b64, raw_r2_key: row.raw_r2_key ?? null };
 }
 
-export default async function handler(req) {
-    if (!isAuthorized(req)) {
-        return new Response(JSON.stringify({ error: 'unauthorized' }), {
-            status: 401, headers: { 'Content-Type': 'application/json' },
-        });
-    }
-    if (!SUPABASE_URL || !SUPABASE_KEY) {
-        return new Response(JSON.stringify({ ok: false, reason: 'supabase_not_configured' }), {
-            status: 503, headers: { 'Content-Type': 'application/json' },
-        });
-    }
+/** The run itself, as a web Response whichever way we were called. */
+async function run(req) {
+    if (!isAuthorized(req)) return json({ error: 'unauthorized' }, 401);
+    if (!SUPABASE_URL || !SUPABASE_KEY) return json({ ok: false, reason: 'supabase_not_configured' }, 503);
 
     const t0 = Date.now();
     // Guard: if the run wedges, record a failure heartbeat before Vercel kills us.
-    let done = false;
-    const guard = setTimeout(() => { if (!done) recordFailure('watchdog_timeout'); }, WATCHDOG_MS);
+    let reported = false;
+    const guard = setTimeout(() => { if (!reported) recordFailure('watchdog_timeout'); }, WATCHDOG_MS);
 
-    const results = [];
-    let gongOk = false;
+    const attempt = async (source) => {
+        try { return { ok: true, ...await ingestSource(source) }; }
+        catch (e) { return { ok: false, source, error: describeError(e).slice(0, 200) }; }
+    };
 
-    // GONG first (required); imagers + HMI best-effort.
-    for (const source of ['gong', ...SOURCES.filter((s) => s !== 'gong')]) {
-        try {
-            const r = await ingestSource(source);
-            results.push({ ok: true, ...r });
-            if (source === 'gong') gongOk = true;
-        } catch (e) {
-            results.push({ ok: false, source, error: String(e?.message ?? e).slice(0, 200) });
-        }
+    try {
+        // GONG first (required), and its heartbeat at once: a slow optional
+        // source must not be able to cost the run its record.
+        const gong = await attempt('gong');
+        if (gong.ok) await recordSuccess('gong');
+        else await recordFailure(gong.error);
+        reported = true;
+
+        // Imagers + HMI best-effort, together: one after another, three dead
+        // hosts are 36 s of timeouts out of a 60 s budget.
+        const rest = await Promise.all(SOURCES.filter((s) => s !== 'gong').map(attempt));
+
+        const trimmed = gong.ok ? await callTrim() : 0;
+        return json({ ok: gong.ok, results: [gong, ...rest], trimmed, dur_ms: Date.now() - t0 }, gong.ok ? 200 : 502);
+    } catch (e) {
+        // Our own bug, not an upstream's: still leave a trace, or it is invisible again.
+        const reason = `crashed: ${describeError(e)}`;
+        console.error('farside-ingest', reason);
+        if (!reported) await recordFailure(reason);
+        return json({ ok: false, reason }, 500);
+    } finally {
+        clearTimeout(guard);
     }
+}
 
-    let trimmed = 0;
-    if (gongOk) {
-        await recordSuccess('gong');
-        trimmed = await callTrim();
-    } else {
-        await recordFailure(results.find((r) => r.source === 'gong')?.error || 'gong_failed');
+/** Both callers — see "Called two ways" in the header (same shape as api/trojans/catalog.js). */
+export default async function entry(req, res) {
+    const response = await run(req);
+    if (res && typeof res.setHeader === 'function' && typeof res.end === 'function') {
+        res.statusCode = response.status;
+        response.headers.forEach((v, k) => { if (k !== 'content-length') res.setHeader(k, v); });
+        res.end(Buffer.from(await response.arrayBuffer()));
+        return;
     }
-
-    done = true;
-    clearTimeout(guard);
-
-    return new Response(JSON.stringify({ ok: gongOk, results, trimmed, dur_ms: Date.now() - t0 }), {
-        status: gongOk ? 200 : 502,
-        headers: { 'Content-Type': 'application/json' },
-    });
+    return response;
 }

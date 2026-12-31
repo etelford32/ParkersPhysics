@@ -924,7 +924,43 @@ export const HEARTBEAT_PIPELINES = [
     // as LEDGER_FRESH_H / LEDGER_EXPIRED_H, pinned by tests/cme-ledger-status.mjs).
     // last_source is the run's own line: "44 CMEs screened · 2 Earth-relevant · …".
     { key: 'cme_ledger',              label: 'CME Forecast Ledger',     warnMin: 26 * 60, critMin: 50 * 60 },
+    // vercel.json: 30 1,13 * * * (12-hourly) — amber after one missed run, red
+    // after two. The job crashed before its first heartbeat on every production
+    // run until 2026-12-31 and, unlisted here, no page or email said so.
+    { key: 'farside_ingest',          label: 'Far-Side Maps (GONG)',    warnMin: 13 * 60, critMin: 26 * 60 },
+    // vercel.json: 0 2 * * * (daily) — api/cron/archive-forecasts.js.
+    { key: 'forecast_archive',        label: 'Forecast Archive (daily)', warnMin: 26 * 60, critMin: 50 * 60 },
 ];
+
+/**
+ * overduePipelines(rows, nowMs) — registered pipelines whose last success is
+ * past their own `critMin` (the line status.html turns red on), or that have
+ * no heartbeat row at all. PURE; api/cron/pipeline-watchdog.js emails these.
+ *
+ * A failure STREAK cannot see a job that dies before it reports: it writes no
+ * row, so there is no streak to count. That is how farside_ingest failed twice
+ * a day for three months unnoticed.
+ *
+ *   missing   no row. Not yet an alarm (a pipeline registered an hour ago has
+ *             had no run to report); the watchdog opens the row, which starts
+ *             the clock below.
+ *   overdue   no success for longer than critMin. A row that has NEVER
+ *             succeeded is timed from its last failure, i.e. from when it was
+ *             opened or last reported; one that keeps failing is the streak's.
+ */
+export function overduePipelines(rows, nowMs) {
+    const byKey = new Map((rows ?? []).map(r => [r.pipeline_name, r]));
+    const missing = [], overdue = [];
+    for (const spec of HEARTBEAT_PIPELINES) {
+        const row = byKey.get(spec.key);
+        if (!row) { missing.push(spec); continue; }
+        const since = Date.parse(row.last_success_at ?? row.last_failure_at ?? row.updated_at ?? '');
+        if (!Number.isFinite(since)) continue;
+        const ageMin = Math.round((nowMs - since) / 60_000);
+        if (ageMin > spec.critMin) overdue.push({ spec, row, ageMin });
+    }
+    return { missing, overdue };
+}
 
 /**
  * isFallbackSource(pipelineKey, source) — is this pipeline SUCCEEDING on a
