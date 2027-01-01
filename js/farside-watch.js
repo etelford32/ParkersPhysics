@@ -505,7 +505,7 @@ export async function initFarSideWatch() {
     // Fire emergence alerts once for signed-in users (de-duped in the module).
     if (_state.signedIn) dispatchEmergenceAlerts(_state.anchorWatch);
 
-    // Try to drop the upstream image in as a backdrop; hide on failure.
+    // The upstream picture, beside the legend; hide on failure.
     const img = $('fsw-img');
     if (img) {
         img.addEventListener('error', () => { img.style.display = 'none'; });

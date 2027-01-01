@@ -7,7 +7,13 @@
 #                          on a browser-direct feed is not a failure, mapLimit
 #                          paces the probes
 #   pipeline-registry.mjs  the registry the page probes (structure, handlers on
-#                          disk, prewarm tiers) + the rule order in the source
+#                          disk, prewarm tiers) + the rule order in the source;
+#                          every heartbeat a cron writes is registered, every
+#                          Node-runtime route takes (req, res)
+#   pipeline-watchdog.mjs  the watchdog cron emails about a job that went
+#                          silent, not only one that reports failures
+#   farside-ingest.mjs     the far-side ingest cron, called both ways (Vercel's
+#                          (req, res) and a web Request) on stubs
 #
 # Browser gate (tests/status-page.spec.js: every feed has a row, each unhealthy
 # one says why, all-healthy negative control, non-superadmin never sees it)
@@ -21,8 +27,18 @@ on:
       - 'js/pipeline-registry.js'
       - 'status.html'
       - 'api/health.js'
+      - 'api/cron/**'
+      - 'api/_lib/farside-sources.js'
+      - 'api/_lib/fits.js'
+      - 'js/farside/farside-config.js'
+      - 'js/farside/farside-detect.js'
+      - 'js/farside/carrington.js'
       - 'tests/status-health.mjs'
       - 'tests/pipeline-registry.mjs'
+      - 'tests/pipeline-watchdog.mjs'
+      - 'tests/farside-ingest.mjs'
+      - 'tests/fixtures/farside/**'
+      - 'api/solar/farside.js'
       - '.github/workflows/status-kernels.yml'
   workflow_dispatch:
 
@@ -47,3 +63,7 @@ jobs:
         run: node tests/status-health.mjs
       - name: pipeline registry
         run: node tests/pipeline-registry.mjs
+      - name: pipeline watchdog
+        run: node tests/pipeline-watchdog.mjs
+      - name: far-side ingest cron
+        run: node tests/farside-ingest.mjs

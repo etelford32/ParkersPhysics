@@ -21,7 +21,7 @@
  */
 import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout, CORS_HEADERS } from '../_lib/responses.js';
-import { resolveUpstream, isKnownSource } from '../_lib/farside-sources.js';
+import { upstreamCandidates, fetchNewest, isKnownSource } from '../_lib/farside-sources.js';
 
 export const config = { runtime: 'edge' };
 
@@ -65,7 +65,7 @@ export default async function handler(req) {
     // ── meta ──────────────────────────────────────────────────────
     if (format === 'meta') {
         return jsonResponse({
-            source, upstream: resolveUpstream(source),
+            source, upstream: upstreamCandidates(source)[0],
             cadenceHours: source === 'gong' || source === 'hmi' ? 12 : null,
         }, 200, `public, s-maxage=${CACHE_S}`);
     }
@@ -111,17 +111,20 @@ export default async function handler(req) {
     }
 
     // ── image (default): stream the upstream picture ───────────────
-    const upstream = resolveUpstream(source);
     try {
-        const up = await fetchWithTimeout(upstream, {
-            timeoutMs: 9000, headers: { Accept: 'image/png,image/jpeg,image/*' },
-        });
+        const deadline = Date.now() + 15_000;
+        const { res: up } = await fetchNewest(upstreamCandidates(source, Date.now(), { picture: true }), (u) => fetchWithTimeout(u, {
+            timeoutMs: Math.max(1, Math.min(9000, deadline - Date.now())), headers: { Accept: 'image/png,image/jpeg,image/*' },
+        }));
         if (!up.ok) throw new Error(`upstream HTTP ${up.status}`);
+        // A FITS file or a web page is not a picture; the page hides a failed image.
+        const type = up.headers.get('content-type') || '';
+        if (!/^image\//i.test(type)) throw new Error(`upstream sent ${type || 'no content type'}, not a picture`);
         const buf = await up.arrayBuffer();
         return new Response(buf, {
             status: 200,
             headers: {
-                'Content-Type': up.headers.get('content-type') || 'image/png',
+                'Content-Type': type,
                 'Cache-Control': `public, s-maxage=${CACHE_S}, stale-while-revalidate=${SWR_S}`,
                 'X-Farside-Source': source, 'X-Farside-Mode': 'live',
                 ...CORS_HEADERS,

@@ -8,9 +8,19 @@
  * until a user notices the UI has stopped updating.
  *
  * ── Triggering ────────────────────────────────────────────────────
- * Fires when ALL of the following hold for a pipeline_heartbeat row:
- *   - consecutive_fail >= ALERT_STREAK_THRESHOLD (default 3)
- *   - last_alert_at IS NULL  OR  last_alert_at < now() - ALERT_COOLDOWN
+ * Fires for a pipeline_heartbeat row when EITHER
+ *   - consecutive_fail >= ALERT_STREAK_THRESHOLD (default 3), or
+ *   - OVERDUE: a pipeline registered in js/pipeline-registry.js has had no
+ *     success for longer than its own critMin (`overduePipelines`, the line
+ *     status.html turns red on)
+ * and last_alert_at IS NULL  OR  last_alert_at < now() - ALERT_COOLDOWN.
+ *
+ * Overdue exists because a streak only counts failures a job REPORTS. One
+ * that crashes before its first heartbeat writes nothing at all:
+ * farside_ingest did that twice a day for three months. A registered pipeline
+ * with no row gets one opened here (a recorded failure saying so), which puts
+ * the reason on the status page and starts its critMin clock; no email yet,
+ * because a pipeline registered an hour ago has had no run to report.
  *
  * The cooldown stops a long-running outage from emailing every 30 min.
  * On a successful Resend send we call record_pipeline_alert_sent(),
@@ -34,9 +44,10 @@
  *   CRON_SECRET            (optional but recommended)
  *
  * ── Response ──────────────────────────────────────────────────────
- *   200 { ok: true, candidates, alerted, skipped, errors, dur_ms }
+ *   200 { ok: true, candidates, opened, alerted, skipped, errors, dur_ms }
  *
- *   `candidates` = rows over the streak threshold
+ *   `candidates` = rows over the streak threshold or overdue
+ *   `opened`     = registered pipelines that had no heartbeat row until now
  *   `alerted`    = where a Resend send was attempted and accepted
  *   `skipped`    = where the cooldown short-circuited the send
  *   `errors`     = where a Resend send failed (with detail)
@@ -44,6 +55,7 @@
 
 import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout } from '../_lib/responses.js';
+import { overduePipelines } from '../../js/pipeline-registry.js';
 
 export const config = { runtime: 'edge' };
 
@@ -83,8 +95,7 @@ const ALERT_COOLDOWN_MS = 6 * 60 * 60 * 1000;   // 6 hours
 async function fetchHeartbeats() {
     const url = `${SUPABASE_URL}/rest/v1/pipeline_heartbeat`
               + `?select=pipeline_name,last_success_at,last_failure_at,`
-              +   `last_failure_reason,last_source,consecutive_fail,last_alert_at`
-              + `&consecutive_fail=gte.${ALERT_STREAK_THRESHOLD}`;
+              +   `last_failure_reason,last_source,consecutive_fail,last_alert_at,updated_at`;
     const res = await fetchWithTimeout(url, {
         timeoutMs: 8000,
         headers: {
@@ -94,6 +105,27 @@ async function fetchHeartbeats() {
     });
     if (!res.ok) throw new Error(`heartbeat read ${res.status}`);
     return await res.json();
+}
+
+/** Open the row of a registered pipeline that has never reported (see the header). */
+async function openHeartbeat(pipelineName) {
+    try {
+        const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/rpc/record_pipeline_failure`, {
+            method:    'POST',
+            timeoutMs: 5000,
+            headers: {
+                apikey:         SUPABASE_KEY,
+                ...bearerFor(SUPABASE_KEY),
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                p_name:   pipelineName,
+                p_reason: 'never reported: no heartbeat from this job yet (row opened by pipeline-watchdog). '
+                        + 'If its schedule has passed, it is crashing before it can report: see the runtime errors in Vercel',
+            }),
+        });
+        return res.ok;
+    } catch { return false; }   // the next tick tries again
 }
 
 async function recordAlertSent(pipelineName) {
@@ -305,9 +337,16 @@ function buildAlertEmail(row) {
     const reason = row.last_failure_reason || 'no reason recorded';
     const source = row.last_source || '—';
 
-    const subject = `[ALERT] Pipeline ${row.pipeline_name} failing — streak ${row.consecutive_fail}`;
+    // Overdue (no success past critMin) without a streak: the job is not
+    // running, or dies before it can report — say that, not "failed 0 times".
+    const silent   = row.consecutive_fail < ALERT_STREAK_THRESHOLD;
+    const headline = silent ? `no success for ${Math.round(row.overdue_min / 60)} h` : `streak ${row.consecutive_fail}`;
+
+    const subject = `[ALERT] Pipeline ${row.pipeline_name} ${silent ? 'overdue' : 'failing'} — ${headline}`;
     const text = [
-        `Pipeline ${row.pipeline_name} has failed ${row.consecutive_fail} times in a row.`,
+        silent
+            ? `Pipeline ${row.pipeline_name} has had no success for ${Math.round(row.overdue_min / 60)} h (limit ${Math.round(row.crit_min / 60)} h). Is it scheduled, and does it crash before reporting? See the runtime errors in Vercel.`
+            : `Pipeline ${row.pipeline_name} has failed ${row.consecutive_fail} times in a row.`,
         `Last success: ${row.last_success_at ?? 'never'} (${sinceSuccess ?? '—'} min ago)`,
         `Last failure: ${row.last_failure_at ?? 'never'} (${sinceFailure ?? '—'} min ago)`,
         `Last upstream that worked: ${source}`,
@@ -326,7 +365,7 @@ function buildAlertEmail(row) {
   <div style="max-width:560px;margin:0 auto">
     <div style="background:#12111a;border:1px solid #ff5555;border-radius:12px;padding:20px">
       <div style="color:#ff5555;font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;font-weight:700;margin-bottom:8px">Pipeline Failure</div>
-      <h2 style="margin:0 0 12px;font-size:1.1rem">${escHtml(row.pipeline_name)} · streak ${row.consecutive_fail}</h2>
+      <h2 style="margin:0 0 12px;font-size:1.1rem">${escHtml(row.pipeline_name)} · ${escHtml(headline)}</h2>
       <table style="width:100%;font-size:.85rem;color:#aab" cellpadding="4" cellspacing="0">
         <tr><td style="color:#667">Last success</td><td>${escHtml(row.last_success_at ?? 'never')} <span style="color:#667">(${sinceSuccess ?? '—'} min ago)</span></td></tr>
         <tr><td style="color:#667">Last failure</td><td>${escHtml(row.last_failure_at ?? 'never')} <span style="color:#667">(${sinceFailure ?? '—'} min ago)</span></td></tr>
@@ -394,14 +433,30 @@ export default async function handler(request) {
     }
 
     const t0 = Date.now();
-    let rows;
+    let all;
     try {
-        rows = await fetchHeartbeats();
+        all = await fetchHeartbeats();
     } catch (e) {
         return Response.json({
             error: 'heartbeat_read_failed',
             detail: e.message,
         }, { status: 502 });
+    }
+
+    const { missing, overdue } = overduePipelines(all, t0);
+    const overdueBy = new Map(overdue.map(o => [o.spec.key, o]));
+    const rows = all
+        .filter(r => r.consecutive_fail >= ALERT_STREAK_THRESHOLD || overdueBy.has(r.pipeline_name))
+        .map(r => {
+            const o = overdueBy.get(r.pipeline_name);
+            return o ? { ...r, overdue_min: o.ageMin, crit_min: o.spec.critMin } : r;
+        });
+
+    // An entirely empty table means the read is wrong (or the environment is
+    // new), not that every job died: open nothing then.
+    const opened = [];
+    if (all.length) {
+        for (const spec of missing) if (await openHeartbeat(spec.key)) opened.push(spec.key);
     }
 
     const candidates = rows.length;
@@ -524,6 +579,7 @@ export default async function handler(request) {
     return Response.json({
         ok:         true,
         candidates,
+        opened,
         alerted:    alerted.length,
         skipped:    skipped.length,
         errors:     errors.length,

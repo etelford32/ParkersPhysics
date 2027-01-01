@@ -12,7 +12,7 @@
  * This gate makes those omissions loud.
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
@@ -96,6 +96,37 @@ for (const spec of HEARTBEAT_PIPELINES) {
     heartbeatKeys.add(spec.key);
     assert.ok(spec.label?.length > 2, `${spec.key}: has a label`);
     assert.ok(spec.critMin > spec.warnMin, `${spec.key}: critMin must exceed warnMin`);
+}
+
+// ── Every heartbeat a server file writes is registered ──────────────────────
+// An unlisted heartbeat has no cadence, and — the case that happened — if its
+// job dies before the first write, no row exists and NOTHING looks for it:
+// farside_ingest crashed twice a day for three months (to 2026-12-31).
+{
+    const jsFiles = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap(e =>
+        e.isDirectory() ? jsFiles(`${dir}/${e.name}`) : e.name.endsWith('.js') ? [`${dir}/${e.name}`] : []);
+    const written = new Map();
+    for (const file of [...jsFiles('api'), 'js/cme-ledger-status.js']) {
+        const source = readFileSync(join(ROOT, file), 'utf8');
+        if (file.startsWith('api/') && !/record_pipeline_(success|failure)|PIPELINE\s*=/.test(source)) continue;
+        for (const [, key] of source.matchAll(/(?:\bp_name:\s*|PIPELINE\s*=\s*)'([a-z0-9_]+)'/g)) written.set(key, file);
+    }
+    assert.ok(written.size >= 13, `heartbeat writers found by the scan (${written.size}) — did the writers' spelling change?`);
+    for (const [key, file] of written) {
+        assert.ok(heartbeatKeys.has(key), `${file} writes heartbeat '${key}' but HEARTBEAT_PIPELINES does not list it: if that job dies, nobody is told`);
+    }
+
+    // ── Every Node-runtime route takes (req, res) ───────────────────────────
+    // Vercel's Node runtime calls the default export as (req, res) and ignores
+    // a returned Response (the trojans and farside-ingest routes were both
+    // written web-style first). No `runtime` in the file means Node, too.
+    const webOnly = /export default (?:async )?(?:function\s*\w*\s*)?\(\s*\w*\s*\)/;
+    assert.ok(webOnly.test('export default async function handler(req) {') && !webOnly.test('export default async function entry(req, res) {'));
+    for (const file of jsFiles('api').filter(f => !/\/_/.test(f))) {
+        const source = readFileSync(join(ROOT, file), 'utf8');
+        if (/runtime:\s*['"]edge['"]/.test(source)) continue;
+        assert.ok(!webOnly.test(source), `${file}: Node runtime, but the default export takes no \`res\` — it would hang to its timeout on Vercel`);
+    }
 }
 
 // ── The Mars pipelines specifically ─────────────────────────────────────────

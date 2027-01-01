@@ -128,17 +128,24 @@ export function resample(src, nx, ny, dstNx, dstNy) {
  * sign for products whose active-region signatures are positive (so the output
  * always has negative = signature). GONG/HMI far-side phase shifts are negative
  * for active regions, so the default is correct.
- * @returns {{ data:Float32Array, mean:number, std:number }}
+ *
+ * AN EXACT 0 IS "NOT MEASURED" (readFITS writes 0 for BLANK/NaN, and a GONG map
+ * is zero over the whole Earth-facing half): such pixels stay 0 and take no part
+ * in the mean or σ. Counting them shrank σ by 30 %, so noise passed the detector:
+ * on 11 real maps (15–31 Dec 2026) it called 103 regions "strong", 46 of them
+ * among the candidates NSO itself lists; over measured pixels, 26 and 25.
+ * @returns {{ data:Float32Array, mean:number, std:number, measured:number }}
+ *   `measured` = share of pixels that carry a value (0 = a blank map).
  */
 export function zNormalize(src, signatureSign = -1) {
-    let mean = 0;
-    for (let i = 0; i < src.length; i++) mean += src[i];
-    mean /= src.length;
+    let mean = 0, n = 0;
+    for (let i = 0; i < src.length; i++) if (src[i] !== 0) { mean += src[i]; n++; }
+    mean = n ? mean / n : 0;
     let v = 0;
-    for (let i = 0; i < src.length; i++) { const d = src[i] - mean; v += d * d; }
-    const std = Math.sqrt(v / src.length) || 1;
+    for (let i = 0; i < src.length; i++) if (src[i] !== 0) { const d = src[i] - mean; v += d * d; }
+    const std = (n && Math.sqrt(v / n)) || 1;
     const out = new Float32Array(src.length);
     const s = signatureSign < 0 ? 1 : -1; // keep negative = signature
-    for (let i = 0; i < src.length; i++) out[i] = s * (src[i] - mean) / std;
-    return { data: out, mean, std };
+    for (let i = 0; i < src.length; i++) out[i] = src[i] === 0 ? 0 : s * (src[i] - mean) / std;
+    return { data: out, mean, std, measured: n / src.length };
 }
