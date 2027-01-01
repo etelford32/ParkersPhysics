@@ -47,12 +47,15 @@ test('opens folded: one menu at the head of the left column, a clock at the uppe
     await expect(page.locator('#layer-panel .evm-status')).not.toHaveText('Live', { timeout: 60_000 });
     expect(await page.locator('#layer-panel > .panel-body').evaluate((e) => e.offsetHeight)).toBeLessThan(2);
 
-    // Transparent cells.
-    const alpha = await page.evaluate(() => ['layer-panel', 'time-controls'].map((id) => {
-        const m = getComputedStyle(document.getElementById(id)).backgroundColor.match(/[\d.]+/g).map(Number);
-        return m.length < 4 ? 1 : m[3];
+    // Clear cells: nothing to see over black sky. The shade is pure black and lets the globe through.
+    const cells = await page.evaluate(() => ['layer-panel', 'time-controls'].map((id) => {
+        const st = getComputedStyle(document.getElementById(id));
+        return { rgba: st.backgroundColor.match(/[\d.]+/g).map(Number), image: st.backgroundImage };
     }));
-    for (const a of alpha) expect(a).toBeLessThanOrEqual(0.05);
+    for (const { rgba: [r, g, b, a], image } of cells) {
+        expect([r, g, b, image]).toEqual([0, 0, 0, 'none']);
+        expect(a).toBeLessThanOrEqual(0.8);
+    }
     // The whole stage is on the first screen (32 px of it used to lie under the fold).
     expect(app.b).toBeLessThanOrEqual(900);
     expect(app.b).toBeGreaterThan(890);

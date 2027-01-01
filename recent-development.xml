@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Wed, 30 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Thu, 31 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>EarthView: the menu works in Firefox, and a button leads down the page</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-firefox-menu</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-firefox-menu</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;In Firefox the menu and the camera controls could lose their dark backing over a bright planet, which left white text on white cloud. They are readable again in every browser.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Scrolling over the globe zooms it, so “More below” is now a button that takes you to the rest of the page, with “Back to the globe” to return.&lt;/li&gt;&lt;li&gt;Fixed: a click that slipped by a pixel knocked the menu out of its place and pushed its last rows off the screen.&lt;/li&gt;&lt;li&gt;We now test the menu in Firefox as well as Chrome.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Sagittarius A*: watch gas fall into a black hole</title>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;Downtown Denver, the Grand Canyon, Manhattan, the Giza pyramids, Palm Jumeirah, Venice, Cape Town and Uluru now have their 10 m imagery built ahead of time, so they load straight away instead of taking about 15 seconds a tile on a first visit.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;They are rebuilt every two weeks from the newest passes, and each has a link that lands you in the Map view 6 km above it.&lt;/li&gt;&lt;li&gt;A link can now open EarthView directly in the Map or Fly camera at a chosen height (add &amp;amp;cam=map or &amp;amp;cam=fly to an ?at= link).&lt;/li&gt;&lt;li&gt;Fixed on the way: near the edge of a map zone some ground was missing from the 10 m imagery, because the satellite data there is filed under the neighbouring zone. Venice went from 20 % to fully covered, and a one-pixel line where two zones meet is gone.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView: our own 10 m cloud-free Sentinel-2 mosaic for the closest views</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-10m-imagery</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-10m-imagery</guid>
-      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Zoom in to a few kilometres and EarthView now draws a 10 m mosaic we build ourselves from Sentinel-2, three times sharper than the 30 m tier. Downtown Denver shows its ballpark, tower shadows and street grid.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each tile is built from the last 75 days of passes, picking the clearest ones by each pass&amp;#39;s own cloud mask over just that spot.&lt;/li&gt;&lt;li&gt;For every pixel the middle look by brightness is kept whole, and a spot with fewer than two clear looks shows the 30 m picture instead; nothing is invented.&lt;/li&gt;&lt;li&gt;The 30 m picture appears first and the 10 m tiles draw over it as they arrive; the first view of a new place takes about 15 seconds a tile, then it is kept.&lt;/li&gt;&lt;li&gt;The detail line says what you are seeing and when it was taken, and credits the Copernicus Sentinel data.&lt;/li&gt;&lt;li&gt;Fixed on the way: below 3.2 km up, and for any pan shorter than about 55 km, EarthView stopped updating its close-up imagery and detail; both now follow the camera all the way down.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>
